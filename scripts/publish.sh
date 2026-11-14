@@ -65,8 +65,13 @@ show_menu() {
   version=$(current_version)
 
   echo -e "\n${VIOLET}◈ ng-prism publish${RESET}  ${DIM}v${version}${RESET}\n"
-  echo "  1) Patch release    (bug fixes)"
-  echo "  2) Minor release    (new features, backward compatible)"
+  if [[ "$version" =~ -beta\.[0-9]+$ ]]; then
+    echo -e "  ${DIM}1) Patch release    (not on a beta: use 7)${RESET}"
+    echo -e "  ${DIM}2) Minor release    (not on a beta: use 7)${RESET}"
+  else
+    echo "  1) Patch release    (bug fixes)"
+    echo "  2) Minor release    (new features, backward compatible)"
+  fi
   echo "  3) Major release    (breaking changes, Angular version bump)"
   echo "  4) Publish current  (no version bump, just build + publish)"
   echo "  5) Dry run          (build + pack, no publish)"
@@ -492,6 +497,18 @@ main() {
         2) bump_type="minor" ;;
         3) bump_type="major" ;;
       esac
+
+      # A patch or minor bump strips the beta suffix before it adds one, so on
+      # 22.8.0-beta.1 it gives 22.8.1 or 22.9.0 and never 22.8.0: that is how
+      # 22.9.0 went out in place of 22.8.0. Promoting the beta is the way to
+      # its version. A major bump leaves the beta's line on purpose and stays.
+      local current
+      current=$(current_version)
+      if [[ "$bump_type" != "major" && "$current" =~ -beta\.[0-9]+$ ]]; then
+        err "Current version $current is a beta: a $bump_type bump would release $(next_base_version "$bump_type" "${current%%-*}"), not ${current%%-*}."
+        warn "Use option 7 (promote to stable) to release ${current%%-*}, or option 6 for another beta."
+        exit 1
+      fi
 
       preflight_checks
       local new_version
