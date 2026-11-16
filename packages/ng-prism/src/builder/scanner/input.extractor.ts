@@ -15,6 +15,7 @@ export function extractInputs(classDecl: ts.ClassDeclaration, checker: ts.TypeCh
     // Fields a more derived class initializes without declaring them an input.
     // Angular keeps the inherited input, but the component starts out with that value.
     const reinitialized = new Map<string, ts.PropertyDeclaration>();
+    const widened = widenedInputs(hierarchy);
 
     for (const { classDecl: owner, definesMetadata } of hierarchy.classes) {
         const subclass = owner === classDecl ? undefined : classDecl;
@@ -40,6 +41,7 @@ export function extractInputs(classDecl: ts.ClassDeclaration, checker: ts.TypeCh
                 delete input.defaultUnreadable;
                 Object.assign(input, defaultFields(readInitialValue(initializedBy, checker)));
             }
+            if (input.transform === undefined && widened.has(name) && findDecorator(member, 'Input')) input.transform = 'other';
 
             seen.add(name);
             inputs.push(input);
@@ -91,6 +93,25 @@ function findDeclaration(
 
 function isStatic(member: ts.PropertyDeclaration): boolean {
     return !!ts.getModifiers(member)?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword);
+}
+
+const ACCEPT_INPUT_TYPE_PREFIX = 'ngAcceptInputType_';
+
+/**
+ * The inputs that a `static ngAcceptInputType_<name>` of the class or a base class widens. Angular checks a template's
+ * value for such an `@Input()` against that member's type instead of the input's, so it may accept what the input's type
+ * does not, such as the `''` of a bare attribute; like a transform. Angular ignores the member for a signal input.
+ */
+function widenedInputs(hierarchy: ClassHierarchy): Set<string> {
+    const names = new Set<string>();
+
+    for (const { classDecl } of hierarchy.classes) {
+        for (const member of classDecl.members) {
+            if (!ts.isPropertyDeclaration(member) || !isStatic(member) || !(ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))) continue;
+            if (member.name.text.startsWith(ACCEPT_INPUT_TYPE_PREFIX)) names.add(member.name.text.slice(ACCEPT_INPUT_TYPE_PREFIX.length));
+        }
+    }
+    return names;
 }
 
 /**

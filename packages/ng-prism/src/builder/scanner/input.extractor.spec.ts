@@ -715,3 +715,29 @@ describe('extractInputs with transforms', () => {
         expect(byName('otherKeys')).not.toHaveProperty('transform');
     });
 });
+
+describe('extractInputs with ngAcceptInputType', () => {
+    let inputs: Map<string, InputMeta>;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'transform-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+        const classDecl = getClassDeclaration(result.entries[0].exports, 'AcceptInputTypeComponent', checker);
+
+        inputs = new Map(extractInputs(classDecl, checker).map((input) => [input.name, input]));
+    });
+
+    // Angular checks a template's value against the static member instead of the input's type, which may accept ''.
+    it.each(['own', 'inherited', 'widenedBySubclass'])('marks the @Input() %s, which the class or a base class widens, as other', (name) => {
+        expect(inputs.get(name)!.transform).toBe('other');
+    });
+
+    it('keeps a transform the input declares itself', () => {
+        expect(inputs.get('withTransform')!.transform).toBe('boolean');
+    });
+
+    it.each(['plain', 'plainInherited', 'signal'])('leaves transform unset for %s, which nothing widens or which is a signal input', (name) => {
+        expect(inputs.get(name)).not.toHaveProperty('transform');
+    });
+});
