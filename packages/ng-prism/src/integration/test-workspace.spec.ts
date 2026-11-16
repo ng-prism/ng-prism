@@ -11,6 +11,7 @@ import type { CatalogComponent, PrismCatalog } from '../catalog/index.js';
 const TEST_WORKSPACE_DIR = join(__dirname, '..', '..', '..', '..', 'test-workspace');
 
 // The catalog of test-lib is the corpus of the specs of @ng-prism/mcp, which has no scanner of its own.
+// The temp workspace has no @angular/core types, so the typeRef of a signal or booleanAttribute member reads `any` in it.
 const CATALOG_FIXTURE = join(__dirname, '..', '..', '..', 'mcp', 'src', '__fixtures__', 'test-lib.catalog.json');
 
 // The version of the generator is that of the package at hand, so the file would change with every release.
