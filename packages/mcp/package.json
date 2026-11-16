@@ -31,6 +31,14 @@
         "@modelcontextprotocol/server": "^2.4.0",
         "zod": "^4"
     },
+    "peerDependencies": {
+        "@ng-prism/core": "^22.8.0-0"
+    },
+    "peerDependenciesMeta": {
+        "@ng-prism/core": {
+            "optional": true
+        }
+    },
     "devDependencies": {
         "@modelcontextprotocol/client": "^2.4.0",
         "@ng-prism/core": "*"
