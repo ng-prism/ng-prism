@@ -200,7 +200,8 @@ function readAlias(arg: ts.Expression | undefined, name: string, checker: ts.Typ
  * The `transform` of an input, from the same arguments as {@link readAlias}. A function is no value
  * {@link evaluateExpression} can give, so it is read from the source of the options literal: `booleanAttribute` and
  * `numberAttribute` by name, any other function as `'other'`. So is every option the scan cannot read in place, such as
- * a shared constant or a spread, which may set a transform: only an input that provably has none leaves it unset.
+ * a shared constant, a spread or a computed key, which may set a transform: only an input that provably has none leaves
+ * it unset.
  */
 function readTransform(options: ts.Expression | undefined, checker: ts.TypeChecker): InputMeta['transform'] {
     // `@Input('alias')`, also from a constant, is the alias form of the decorator and has no options.
@@ -208,14 +209,17 @@ function readTransform(options: ts.Expression | undefined, checker: ts.TypeCheck
 
     if (!ts.isObjectLiteralExpression(options)) return 'other';
 
-    // What sets the transform last wins: a spread may bring a `transform` along that overrides one written before it.
-    const setter = [...options.properties]
-        .reverse()
-        .find((prop) => ts.isSpreadAssignment(prop) || (prop.name && ts.isIdentifier(prop.name) && prop.name.text === 'transform'));
+    // What sets the transform last wins: a spread, or a key the scan cannot read, may bring a `transform` along that
+    // overrides one written before it.
+    const setter = [...options.properties].reverse().find((member) => {
+        const key = memberKey(member);
+
+        return key === null || key === 'transform';
+    });
 
     if (!setter) return undefined;
 
-    const fn = ts.isPropertyAssignment(setter) ? setter.initializer : undefined;
+    const fn = ts.isPropertyAssignment(setter) && memberKey(setter) === 'transform' ? setter.initializer : undefined;
 
     if (fn && ts.isIdentifier(fn)) {
         if (fn.text === 'booleanAttribute') return 'boolean';
@@ -223,6 +227,20 @@ function readTransform(options: ts.Expression | undefined, checker: ts.TypeCheck
     }
 
     return 'other';
+}
+
+/**
+ * The name an object literal member sets, with a quoted or computed string literal (`'x'`, `['x']`) read like an
+ * identifier. `null` when the scan cannot tell: a spread, or a computed key that is no string literal.
+ */
+function memberKey(member: ts.ObjectLiteralElementLike): string | null {
+    const { name } = member;
+
+    if (!name) return null;
+
+    if (ts.isComputedPropertyName(name)) return ts.isStringLiteralLike(name.expression) ? name.expression.text : null;
+
+    return name.text;
 }
 
 /**

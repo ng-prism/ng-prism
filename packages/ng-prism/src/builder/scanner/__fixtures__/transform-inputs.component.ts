@@ -3,6 +3,7 @@ import { booleanAttribute, Component, Input, input, numberAttribute } from '@ang
 
 const SHARED_OPTIONS = { transform: booleanAttribute };
 const NAME_ALIAS = 'constName';
+const OPTION_KEY = 'transform';
 
 function toSize(value: string): number {
     return value.length;
@@ -31,4 +32,12 @@ export class TransformInputsComponent {
     @Input(SHARED_OPTIONS) legacyShared = false;
     @Input({ ...SHARED_OPTIONS }) legacySpread = false;
     readonly aliasX = input(false, { alias: 'x' });
+    // The quotes are the point: Prettier would drop them from the key.
+    // prettier-ignore
+    readonly stringKey = input(false, { 'transform': booleanAttribute });
+    readonly computedKey = input(0, { ['transform']: numberAttribute });
+    @Input({ ['transform']: booleanAttribute }) legacyComputedKey = false;
+    readonly constKey = input(false, { [OPTION_KEY]: booleanAttribute });
+    readonly constKeyThenAlias = input(false, { [OPTION_KEY]: booleanAttribute, alias: 'y' });
+    readonly otherKeys = input(false, { alias: 'z', ['debugName']: 'z' });
 }

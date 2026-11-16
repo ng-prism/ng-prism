@@ -698,4 +698,20 @@ describe('extractInputs with transforms', () => {
         expect(byName('spreadThenOwn').transform).toBe('number');
         expect(byName('ownThenSpread').transform).toBe('other');
     });
+
+    it("reads a transform key written as a string literal, quoted or computed: { 'transform': … } and { ['transform']: … }", () => {
+        expect(byName('stringKey').transform).toBe('boolean');
+        expect(byName('computedKey').transform).toBe('number');
+        expect(byName('legacyComputedKey').transform).toBe('boolean');
+    });
+
+    it('marks a computed key it cannot read as other, since it may be transform', () => {
+        expect(byName('constKey').transform).toBe('other');
+        // Not read as booleanAttribute: the key is not known to be `transform`.
+        expect(byName('constKeyThenAlias').transform).toBe('other');
+    });
+
+    it('leaves transform unset when every key is readable and none is transform', () => {
+        expect(byName('otherKeys')).not.toHaveProperty('transform');
+    });
 });
