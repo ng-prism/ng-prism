@@ -1,7 +1,8 @@
 import type { ScannedPipe } from '../../plugin/pipe.types.js';
-import type { ComponentApi, PrismManifest, ScannedComponent } from '../../plugin/plugin.types.js';
+import type { ComponentApi, InputMeta, PrismManifest, ScannedComponent } from '../../plugin/plugin.types.js';
 import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
 import { COMPOSITION_SUBJECT_SLOT } from '../../shared/composition.js';
+import { StaticDate } from '../scanner/static-date.js';
 import { buildCatalog, type BuildCatalogInput } from './build-catalog.js';
 
 function api(overrides: Partial<ComponentApi> = {}): ComponentApi {
@@ -470,5 +471,63 @@ describe('buildCatalog', () => {
         const result = buildCatalog({ ...INPUT, manifest: { components: [list] } });
 
         expect(result.components[0].parts?.[0].examples).toEqual([]);
+    });
+
+    describe('dates in a default', () => {
+        const defaultOf = (defaultValue: unknown, overrides: Partial<InputMeta> = {}) =>
+            buildCatalog({
+                ...INPUT,
+                manifest: {
+                    components: [
+                        component('DateFieldComponent', 'lib-date-field', { inputs: [{ name: 'value', type: 'date', required: false, defaultValue, ...overrides }] })
+                    ]
+                }
+            }).components[0].inputs[0];
+
+        it('writes a date the scan read from new Date(…) as the source wrote it', () => {
+            expect(defaultOf(new StaticDate([2026, 3, 28])).defaultValue).toBe('new Date(2026, 3, 28)');
+            expect(defaultOf(new StaticDate(['2026-04-28T00:00'])).defaultValue).toBe('new Date("2026-04-28T00:00")');
+        });
+
+        it('writes a date inside an object or an array the same way, at any depth', () => {
+            const range = {
+                from: new StaticDate([2026, 0, 1]),
+                to: new StaticDate([2026, 11, 31]),
+                closed: [new StaticDate(['2026-07-04']), { on: new StaticDate([2026, 6, 5]) }]
+            };
+
+            expect(defaultOf(range).defaultValue).toEqual({
+                from: 'new Date(2026, 0, 1)',
+                to: 'new Date(2026, 11, 31)',
+                closed: ['new Date("2026-07-04")', { on: 'new Date(2026, 6, 5)' }]
+            });
+        });
+
+        it('keeps the rest of such a default as it is, and does not change the manifest value', () => {
+            const value = { label: 'Due', at: new StaticDate([2026, 3, 28]), days: [1, 2] };
+
+            expect(defaultOf(value).defaultValue).toEqual({ label: 'Due', at: 'new Date(2026, 3, 28)', days: [1, 2] });
+            expect(value.at).toBeInstanceOf(StaticDate);
+        });
+
+        it('drops any other Date, which names an instant, and marks the default as unreadable', () => {
+            const plugin = defaultOf(new Date(Date.UTC(2026, 3, 28)));
+
+            expect(plugin).not.toHaveProperty('defaultValue');
+            expect(plugin.defaultUnreadable).toBe(true);
+        });
+
+        it('drops a default that holds such a Date at any depth as a whole', () => {
+            const mixed = defaultOf({ from: new StaticDate([2026, 0, 1]), to: [new Date(0)] });
+
+            expect(mixed).not.toHaveProperty('defaultValue');
+            expect(mixed.defaultUnreadable).toBe(true);
+        });
+
+        it('leaves a default without a date, and an unreadable one, as the scan read them', () => {
+            expect(defaultOf({ a: [1, 'b', null, true] }).defaultValue).toEqual({ a: [1, 'b', null, true] });
+            expect(defaultOf(undefined, { defaultUnreadable: true })).toMatchObject({ defaultUnreadable: true });
+            expect(defaultOf(undefined, { defaultUnreadable: true })).not.toHaveProperty('defaultValue');
+        });
     });
 });

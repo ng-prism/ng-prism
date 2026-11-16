@@ -3,6 +3,7 @@ import type { ScannedPipe } from '../../plugin/pipe.types.js';
 import type { ComponentApi, InputMeta, PrismManifest, ScannedComponent } from '../../plugin/plugin.types.js';
 import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
 import { modelChangeOutput, wrapperForwardsModel } from '../../shared/model-outputs.js';
+import { catalogDefault } from './catalog-default.js';
 import { catalogExamples } from './catalog-examples.js';
 import { CATALOG_FORMAT_VERSION } from './format-version.js';
 import { catalogTypeId, catalogTypeIds, remapTypeLinks } from './type-ids.js';
@@ -93,7 +94,7 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
 }
 
 function catalogInput(input: InputMeta, api: ComponentApi | undefined, ids: ReadonlyMap<string, string>): CatalogInput {
-    const { name, alias, type, rawType, values, defaultValue, defaultUnreadable, required, doc, model, transform } = input;
+    const { name, alias, type, rawType, values, required, doc, model, transform } = input;
     const typeRef = api?.inputTypes[name];
     const docTags = api?.memberTags[name];
 
@@ -103,8 +104,7 @@ function catalogInput(input: InputMeta, api: ComponentApi | undefined, ids: Read
         type,
         rawType,
         values,
-        defaultValue,
-        defaultUnreadable,
+        ...catalogDefault(input),
         required,
         doc,
         model,

@@ -1,5 +1,6 @@
 import type { ScannedComponent } from '../../plugin/plugin.types.js';
 import { COMPOSITION_SUBJECT_SLOT } from '../../shared/composition.js';
+import { StaticDate } from '../scanner/static-date.js';
 import { catalogExamples } from './catalog-examples.js';
 
 function component(overrides: Partial<ScannedComponent> & Pick<ScannedComponent, 'className'>): ScannedComponent {
@@ -166,6 +167,24 @@ describe('catalogExamples', () => {
         expect(catalogExamples(card)).toEqual([
             { name: 'Default', template: '<section><lib-card></lib-card></section>', imports: [{ name: 'CardComponent', from: 'my-lib/card' }] }
         ]);
+    });
+
+    it('binds a date a variant sets to a placeholder, as the code popover does, and writes no instant', () => {
+        const dateField = component({
+            className: 'DateFieldComponent',
+            importPath: 'my-lib/date-field',
+            showcaseConfig: {
+                title: 'Date field',
+                variants: [{ name: 'Dated', inputs: { value: new StaticDate([2026, 3, 28]), range: [new StaticDate(['2026-04-28'])] } }]
+            },
+            inputs: [
+                { name: 'value', type: 'date', required: false },
+                { name: 'range', type: 'array', required: false }
+            ],
+            componentMeta: { selector: 'lib-date-field', standalone: true, isDirective: false }
+        });
+
+        expect(catalogExamples(dateField)[0].template).toBe('<lib-date-field [value]="yourData" [range]="yourData" />');
     });
 
     it('leaves out the import of a class whose entry point is unknown', () => {
