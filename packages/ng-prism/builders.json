@@ -9,6 +9,11 @@
             "implementation": "./dist/builder/build/index.js",
             "schema": "./src/builder/build/schema.json",
             "description": "Build the ng-prism styleguide for production"
+        },
+        "catalog": {
+            "implementation": "./dist/builder/catalog/index.js",
+            "schema": "./src/builder/catalog/schema.json",
+            "description": "Write the catalog of a library's showcased components for AI coding agents (experimental)"
         }
     }
 }

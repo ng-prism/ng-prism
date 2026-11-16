@@ -1,0 +1,39 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ng-prism Catalog Builder",
+    "description": "Write the catalog of the library's showcased components, services and pipes for AI coding agents, without building the styleguide. Experimental until 23.0.0.",
+    "type": "object",
+    "properties": {
+        "entryPoint": {
+            "type": "string",
+            "description": "Library directory or barrel file to scan, relative to the workspace root. How each is scanned: https://ng-prism.github.io/ng-prism/#/api/builders?id=entrypoint"
+        },
+        "prismProject": {
+            "type": "string",
+            "description": "Angular project name for the Prism styleguide app. The catalog's copy in the cache goes to a folder of this name."
+        },
+        "libraryProject": {
+            "type": "string",
+            "description": "Library project name. Only used as the fallback for libraryImportPath."
+        },
+        "libraryImportPath": {
+            "type": "string",
+            "description": "Package name the library is imported by: the import path of its primary entry point (defaults to libraryProject, then prismProject)"
+        },
+        "configFile": {
+            "type": "string",
+            "default": "ng-prism.config.ts",
+            "description": "Path to the ng-prism config file, relative to the workspace root and inside it. The guides it lists in catalog.guides are relative to this file."
+        },
+        "cacheDir": {
+            "type": "string",
+            "description": "Cache root for the catalog's copy, written to <cacheDir>/<prismProject>/catalog.json. Default: <workspaceRoot>/ng-prism-cache. Relative paths resolve against the workspace root."
+        },
+        "outputPath": {
+            "type": "string",
+            "description": "The library's package folder, relative to the workspace root: the catalog goes to <outputPath>/ng-prism/catalog.json, beside its guides. Default: the dest of the ng-package.json at the library's root. Written only if the folder exists, so run this after the library's build, which empties it."
+        }
+    },
+    "required": ["entryPoint", "prismProject"],
+    "additionalProperties": false
+}

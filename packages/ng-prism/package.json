@@ -76,6 +76,7 @@
         "builders.json",
         "src/builder/serve/schema.json",
         "src/builder/build/schema.json",
+        "src/builder/catalog/schema.json",
         "!**/*.tsbuildinfo"
     ],
     "peerDependencies": {

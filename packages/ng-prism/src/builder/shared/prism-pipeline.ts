@@ -228,7 +228,7 @@ function writeManifestIfChanged(manifestPath: string, newContent: string): boole
     return true;
 }
 
-function isDirectory(path: string): boolean {
+export function isDirectory(path: string): boolean {
     try {
         return statSync(path).isDirectory();
     } catch {
@@ -236,7 +236,7 @@ function isDirectory(path: string): boolean {
     }
 }
 
-function findLibraryRoot(filePath: string): string | undefined {
+export function findLibraryRoot(filePath: string): string | undefined {
     let dir = dirname(filePath);
     let parent = dirname(dir);
 
@@ -280,7 +280,7 @@ function resolveTsconfigPaths(entryPointDir: string): ts.CompilerOptions {
     return result;
 }
 
-function resolveEntryPoints(workspaceRoot: string, options: PrismPipelineOptions): { entryPoints: EntryPointInput[]; compilerOptions: ts.CompilerOptions } {
+export function resolveEntryPoints(workspaceRoot: string, options: PrismPipelineOptions): { entryPoints: EntryPointInput[]; compilerOptions: ts.CompilerOptions } {
     const absoluteEntryPoint = join(workspaceRoot, options.entryPoint);
     const compilerOptions = resolveTsconfigPaths(dirname(absoluteEntryPoint));
 
@@ -308,7 +308,7 @@ function resolveEntryPoints(workspaceRoot: string, options: PrismPipelineOptions
     return { entryPoints, compilerOptions };
 }
 
-function scanEntryPoints(workspaceRoot: string, options: PrismPipelineOptions, state: PrismPipelineState, scanOptions: ScanOptions): ScanResult {
+export function scanEntryPoints(workspaceRoot: string, options: PrismPipelineOptions, state: PrismPipelineState, scanOptions: ScanOptions): ScanResult {
     const { entryPoints, compilerOptions } = resolveEntryPoints(workspaceRoot, options);
 
     const newKey = entryPoints

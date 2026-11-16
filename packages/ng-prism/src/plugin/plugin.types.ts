@@ -659,4 +659,23 @@ export interface NgPrismConfig {
      * Default: `false`.
      */
     strictShowcase?: boolean;
+    /**
+     * Settings of the catalog that the `@ng-prism/core:catalog` builder writes for AI coding agents. The styleguide
+     * ignores them.
+     *
+     * ```ts
+     * catalog: { guides: ['docs/conventions.md'] }
+     * ```
+     *
+     * @experimental Experimental until 23.0.0, like {@link ComponentApi}: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    catalog?: {
+        /**
+         * Markdown files that go into the catalog as guides, next to the components: how the library is meant to be
+         * used, in a way that the components alone do not tell. Paths relative to the directory of the config file.
+         * A guide's id is its file name without `.md`, so two of them must not share a file name, and its title is
+         * its first `#` heading.
+         */
+        guides?: string[];
+    };
 }
