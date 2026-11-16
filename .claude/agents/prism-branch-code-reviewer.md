@@ -52,8 +52,8 @@ The consumer plugin's skills (`.agents/plugins/claude/skills/`) describe the sam
 **Plugin code** → runtime components load lazily (`loadComponent`, `loadOverlayComponent`), because the build-time entry runs in Node; browser-only code sits behind the `.browser.ts` entry that `package.json` maps under the `browser` export condition; Angular and `@ng-prism/core` are `peerDependencies`, never bundled.
 
 **Package code in general** (rules no linter enforces here):
-- Signal APIs (`input()`, `output()`, `model()`), `inject()` instead of constructor injection, standalone components. Decorator `@Input()`/`@Output()` only in the scanner fixtures that cover the legacy path.
-- Template and styles in sibling files; stylesheets are `.css`, since `ngc` inlines them unprocessed. Inline `template:` is fine in `__fixtures__/` and test stubs.
+- Standalone components. ESLint already flags `@Input()`/`@Output()`, decorator queries and constructor injection outside test code, a `.scss` in `styleUrl`, and imports from `src/builder/` or Node in `src/app/`.
+- Template and styles in sibling files. Inline `template:` is fine in `__fixtures__/` and test stubs.
 - `.js` extension on relative imports; `index.ts` barrels are the intended public surface.
 - Tests colocated as `foo.spec.ts`; in `packages/ng-prism`, a test that needs the DOM is named `*.browser.spec.ts` so it runs in the jsdom project, and one that drives a real Chromium through Playwright is named `*.chromium.spec.ts` so it runs in the target `test-chromium`, not in `test`.
 - `@Showcase` configs in the test workspace stay statically evaluable: literals, `const`, enum members; a function call or `let` is dropped with a warning.

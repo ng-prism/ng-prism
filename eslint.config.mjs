@@ -8,6 +8,52 @@ import unusedImports from 'eslint-plugin-unused-imports';
 import importPlugin from 'eslint-plugin-import';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 
+// Test-only code inside packages/: specs and the folders the builds leave out
+// (see `exclude` in each tsconfig.lib.json). The project rules below skip it.
+const TEST_ONLY = ['**/*.spec.ts', '**/__fixtures__/**', '**/__mocks__/**', '**/__test-utils__/**'];
+
+/**
+ * Rules no plugin ships. `deprecated-format` keeps every `@deprecated` tag in
+ * the shape AGENTS.md asks for (since and removal version), so a consumer
+ * reading the IDE tooltip knows how long the old API stays. Comments are not
+ * part of the AST, so `no-restricted-syntax` cannot express it.
+ */
+const prism = {
+    rules: {
+        'deprecated-format': {
+            meta: {
+                type: 'suggestion',
+                schema: [],
+                messages: {
+                    format: 'Start the @deprecated text with "Deprecated since X.Y.Z, removed in X.Y.Z." on the same line.'
+                }
+            },
+            create(context) {
+                return {
+                    Program() {
+                        for (const comment of context.sourceCode.getAllComments()) {
+                            if (comment.type !== 'Block') continue;
+
+                            // A tag starts a comment line; `@deprecated` inside prose or backticks is not one.
+                            for (const match of comment.value.matchAll(/^[\s*]*@deprecated\b(.*)$/gm)) {
+                                if (/^\s+Deprecated since \d+\.\d+\.\d+, removed in \d+\.\d+\.\d+\./.test(match[1])) continue;
+
+                                // comment.value starts after the opening `/*`.
+                                const start = comment.range[0] + 2 + match.index + match[0].indexOf('@');
+
+                                context.report({
+                                    loc: { start: context.sourceCode.getLocFromIndex(start), end: context.sourceCode.getLocFromIndex(start + match[0].trim().length) },
+                                    messageId: 'format'
+                                });
+                            }
+                        }
+                    }
+                };
+            }
+        }
+    }
+};
+
 export default [
     {
         // Each entry is either root-anchored (only <workspaceRoot>/<name>)
@@ -224,6 +270,64 @@ export default [
             // static import reaches the live, requireable object here, so
             // require() stays.
             '@typescript-eslint/no-require-imports': 'off'
+        }
+    },
+
+    // ──── Project rules ────
+    //
+    // Rules from AGENTS.md that a machine can check. Test-only code (TEST_ONLY)
+    // is exempt throughout: its stubs use @Input() on purpose (signal inputs
+    // cannot render in the JIT test setup), and its helpers run in Node.
+    {
+        files: ['packages/*/src/**/*.ts'],
+        ignores: TEST_ONLY,
+        plugins: { prism },
+        rules: {
+            // Signal APIs only. prefer-inject already comes with tsRecommended.
+            '@angular-eslint/prefer-signals': 'warn',
+            '@angular-eslint/prefer-output-emitter-ref': 'warn',
+            'prism/deprecated-format': 'warn',
+
+            // The packages build with bare ngc, which inlines a stylesheet
+            // verbatim: SCSS would reach the browser unparsed.
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: 'Property[key.name=/^styleUrls?$/] Literal[value=/\\.s[ac]ss$/]',
+                    message: 'Stylesheets under packages/ are plain .css: ngc inlines them verbatim, without a preprocessor.'
+                }
+            ]
+        }
+    },
+    {
+        // src/app/ is the styleguide in the browser; src/builder/ runs in Node
+        // at build time. The builder may reuse framework-free helpers from
+        // app/, never the other way round. basePath is absolute for the same
+        // reason as the resolver's `project` above: Nx lints with
+        // `cwd: <projectRoot>`.
+        files: ['packages/ng-prism/src/app/**/*.ts'],
+        ignores: TEST_ONLY,
+        rules: {
+            'import/no-restricted-paths': [
+                'error',
+                {
+                    basePath: import.meta.dirname,
+                    zones: [
+                        {
+                            target: './packages/ng-prism/src/app',
+                            from: './packages/ng-prism/src/builder',
+                            message: 'src/app/ runs in the browser and never imports from src/builder/ (AGENTS.md › Architecture).'
+                        }
+                    ]
+                }
+            ],
+            'import/no-nodejs-modules': 'error',
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [{ name: 'typescript', message: 'The TypeScript compiler belongs to the builder, not to the styleguide app in the browser.' }]
+                }
+            ]
         }
     },
 

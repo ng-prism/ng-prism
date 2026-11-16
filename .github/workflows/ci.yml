@@ -38,6 +38,7 @@ jobs:
             # undeclared dependency, and a package ships to npm with green CI.
             - run: node scripts/check-declared-deps.mjs
             - run: npm run check:docs
+            - run: npm run check:plugin
             - run: npm run style
             - run: npx nx run-many -t lint test build typecheck e2e-ci
             # The specs that compare the simulation with Chromium need a browser, which the agents

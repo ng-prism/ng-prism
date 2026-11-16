@@ -234,7 +234,7 @@ Use a descriptive branch name with a prefix:
 Before opening a PR, run the checks CI runs on GitHub:
 
 ```bash
-npm run check       # nx format:check + check-declared-deps + check-docs + stylelint + lint + test + test-chromium + build + typecheck for all packages
+npm run check       # nx format:check + check-declared-deps + check-docs + check-agent-plugin + stylelint + lint + test + test-chromium + build + typecheck for all packages
 ```
 
 CI runs the same list. It runs `test-chromium` as a step of its own on the main
@@ -300,7 +300,8 @@ an explicit `lint` target declared on `ng-prism-workspace` in `package.json`'s
 `nx.targets`, scoped to `eslint scripts jest.config.ts .agents`, which is also how
 `jest.config.ts` itself ends up linted. `nx run-many -t lint` picks it up like
 any other project's `lint` target, so `npm run lint`, `npm run check`, and CI
-all reach it.
+all reach it. `lint-staged` runs ESLint on staged `.mjs` files before Prettier,
+so a finding there blocks the commit instead of surfacing at pre-push.
 
 Stylelint covers `.scss` as well: the eight partials under
 `test-workspace/projects/test-lib/src/lib/styles/`. They need their own parser
@@ -317,6 +318,25 @@ Every target runs `eslint ... --max-warnings 0` (set once in `nx.json`'s
 not fail anything: `eslint` exits 0 with warnings, so a `warn`-level finding
 would have passed the pre-push hook and CI alike. Severity therefore expresses
 how loud a finding is in the editor, not whether it blocks.
+
+Besides the shared rule sets, the _Project rules_ block in `eslint.config.mjs`
+enforces conventions from this guide in `packages/*/src`, outside specs,
+`__fixtures__`, `__mocks__` and `__test-utils__`:
+
+- `@angular-eslint/prefer-signals` and `prefer-output-emitter-ref`: signal
+  inputs, outputs and queries instead of the decorators.
+- `no-restricted-syntax`: a `.scss` (or `.sass`) file in `styleUrl` or
+  `styleUrls` (see [Angular](#angular) below).
+- `prism/deprecated-format`, a local rule: every `@deprecated` tag starts with
+  `Deprecated since X.Y.Z, removed in X.Y.Z.` on its own line.
+- In `packages/ng-prism/src/app/`, which runs in the browser:
+  `import/no-restricted-paths` against `src/builder/`, `import/no-nodejs-modules`,
+  and `no-restricted-imports` against `typescript`.
+
+`npm run check:plugin` (`scripts/check-agent-plugin.mjs`) fails when the Claude
+Code plugin under `.agents/plugins/claude/` contains a `package.json` or a
+lockfile: Claude Code would run a dependency install there on every user's
+machine.
 
 Prettier does not run separately for TypeScript and HTML. It runs as an
 ESLint rule via `eslint-plugin-prettier`. One `eslint --fix` therefore handles
@@ -421,7 +441,7 @@ Open the PR against `main`. See [Pull Request Process](#pull-request-process) fo
 - Stylesheets under `packages/` are plain **`.css`**, not `.scss`. These packages
   are built with bare `ngc`, which has no style preprocessor: it inlines a
   referenced file verbatim, so SCSS syntax would reach the browser unchanged and
-  be silently dropped.
+  be silently dropped. ESLint rejects a `.scss` in `styleUrl`.
 
 ### General
 
