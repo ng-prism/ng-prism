@@ -276,7 +276,17 @@ describe('checkTemplate with the imports of the component', () => {
     });
 
     it('takes the mark from the catalog', () => {
-        const panel = { className: 'PanelComponent', kind: 'component', selector: 'lib-panel', standalone: true, title: 'Panel', inputs: [], outputs: [], examples: [] };
+        const panel = {
+            className: 'PanelComponent',
+            kind: 'component',
+            selector: 'lib-panel',
+            standalone: true,
+            title: 'Panel',
+            inputs: [],
+            outputs: [],
+            methods: [],
+            examples: []
+        };
         const view = checkViewFromCatalogs([
             {
                 formatVersion: 1,
@@ -329,6 +339,49 @@ describe('checkTemplate on forms bindings', () => {
             checkTemplate('<lib-file-input formControlName="cv" />', { classes }, { imports: ['FileInputComponent', 'FileInputCvaDirective', 'ReactiveFormsModule'] })
         ).toEqual([]);
         expect(checkTemplate('<lib-file-input formControlName="cv" />', { classes })).toEqual([]);
+    });
+
+    it('reports nothing while the imports bring no forms directive for the attribute, which leaves it inert', () => {
+        const fileInput = (attribute: string, imports: string[]) => check(`<lib-file-input ${attribute} />`, { imports });
+
+        expect(fileInput('formControlName="x"', ['FileInputComponent'])).toEqual([]);
+        expect(fileInput('formControlName="x"', ['FileInputComponent', 'FormsModule'])).toEqual([]);
+        expect(fileInput('formControlName="x"', ['FileInputComponent', 'NgModel'])).toEqual([]);
+        expect(fileInput('ngModel', ['FileInputComponent', 'ReactiveFormsModule'])).toEqual([]);
+        expect(fileInput('ngModel', ['FileInputComponent'])).toEqual([]);
+    });
+
+    it('takes the directive of the attribute in the imports as well as its module', () => {
+        const severities = (attribute: string, imports: string[]) =>
+            check(`<lib-file-input ${attribute} />`, { imports }).map((finding) => `${finding.severity} ${finding.rule}`);
+
+        expect(severities('formControlName="x"', ['FileInputComponent', 'FormControlName'])).toEqual(['error forms-binding']);
+        expect(severities('[formControl]="c"', ['FileInputComponent', 'FormControlDirective'])).toEqual(['error forms-binding']);
+        expect(severities('[(ngModel)]="v"', ['FileInputComponent', 'NgModel'])).toEqual(['error forms-binding']);
+    });
+
+    it('leaves ngModel next to formControl or formControlName to the reactive directive, as NgModel does', () => {
+        const findings = check('<lib-file-input [formControl]="c" [(ngModel)]="v" />', { imports: ['FileInputComponent', 'ReactiveFormsModule', 'FormsModule'] });
+
+        expect(findings).toEqual([expect.objectContaining({ rule: 'forms-binding', message: expect.stringContaining('gets formControl,') })]);
+        expect(check('<lib-file-input formControlName="x" ngModel />').map((finding) => finding.message)).toEqual([expect.stringContaining('gets formControlName,')]);
+    });
+
+    it('says nothing about a component that declares the forms attribute as an input of its own', () => {
+        const classes = [checkClass('OwnControlComponent', 'lib-own-control', [input('formControl'), input('formControlName'), input('ngModel')])];
+        const own = (attribute: string, imports?: string[]) => checkTemplate(`<lib-own-control ${attribute} />`, { classes }, { imports });
+
+        expect(own('[formControl]="c"', ['OwnControlComponent'])).toEqual([]);
+        expect(own('formControlName="x"', ['OwnControlComponent', 'ReactiveFormsModule'])).toEqual([]);
+        expect(own('[ngModel]="v"', ['OwnControlComponent', 'FormsModule'])).toEqual([]);
+        expect(own('[ngModel]="v"')).toEqual([]);
+    });
+
+    it('accepts a class that may declare a value model in its decorator metadata', () => {
+        const classes = [checkClass('RatingComponent', 'lib-rating', [], { inputsIncomplete: true, outputs: ['valueChange'] })];
+
+        expect(checkTemplate('<lib-rating formControlName="stars" />', { classes }, { imports: ['RatingComponent', 'ReactiveFormsModule'] })).toEqual([]);
+        expect(checkTemplate('<lib-rating [(ngModel)]="v" />', { classes }, { imports: ['RatingComponent', 'FormsModule'] })).toEqual([]);
     });
 
     it('accepts a value or checked model, which Angular binds a form control to without a value accessor', () => {
@@ -545,7 +598,7 @@ describe('checkTemplate on a class matched by attributes only', () => {
 
 describe('checkViewFromCatalogs', () => {
     function component(className: string, selector: string, extra: Partial<CatalogComponent> = {}): CatalogComponent {
-        return { className, kind: 'component', selector, standalone: true, title: className, inputs: [], outputs: [], examples: [], ...extra };
+        return { className, kind: 'component', selector, standalone: true, title: className, inputs: [], outputs: [], methods: [], examples: [], ...extra };
     }
 
     function catalog(components: CatalogComponent[]): PrismCatalog {
@@ -602,6 +655,17 @@ describe('checkViewFromCatalogs', () => {
         ]).classes;
 
         expect(classes.map((checked) => checked.valueAccessor)).toEqual([true, true, false, false]);
+    });
+
+    it('takes a class whose API the scan could not read as one that may have any input and a value accessor', () => {
+        const picker = component('PickerComponent', 'lib-picker', { inputs: [input('label')], methods: undefined });
+        const view = checkViewFromCatalogs([catalog([picker])]);
+
+        expect(view.classes).toEqual([expect.objectContaining({ className: 'PickerComponent', valueAccessor: true, unreadable: true, inputsIncomplete: true })]);
+        expect(checkTemplate('<lib-picker formControlName="x" />', view, { imports: ['PickerComponent', 'ReactiveFormsModule'] })).toEqual([]);
+        expect(checkTemplate('<lib-picker [extra]="x" />', view, { imports: ['PickerComponent'] })).toEqual([
+            expect.objectContaining({ rule: 'unknown-input', severity: 'hint' })
+        ]);
     });
 
     it('reads a catalog with missing lists without failing', () => {

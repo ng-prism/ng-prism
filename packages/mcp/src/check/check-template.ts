@@ -50,8 +50,15 @@ const FIELD_INPUTS: readonly string[] = [
     'required'
 ];
 
-/** The attributes of `FormsModule` and `ReactiveFormsModule` that need a value accessor on their element. */
-const FORMS_BINDINGS: ReadonlySet<string> = new Set(['formControlName', 'formControl', 'ngModel']);
+/**
+ * The attributes of `FormsModule` and `ReactiveFormsModule` that need a value accessor on their element, with the names
+ * a component imports their directive by: the directive itself, or its module.
+ */
+const FORMS_DIRECTIVES: ReadonlyMap<string, readonly string[]> = new Map([
+    ['formControlName', ['ReactiveFormsModule', 'FormControlName']],
+    ['formControl', ['ReactiveFormsModule', 'FormControlDirective']],
+    ['ngModel', ['FormsModule', 'NgModel']]
+]);
 
 /**
  * The models a form directive binds to when no value accessor is there, the way Signal Forms bind a custom control:
@@ -375,25 +382,36 @@ function deprecationText(deprecated: string | true | undefined): string {
 
 /**
  * `formControlName`, `[formControl]` or `ngModel` on a library component that provides no value accessor and no
- * `value` or `checked` model, nor does any other class of the catalogs on the element: Angular fails at runtime with
- * "No value accessor". Only resolvable imports rule out a directive of the app that provides one, so without them it
- * is a hint. `ngDefaultControl` puts Angular's default value accessor on the element, and a component that is not
- * standalone is left alone.
+ * `value` or `checked` model, nor does any other class of the catalogs on the element: the forms directive of the
+ * attribute fails at runtime with "No value accessor". With resolvable imports it is an error when they name that
+ * directive, and nothing when they do not: the attribute is inert then. Otherwise a directive of the app may provide a
+ * value accessor: a hint.
+ *
+ * Left alone: an attribute a class of the element declares as an input of its own, `ngModel` next to `formControl` or
+ * `formControlName` (NgModel's selector excludes them), an element with `ngDefaultControl`, which puts Angular's
+ * default value accessor on it, a class that may declare a model in its decorator metadata, and a component that is
+ * not standalone.
  */
 function formsBinding(element: MatchedElement, { given, imports }: CheckContext): Finding[] {
     if (element.node instanceof TmplAstTemplate) return [];
 
     const components = element.classes.filter(({ checkClass, byElement }) => checkClass.kind === 'component' && byElement);
     const attributes = [...element.attributes, ...element.bindings];
+    const matching = matchingClasses(element);
 
     if (components.length === 0 || components.some(({ checkClass }) => !checkClass.standalone)) return [];
-    if (matchingClasses(element).some((checkClass) => checkClass.valueAccessor || CONTROL_MODELS.some((name) => hasModel(checkClass, name)))) return [];
+    if (matching.some((checkClass) => checkClass.valueAccessor || checkClass.inputsIncomplete || CONTROL_MODELS.some((name) => hasModel(checkClass, name)))) {
+        return [];
+    }
     if (attributes.some((attribute) => attribute.name === 'ngDefaultControl')) return [];
 
     const classNames = components.map(({ checkClass }) => checkClass.className).join(', ');
+    const reactive = attributes.some((attribute) => attribute.name === 'formControl' || attribute.name === 'formControlName');
 
     return attributes
-        .filter((attribute) => FORMS_BINDINGS.has(attribute.name))
+        .filter(({ name }) => FORMS_DIRECTIVES.has(name) && !(name === 'ngModel' && reactive))
+        .filter(({ name }) => !matching.some((checkClass) => checkClass.inputs.some((input) => (input.alias ?? input.name) === name)))
+        .filter(({ name }) => !imports.resolvable || (FORMS_DIRECTIVES.get(name) ?? []).some((directive) => imports.builtins.has(directive)))
         .map((attribute) => {
             const message = `<${element.tag}> gets ${attribute.name}, but ${classNames} provides no value accessor (NG_VALUE_ACCESSOR or ControlValueAccessor) and no value or checked model: Angular fails at runtime with "No value accessor".`;
 

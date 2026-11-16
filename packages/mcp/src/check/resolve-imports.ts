@@ -10,6 +10,8 @@ export interface ResolvedImports {
     resolvable: boolean;
     /** The names of `imports` that name a class of the catalogs. */
     classes: Set<string>;
+    /** The names of `imports` that name a building block of Angular. */
+    builtins: Set<string>;
     /** The inputs that the building blocks of Angular in `imports` declare. */
     claimedInputs: Set<string>;
     /** The names of `imports` that resolve to nothing, in the order given. */
@@ -19,12 +21,13 @@ export interface ResolvedImports {
 /** Resolve the names of a component's `imports` against the catalogs and the building blocks of Angular. */
 export function resolveImports(imports: string[] | undefined, view: CheckView): ResolvedImports {
     const catalogClasses = new Set(view.classes.map((checkClass) => checkClass.className));
-    const resolved: ResolvedImports = { resolvable: imports !== undefined, classes: new Set(), claimedInputs: new Set(), unresolved: [] };
+    const resolved: ResolvedImports = { resolvable: imports !== undefined, classes: new Set(), builtins: new Set(), claimedInputs: new Set(), unresolved: [] };
 
     for (const name of (imports ?? []).map((imported) => imported.trim())) {
         const builtin = angularBuiltin(name);
 
         if (catalogClasses.has(name)) resolved.classes.add(name);
+        if (builtin) resolved.builtins.add(name);
         builtin?.inputs.forEach((input) => resolved.claimedInputs.add(input));
         if (!catalogClasses.has(name) && !builtin) resolved.unresolved.push(name);
     }
