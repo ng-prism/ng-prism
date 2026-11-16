@@ -36,19 +36,23 @@ function withParts(components: readonly CatalogComponent[]): CatalogComponent[] 
     return components.flatMap((component) => [component, ...withParts(component.parts ?? [])]);
 }
 
-/** A library whose classes all sit in secondary entry points: an import from the package itself finds none of them. */
-function entryPointsText({ library, entryPoints }: CatalogWithoutRules): string | undefined {
+/**
+ * A library whose classes all sit in secondary entry points: an import from the package itself finds none of them.
+ * Without a primary entry point in the list, the catalog cannot show that the primary exports no showcased class, nor
+ * what its import path is, so there is no rule.
+ */
+function entryPointsText({ entryPoints }: CatalogWithoutRules): string | undefined {
     const primary = entryPoints.find((entryPoint) => entryPoint.primary);
     const secondary = entryPoints.filter((entryPoint) => !entryPoint.primary);
 
-    if (secondary.length === 0 || (primary?.exports.length ?? 0) > 0) return undefined;
+    if (!primary || primary.exports.length > 0 || secondary.length === 0) return undefined;
 
     const examples = secondary
         .filter((entryPoint) => entryPoint.exports.length > 0)
         .map((entryPoint) => `${code(entryPoint.exports[0])} from ${code(entryPoint.importPath)}`);
     const example = examples.length > 0 ? ` For example, ${list(examples.slice(0, MAX_EXAMPLES))}.` : '';
 
-    return `Import each class from the entry point named by its \`importPath\`, not from ${code(primary?.importPath ?? library.name)} itself.${example}`;
+    return `Import each class from the entry point named by its \`importPath\`, not from ${code(primary.importPath)} itself.${example}`;
 }
 
 function standaloneImportsText(components: readonly CatalogComponent[]): string | undefined {
@@ -90,20 +94,30 @@ function partsText(components: readonly CatalogComponent[]): string | undefined 
     return parts.length === 0 ? undefined : `Some components are parts of another and are used inside its template, ${suchAs(parts)}.`;
 }
 
-/** Deprecated classes and inputs, named as an import or a template uses them: a component, then its inputs, then services and pipes. */
+/**
+ * Deprecated classes and inputs, named as an import or a template uses them: a component, then its inputs, then services
+ * and pipes. A service or pipe carries the tag in `api.tags`, the rest in `docTags`, and the text names the places of the
+ * names it gives.
+ */
 function deprecatedText(components: readonly CatalogComponent[], { services, pipes }: CatalogWithoutRules): string | undefined {
     const deprecated = [
         ...components.flatMap((component) => [
-            ...(isDeprecated(component.status, component.docTags) ? [code(component.className)] : []),
-            ...component.inputs.filter((input) => input.docTags?.deprecated !== undefined).map((input) => code(`${component.selector} [${bindingName(input)}]`))
+            ...(isDeprecated(component.status, component.docTags) ? [{ name: code(component.className), inApi: false }] : []),
+            ...component.inputs
+                .filter((input) => input.docTags?.deprecated !== undefined)
+                .map((input) => ({ name: code(`${component.selector} [${bindingName(input)}]`), inApi: false }))
         ]),
-        ...services.filter((service) => isDeprecated(service.status, service.api.tags)).map((service) => code(service.className)),
-        ...pipes.filter((pipe) => isDeprecated(pipe.status, pipe.api.tags)).map((pipe) => code(pipe.className))
+        ...[...services, ...pipes].filter(({ status, api }) => isDeprecated(status, api.tags)).map(({ className }) => ({ name: code(className), inApi: true }))
+    ].slice(0, MAX_EXAMPLES);
+
+    if (deprecated.length === 0) return undefined;
+
+    const where = [
+        ...(deprecated.some(({ inApi }) => !inApi) ? [code('docTags.deprecated')] : []),
+        ...(deprecated.some(({ inApi }) => inApi) ? [`${code('api.tags.deprecated')} on a service or pipe`] : [])
     ];
 
-    return deprecated.length === 0
-        ? undefined
-        : `Do not use deprecated API in new code, ${suchAs(deprecated)}. \`docTags.deprecated\` in the catalog names the replacement, where there is one.`;
+    return `Do not use deprecated API in new code, ${suchAs(deprecated.map(({ name }) => name))}. In the catalog, ${list(where)} may name the replacement.`;
 }
 
 function experimentalText(components: readonly CatalogComponent[], { services, pipes }: CatalogWithoutRules): string | undefined {

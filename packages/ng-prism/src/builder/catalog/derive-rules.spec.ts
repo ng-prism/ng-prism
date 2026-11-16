@@ -132,10 +132,18 @@ describe('deriveRules', () => {
             expect(ids(catalogOf({ entryPoints: [{ importPath: 'my-lib', primary: true, exports: [] }] }))).not.toContain('entry-points');
         });
 
-        it('names the library when the catalog lists no primary entry point', () => {
-            const rule = text(catalogOf({ entryPoints: entryPoints.slice(1) }), 'entry-points');
+        it('is left out when the catalog lists no primary entry point', () => {
+            expect(ids(catalogOf({ entryPoints: entryPoints.slice(1) }))).not.toContain('entry-points');
+        });
 
-            expect(rule).toContain('not from `my-lib` itself');
+        it('names the import path of the primary entry point, not the name of the library', () => {
+            const rule = text(
+                catalogOf({ library: { name: 'my-lib' }, entryPoints: [{ importPath: '@acme/my-lib', primary: true, exports: [] }, entryPoints[1]] }),
+                'entry-points'
+            );
+
+            expect(rule).toContain('not from `@acme/my-lib` itself');
+            expect(rule).not.toContain('`my-lib` itself');
         });
     });
 
@@ -292,6 +300,26 @@ describe('deriveRules', () => {
 
             expect(text(catalog, 'deprecated')).toContain('`OldService`');
             expect(text(catalog, 'deprecated')).toContain('`OldPipe`');
+        });
+
+        it('names where the tag is: docTags for components and inputs, api.tags for a service or pipe', () => {
+            const oldComponent = component('OldComponent', 'lib-old', { docTags: { deprecated: true } });
+            const onlyComponents = text(catalogOf({ components: [oldComponent] }), 'deprecated');
+            const withService = text(catalogOf({ components: [oldComponent], services: [service('OldService', { status: 'deprecated' })] }), 'deprecated');
+            const onlyService = text(catalogOf({ services: [service('OldService', { status: 'deprecated' })] }), 'deprecated');
+
+            expect(onlyComponents).toContain('`docTags.deprecated`');
+            expect(onlyComponents).not.toContain('api.tags');
+            expect(withService).toContain('`docTags.deprecated`');
+            expect(withService).toContain('`api.tags.deprecated` on a service or pipe');
+            expect(onlyService).toContain('`api.tags.deprecated`');
+            expect(onlyService).not.toContain('docTags');
+        });
+
+        it('says that the tag may name the replacement, as it is free text or just set', () => {
+            expect(text(catalogOf({ components: [component('OldComponent', 'lib-old', { docTags: { deprecated: true } })] }), 'deprecated')).toContain(
+                'may name the replacement'
+            );
         });
 
         it('appears when an input is deprecated, and names its selector and input but not the others', () => {
