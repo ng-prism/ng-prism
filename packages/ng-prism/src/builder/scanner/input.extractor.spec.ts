@@ -637,3 +637,48 @@ describe('extractInputs with Date inputs', () => {
         expect(pick('i')).not.toHaveProperty('defaultValue');
     });
 });
+
+describe('extractInputs with transforms', () => {
+    let inputs: Map<string, InputMeta>;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'transform-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+        const classDecl = getClassDeclaration(result.entries[0].exports, 'TransformInputsComponent', checker);
+
+        inputs = new Map(extractInputs(classDecl, checker).map((input) => [input.name, input]));
+    });
+
+    function byName(name: string): InputMeta {
+        return inputs.get(name)!;
+    }
+
+    it('marks input(false, { transform: booleanAttribute }) as a boolean transform', () => {
+        expect(byName('open').transform).toBe('boolean');
+    });
+
+    it('marks input.required({ transform: numberAttribute }) as a number transform', () => {
+        expect(byName('count').transform).toBe('number');
+    });
+
+    it('marks @Input({ transform: booleanAttribute }) as a boolean transform', () => {
+        expect(byName('legacy').transform).toBe('boolean');
+    });
+
+    it('marks a custom transform function as other', () => {
+        expect(byName('size').transform).toBe('other');
+        expect(byName('inline').transform).toBe('other');
+    });
+
+    it('finds the transform next to an alias', () => {
+        expect(byName('aliased')).toMatchObject({ alias: 'on', transform: 'boolean' });
+        expect(byName('legacyNumber')).toMatchObject({ alias: 'legacyCount', transform: 'number' });
+    });
+
+    it('leaves transform unset without one', () => {
+        expect(byName('label')).not.toHaveProperty('transform');
+        expect(byName('aliasOnly')).not.toHaveProperty('transform');
+        expect(byName('legacyNamed')).not.toHaveProperty('transform');
+    });
+});

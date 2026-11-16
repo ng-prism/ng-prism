@@ -127,7 +127,9 @@ function readInput(
 
     if (inputDecorator) {
         const required = isDecoratorInputRequired(inputDecorator);
-        const alias = readAlias(getDecoratorArgument(inputDecorator), name, checker);
+        const options = getDecoratorArgument(inputDecorator);
+        const alias = readAlias(options, name, checker);
+        const transform = readTransform(options);
         const initial = readInitialValue(member, checker);
         const doc = getJsDocComment(member, checker);
         const instantiated = subclass && usesTypeParameters(member.type ?? member.initializer, owner, checker) ? getInstantiatedType(name, subclass, checker) : undefined;
@@ -139,6 +141,7 @@ function readInput(
             type,
             rawType,
             required,
+            ...(transform && { transform }),
             ...(values && { values }),
             ...(emptyValue && { emptyValue }),
             ...defaultFields(initial),
@@ -152,7 +155,9 @@ function readInput(
 
     const required = isSignalInputRequired(signalCall);
     // `input(initial, options)`, but `input.required(options)`.
-    const alias = readAlias(signalCall.arguments[required ? 0 : 1], name, checker);
+    const options = signalCall.arguments[required ? 0 : 1];
+    const alias = readAlias(options, name, checker);
+    const transform = readTransform(options);
     const initial = readInitialValue(member, checker);
     const doc = getJsDocComment(member, checker);
     const declaredType = signalCall.typeArguments?.[0] ?? signalCall.arguments[0];
@@ -169,6 +174,7 @@ function readInput(
         type,
         rawType,
         required,
+        ...(transform && { transform }),
         ...(values && { values }),
         ...(emptyValue && { emptyValue }),
         ...defaultFields(initial),
@@ -188,6 +194,29 @@ function readAlias(arg: ts.Expression | undefined, name: string, checker: ts.Typ
     const alias = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)['alias'] : value;
 
     return typeof alias === 'string' && alias !== name ? alias : undefined;
+}
+
+/**
+ * The `transform` of an input, from the same arguments as {@link readAlias}. A function is no value
+ * {@link evaluateExpression} can give, so it is read from the source of the options literal: `booleanAttribute` and
+ * `numberAttribute` by name, any other function as `'other'`. Options that are not a literal, such as a shared
+ * constant, are not followed.
+ */
+function readTransform(options: ts.Expression | undefined): InputMeta['transform'] {
+    if (!options || !ts.isObjectLiteralExpression(options)) return undefined;
+
+    const option = options.properties.find((prop) => prop.name && ts.isIdentifier(prop.name) && prop.name.text === 'transform');
+
+    if (!option) return undefined;
+
+    const fn = ts.isPropertyAssignment(option) ? option.initializer : undefined;
+
+    if (fn && ts.isIdentifier(fn)) {
+        if (fn.text === 'booleanAttribute') return 'boolean';
+        if (fn.text === 'numberAttribute') return 'number';
+    }
+
+    return 'other';
 }
 
 /**

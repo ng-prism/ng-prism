@@ -335,6 +335,12 @@ export interface InputMeta {
      */
     defaultUnreadable?: true;
     required: boolean;
+    /**
+     * What the `transform` option of the input, or of `@Input({ transform })`, is: `'boolean'` for `booleanAttribute`,
+     * `'number'` for `numberAttribute`, `'other'` for any other function. Not set for an input without a transform, and
+     * for one whose options the scan cannot read in place, such as a shared options constant. Since 22.10.0.
+     */
+    transform?: 'boolean' | 'number' | 'other';
     doc?: string;
     /**
      * The input is a `model()` or `model.required()`, for which Angular adds the output `${alias ?? name}Change`.
