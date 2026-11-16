@@ -129,7 +129,7 @@ function readInput(
         const required = isDecoratorInputRequired(inputDecorator);
         const options = getDecoratorArgument(inputDecorator);
         const alias = readAlias(options, name, checker);
-        const transform = readTransform(options);
+        const transform = readTransform(options, checker);
         const initial = readInitialValue(member, checker);
         const doc = getJsDocComment(member, checker);
         const instantiated = subclass && usesTypeParameters(member.type ?? member.initializer, owner, checker) ? getInstantiatedType(name, subclass, checker) : undefined;
@@ -157,7 +157,7 @@ function readInput(
     // `input(initial, options)`, but `input.required(options)`.
     const options = signalCall.arguments[required ? 0 : 1];
     const alias = readAlias(options, name, checker);
-    const transform = readTransform(options);
+    const transform = readTransform(options, checker);
     const initial = readInitialValue(member, checker);
     const doc = getJsDocComment(member, checker);
     const declaredType = signalCall.typeArguments?.[0] ?? signalCall.arguments[0];
@@ -199,17 +199,23 @@ function readAlias(arg: ts.Expression | undefined, name: string, checker: ts.Typ
 /**
  * The `transform` of an input, from the same arguments as {@link readAlias}. A function is no value
  * {@link evaluateExpression} can give, so it is read from the source of the options literal: `booleanAttribute` and
- * `numberAttribute` by name, any other function as `'other'`. Options that are not a literal, such as a shared
- * constant, are not followed.
+ * `numberAttribute` by name, any other function as `'other'`. So is every option the scan cannot read in place, such as
+ * a shared constant or a spread, which may set a transform: only an input that provably has none leaves it unset.
  */
-function readTransform(options: ts.Expression | undefined): InputMeta['transform'] {
-    if (!options || !ts.isObjectLiteralExpression(options)) return undefined;
+function readTransform(options: ts.Expression | undefined, checker: ts.TypeChecker): InputMeta['transform'] {
+    // `@Input('alias')`, also from a constant, is the alias form of the decorator and has no options.
+    if (!options || checker.getTypeAtLocation(options).flags & ts.TypeFlags.StringLike) return undefined;
 
-    const option = options.properties.find((prop) => prop.name && ts.isIdentifier(prop.name) && prop.name.text === 'transform');
+    if (!ts.isObjectLiteralExpression(options)) return 'other';
 
-    if (!option) return undefined;
+    // What sets the transform last wins: a spread may bring a `transform` along that overrides one written before it.
+    const setter = [...options.properties]
+        .reverse()
+        .find((prop) => ts.isSpreadAssignment(prop) || (prop.name && ts.isIdentifier(prop.name) && prop.name.text === 'transform'));
 
-    const fn = ts.isPropertyAssignment(option) ? option.initializer : undefined;
+    if (!setter) return undefined;
+
+    const fn = ts.isPropertyAssignment(setter) ? setter.initializer : undefined;
 
     if (fn && ts.isIdentifier(fn)) {
         if (fn.text === 'booleanAttribute') return 'boolean';

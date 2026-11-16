@@ -337,8 +337,9 @@ export interface InputMeta {
     required: boolean;
     /**
      * What the `transform` option of the input, or of `@Input({ transform })`, is: `'boolean'` for `booleanAttribute`,
-     * `'number'` for `numberAttribute`, `'other'` for any other function. Not set for an input without a transform, and
-     * for one whose options the scan cannot read in place, such as a shared options constant. Since 22.10.0.
+     * `'number'` for `numberAttribute`, `'other'` for any other transform function, or for options the scan cannot read,
+     * such as a shared options constant or a spread, so that a transform may be set. Not set only for an input that
+     * provably has none. Since 22.10.0.
      */
     transform?: 'boolean' | 'number' | 'other';
     doc?: string;

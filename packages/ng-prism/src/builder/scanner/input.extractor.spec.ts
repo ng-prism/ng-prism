@@ -676,9 +676,26 @@ describe('extractInputs with transforms', () => {
         expect(byName('legacyNumber')).toMatchObject({ alias: 'legacyCount', transform: 'number' });
     });
 
-    it('leaves transform unset without one', () => {
-        expect(byName('label')).not.toHaveProperty('transform');
-        expect(byName('aliasOnly')).not.toHaveProperty('transform');
-        expect(byName('legacyNamed')).not.toHaveProperty('transform');
+    // Unset means there is provably none, which a template check relies on to report a bare boolean attribute.
+    it.each(['label', 'aliasOnly', 'aliasX', 'requiredPlain', 'legacyPlain', 'legacyRequired', 'legacyNamed', 'legacyConstNamed'])(
+        'leaves transform unset for %s, which has no transform',
+        (name) => {
+            expect(byName(name)).not.toHaveProperty('transform');
+        }
+    );
+
+    it('marks input(false, SHARED_OPTIONS) as other, since the options may set a transform', () => {
+        expect(byName('shared').transform).toBe('other');
+        expect(byName('legacyShared').transform).toBe('other');
+    });
+
+    it('marks options that only spread another object as other', () => {
+        expect(byName('spread').transform).toBe('other');
+        expect(byName('legacySpread').transform).toBe('other');
+    });
+
+    it('lets a transform written after a spread win, and a spread after a transform may override it', () => {
+        expect(byName('spreadThenOwn').transform).toBe('number');
+        expect(byName('ownThenSpread').transform).toBe('other');
     });
 });
