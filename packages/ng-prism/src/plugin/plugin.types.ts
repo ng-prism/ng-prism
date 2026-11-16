@@ -303,6 +303,11 @@ export interface ComponentApi {
     outputTypes: Record<string, ApiTypeRef>;
     /** One entry per `model()` input: the change output Angular adds for it. `input` is the member name. */
     modelChanges: { input: string; event: string; type: ApiTypeRef }[];
+    /**
+     * The doc tags of each input and output by member name, from the declaration Angular takes it from, an inherited
+     * one included. Only inputs and outputs with at least one tag have an entry. Since 22.10.0.
+     */
+    memberTags: Record<string, ApiDocTags>;
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */
     methods: ApiMethod[];
     types: ApiTypeDoc[];

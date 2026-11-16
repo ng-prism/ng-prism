@@ -47,6 +47,14 @@ describe('doc tags', () => {
             expect(readDocTags(parseClass(`/** @deprecated */ class Subject {}`)).deprecated).toBe(true);
         });
 
+        it('reads @experimental as a flag', () => {
+            expect(readDocTags(parseClass(['/**', ' * Preview.', ' * @experimental', ' */', 'class Subject {}'].join('\n')))).toEqual({ experimental: true });
+        });
+
+        it('does not take the text after @experimental for a reason', () => {
+            expect(readDocTags(parseClass(`/** @experimental Experimental until 23.0.0. */ class Subject {}`))).toEqual({ experimental: true });
+        });
+
         it('collects @see references, by name or as written', () => {
             const decl = parseClass(['/**', ' * @see ToastRef', ' * @see https://example.com/toast', ' */', 'class Subject {}'].join('\n'));
 

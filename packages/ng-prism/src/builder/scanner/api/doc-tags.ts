@@ -47,6 +47,9 @@ export function readDocTags(node: ts.Node): ApiDocTags {
             case 'deprecated':
                 result.deprecated = comment ?? true;
                 break;
+            case 'experimental':
+                result.experimental = true;
+                break;
             case 'since':
                 if (comment) result.since = comment;
                 break;

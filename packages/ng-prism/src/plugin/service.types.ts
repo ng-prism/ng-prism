@@ -9,6 +9,8 @@ export type PanelTarget = 'component' | 'service' | 'pipe';
 /** @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. */
 export interface ApiDocTags {
     deprecated?: string | true;
+    /** From `@experimental`: a preview whose shape may change. Text after the tag is not read. Since 22.10.0. */
+    experimental?: true;
     since?: string;
     /** From `@version`. */
     version?: string;
