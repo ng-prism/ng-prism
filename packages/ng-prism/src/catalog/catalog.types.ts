@@ -1,0 +1,155 @@
+import type { ComponentStatus, ShowcaseImport } from '../decorator/showcase.types.js';
+import type { PipeApi } from '../plugin/pipe.types.js';
+import type { ComponentApi, InputMeta } from '../plugin/plugin.types.js';
+import type { ApiDocTags, ApiMethod, ApiTypeDoc, ApiTypeRef, ServiceApi, ServiceProvision } from '../plugin/service.types.js';
+
+/**
+ * The catalog of a library: a deterministic JSON description of its showcased components, services and pipes, which
+ * the library publishes as `catalog.json` for AI coding agents. It carries no source paths and nothing that only the
+ * styleguide uses (pseudo states, backgrounds, canvas layout, custom pages, plugin metadata).
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface PrismCatalog {
+    /** Raised when a change breaks a reader of the file. A reader refuses a version it does not know. */
+    formatVersion: 1;
+    generator: { name: '@ng-prism/core'; version: string };
+    library: { name: string; version?: string; description?: string };
+    /** The entry points of the library that export showcased classes, the primary one (the package's `.`) marked. */
+    entryPoints: { importPath: string; primary: boolean; exports: string[] }[];
+    /** Markdown guides next to the catalog. `file` is relative to `catalog.json`: `guides/<id>.md`. */
+    guides: { id: string; title: string; file: string }[];
+    /** Usage rules that follow from the data, such as the entry point a class has to be imported from. */
+    rules: { id: string; text: string; source: 'derived' }[];
+    components: CatalogComponent[];
+    services: CatalogService[];
+    pipes: CatalogPipe[];
+    /** The exported types that the inputs, outputs, methods and signatures of the above reach. */
+    types: ApiTypeDoc[];
+}
+
+/**
+ * A component or directive of the catalog.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogComponent {
+    className: string;
+    kind: 'component' | 'directive';
+    selector: string;
+    /** Import path of the entry point that exports the class. */
+    importPath?: string;
+    standalone: boolean;
+    title: string;
+    /** The description of the showcase, then the JSDoc of the class, separated by a blank line. */
+    description?: string;
+    status?: ComponentStatus;
+    category?: string;
+    tags?: string[];
+    docTags?: ApiDocTags;
+    inputs: CatalogInput[];
+    outputs: CatalogOutput[];
+    methods?: ApiMethod[];
+    /** {@link ComponentApi.contentSlots}: the `select` of each `<ng-content>`, `'*'` for the default slot. */
+    contentSlots?: string[];
+    /** {@link ComponentApi.forms}: how the class takes part in forms, and whether the scan could tell. */
+    forms?: ComponentApi['forms'];
+    /** The selector of the component or directive this one is a part of. */
+    partOf?: string;
+    parts?: CatalogComponent[];
+    examples: CatalogExample[];
+}
+
+/**
+ * An input of a catalog component: what the scan read of it, plus its type with links and its doc tags.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export type CatalogInput = Pick<
+    InputMeta,
+    'name' | 'alias' | 'type' | 'rawType' | 'values' | 'defaultValue' | 'defaultUnreadable' | 'required' | 'doc' | 'model' | 'transform'
+> & {
+    typeRef?: ApiTypeRef;
+    docTags?: ApiDocTags;
+};
+
+/**
+ * An output of a catalog component. A `model()` input contributes one for the change event Angular adds, `modelOf`
+ * naming the input.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogOutput {
+    name: string;
+    /** The public event name, when an `alias` makes it differ from `name`. */
+    alias?: string;
+    doc?: string;
+    /** The type of the event's payload. */
+    payload?: ApiTypeRef;
+    docTags?: ApiDocTags;
+    /** The member name of the `model()` input this output is the change event of. */
+    modelOf?: string;
+}
+
+/**
+ * A usage example of a catalog component: the markup of a variant, with the classes it needs imported.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogExample {
+    name: string;
+    description?: string;
+    template: string;
+    imports: ShowcaseImport[];
+}
+
+/**
+ * A service of the catalog.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogService {
+    className: string;
+    importPath?: string;
+    title: string;
+    description?: string;
+    status?: ComponentStatus;
+    tags?: string[];
+    provision: ServiceProvision;
+    api: ServiceApi;
+}
+
+/**
+ * A pipe of the catalog.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogPipe {
+    className: string;
+    importPath?: string;
+    title: string;
+    description?: string;
+    status?: ComponentStatus;
+    tags?: string[];
+    /** The name used in templates, from `@Pipe({ name })`. */
+    pipeName: string;
+    pure?: boolean;
+    api: PipeApi;
+}
+
+/**
+ * What only the copy of the catalog in the build cache carries: `catalog.local.json` next to `catalog.json`. The
+ * published catalog has none of it.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogLocalInfo {
+    /** Absolute path of the library's source root. */
+    sourceRoot: string;
+    /** ISO 8601 timestamp of the build that wrote the file. */
+    generatedAt: string;
+    /** The Nx or Angular project the catalog was built for. */
+    project: string;
+    /** The build target that wrote it. */
+    target: string;
+}

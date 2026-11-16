@@ -43,6 +43,11 @@
             "import": "./dist/plugin/index.js",
             "default": "./dist/plugin/index.js"
         },
+        "./catalog": {
+            "types": "./dist/catalog/index.d.ts",
+            "import": "./dist/catalog/index.js",
+            "default": "./dist/catalog/index.js"
+        },
         "./transformer": {
             "types": "./dist/transformer/index.d.ts",
             "import": "./dist/transformer/index.js",
