@@ -607,6 +607,20 @@ export function readDecoratorField(arg: ts.Expression, key: string, checker?: ts
 }
 
 /**
+ * The name an object literal member sets, with a quoted or computed string literal (`'x'`, `['x']`) read like an
+ * identifier. `null` when the scan cannot tell: a spread, or a computed key that is no string literal.
+ */
+export function memberKey(member: ts.ObjectLiteralElementLike): string | null {
+    const { name } = member;
+
+    if (!name) return null;
+
+    if (ts.isComputedPropertyName(name)) return ts.isStringLiteralLike(name.expression) ? name.expression.text : null;
+
+    return name.text;
+}
+
+/**
  * Get the JSDoc comment for a node.
  */
 export function getJsDocComment(node: ts.Node, checker: ts.TypeChecker): string | undefined {

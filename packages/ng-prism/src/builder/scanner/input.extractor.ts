@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { InputMeta, OutputMeta } from '../../plugin/plugin.types.js';
-import { evaluateExpression, evaluateStatic, findDecorator, getDecoratorArgument, getJsDocComment, UNEVALUABLE } from './ast-utils.js';
+import { evaluateExpression, evaluateStatic, findDecorator, getDecoratorArgument, getJsDocComment, memberKey, UNEVALUABLE } from './ast-utils.js';
 import { type ClassHierarchy, getClassHierarchy } from './class-hierarchy.js';
 import { isGlobalDate } from './static-date.js';
 
@@ -227,20 +227,6 @@ function readTransform(options: ts.Expression | undefined, checker: ts.TypeCheck
     }
 
     return 'other';
-}
-
-/**
- * The name an object literal member sets, with a quoted or computed string literal (`'x'`, `['x']`) read like an
- * identifier. `null` when the scan cannot tell: a spread, or a computed key that is no string literal.
- */
-function memberKey(member: ts.ObjectLiteralElementLike): string | null {
-    const { name } = member;
-
-    if (!name) return null;
-
-    if (ts.isComputedPropertyName(name)) return ts.isStringLiteralLike(name.expression) ? name.expression.text : null;
-
-    return name.text;
 }
 
 /**

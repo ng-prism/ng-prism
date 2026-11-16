@@ -308,6 +308,21 @@ export interface ComponentApi {
      * one included. Only inputs and outputs with at least one tag have an entry. Since 22.10.0.
      */
     memberTags: Record<string, ApiDocTags>;
+    /**
+     * The `select` of each `<ng-content>` in the template, in template order, `'*'` for the default slot (the
+     * convention of Angular's `ngContentSelectors`). Empty for a component that projects nothing. Not set for a
+     * directive, nor when the scan cannot read the template: a `template` that is no string literal, or a `templateUrl`
+     * file that is missing. Since 22.10.0.
+     */
+    contentSlots?: string[];
+    /**
+     * How the class takes part in forms. `valueAccessor`: it provides `NG_VALUE_ACCESSOR` or implements
+     * `ControlValueAccessor`, so `formControlName` and `ngModel` work on it. `signalForms`: it implements
+     * `FormValueControl` or `FormCheckboxControl`. `unreadable`: a value accessor may be provided in a way the scan
+     * cannot read, such as `providers` from a constant, a provider factory, `hostDirectives` or a base class without
+     * source, so that a missing `valueAccessor` is no proof of its absence. Not set when none of them holds. Since 22.10.0.
+     */
+    forms?: { valueAccessor?: true; signalForms?: true; unreadable?: true };
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */
     methods: ApiMethod[];
     types: ApiTypeDoc[];

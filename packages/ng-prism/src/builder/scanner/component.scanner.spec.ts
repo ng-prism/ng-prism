@@ -1040,6 +1040,32 @@ describe('scanComponents with an export index', () => {
     });
 });
 
+describe('scanComponents with content slots and forms support', () => {
+    let components: ScannedComponent[];
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'slots-forms-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+
+        components = scanComponents(findShowcasedClasses(result.entries[0].exports, checker), checker, { api: true });
+    });
+
+    it('sets both in the API of a component', () => {
+        const api = components.find((c) => c.className === 'SlotsFormsComponent')!.api!;
+
+        expect(api.contentSlots).toEqual(['[label]', '*']);
+        expect(api.forms).toEqual({ valueAccessor: true });
+    });
+
+    it('sets the forms support of a directive and leaves the content slots out', () => {
+        const api = components.find((c) => c.className === 'SlotsFormsDirective')!.api!;
+
+        expect(api.contentSlots).toBeUndefined();
+        expect(api.forms).toEqual({ valueAccessor: true });
+    });
+});
+
 describe('scanComponents when the API of a component cannot be read', () => {
     let checker: ts.TypeChecker;
     let exports: ts.Symbol[];

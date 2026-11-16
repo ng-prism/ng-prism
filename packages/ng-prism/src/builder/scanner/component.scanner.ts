@@ -6,7 +6,9 @@ import { CANVAS_LAYOUTS, type CanvasLayout } from '../../shared/canvas-layout.ty
 import { isImportableName } from '../manifest/manifest-imports.js';
 import { classifyShowcaseClass, type ShowcaseClassKind } from './api/angular-decorators.js';
 import { extractComponentApi } from './api/component-api.extractor.js';
+import { readContentSlots } from './api/content-slots.js';
 import type { ExportIndex } from './api/export-index.js';
+import { readFormsSupport } from './api/forms-support.js';
 import { findSetupProperty } from './api/setup.reader.js';
 import { evaluateStatic, findDecorator, getDecoratorArgument, readDecoratorField, UNEVALUABLE } from './ast-utils.js';
 import { getClassHierarchy } from './class-hierarchy.js';
@@ -221,7 +223,15 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
         let api: ScannedComponent['api'];
 
         try {
-            if (readApi) api = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
+            if (readApi) {
+                api = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
+
+                const contentSlots = readContentSlots(classDecl, filePath);
+                const forms = readFormsSupport(hierarchy);
+
+                if (contentSlots) api.contentSlots = contentSlots;
+                if (forms) api.forms = forms;
+            }
         } catch (error) {
             notify(describeUnreadableApi(className, error, 'component'));
         }
