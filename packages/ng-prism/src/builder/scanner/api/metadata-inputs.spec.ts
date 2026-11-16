@@ -37,6 +37,10 @@ describe('mayHaveMetadataInputs', () => {
         expect(inputsOf('MetadataInputsDirective')).toBe(true);
     });
 
+    it('detects outputs in the metadata, which may make a member a model', () => {
+        expect(inputsOf('MetadataOutputsDirective')).toBe(true);
+    });
+
     it('detects inputs in the metadata of a base class', () => {
         expect(inputsOf('InheritedMetadataInputsComponent')).toBe(true);
     });

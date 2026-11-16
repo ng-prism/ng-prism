@@ -1,5 +1,5 @@
-/* eslint-disable @angular-eslint/no-inputs-metadata-property, @angular-eslint/no-input-rename -- inputs in the decorator's metadata are what this fixture is about */
-import { Component, Directive, input } from '@angular/core';
+/* eslint-disable @angular-eslint/no-inputs-metadata-property, @angular-eslint/no-outputs-metadata-property, @angular-eslint/no-input-rename -- inputs and outputs in the decorator's metadata are what this fixture is about */
+import { Component, Directive, EventEmitter, input } from '@angular/core';
 
 function Showcase(config: { title: string }): ClassDecorator {
     return () => {};
@@ -18,6 +18,14 @@ function metadata(): { selector: string; template: string } {
 @Showcase({ title: 'Metadata inputs' })
 @Directive({ selector: '[inputsMetadata]', inputs: ['size', 'tone: variant'] })
 export class MetadataInputsDirective {}
+
+/** A `value` member made a model by its change event in the metadata, which Angular's forms bind as a custom control. */
+@Showcase({ title: 'Metadata outputs' })
+@Directive({ selector: '[outputsMetadata]', outputs: ['valueChange'] })
+export class MetadataOutputsDirective {
+    readonly value = input('');
+    readonly valueChange = new EventEmitter<string>();
+}
 
 @Directive({ selector: '[inputsBase]', inputs: ['size'] })
 export class MetadataInputsBase {}

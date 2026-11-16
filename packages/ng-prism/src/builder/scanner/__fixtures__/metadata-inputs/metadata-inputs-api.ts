@@ -4,6 +4,7 @@ export {
     ConstantMetadataComponent,
     InheritedMetadataInputsComponent,
     MetadataInputsDirective,
+    MetadataOutputsDirective,
     PlainMetadataComponent,
     ShorthandInputsDirective,
     SpreadMetadataComponent,
