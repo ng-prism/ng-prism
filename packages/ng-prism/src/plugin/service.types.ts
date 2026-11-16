@@ -66,7 +66,10 @@ export interface ApiProperty {
 
 /** @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. */
 export interface ApiTypeDoc {
-    /** Unique within one page's `types` (service, pipe or component): the name, or `${name}@${importPath}` when two reachable types share a name. */
+    /**
+     * Unique within one page's `types` (service, pipe or component): the name, or `${name}@${importPath}` when two
+     * reachable types share a name. In a catalog, the id is always `${name}@${importPath}`.
+     */
     id: string;
     name: string;
     kind: 'interface' | 'class' | 'type' | 'enum';

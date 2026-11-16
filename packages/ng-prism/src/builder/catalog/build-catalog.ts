@@ -1,0 +1,190 @@
+import type { CatalogComponent, CatalogInput, CatalogOutput, CatalogPipe, CatalogService, PrismCatalog } from '../../catalog/index.js';
+import type { ScannedPipe } from '../../plugin/pipe.types.js';
+import type { ComponentApi, InputMeta, PrismManifest, ScannedComponent } from '../../plugin/plugin.types.js';
+import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
+import { modelChangeOutput, wrapperForwardsModel } from '../../shared/model-outputs.js';
+import { catalogExamples } from './catalog-examples.js';
+import { CATALOG_FORMAT_VERSION } from './format-version.js';
+import { catalogTypeId, catalogTypeIds, remapTypeLinks } from './type-ids.js';
+
+export interface BuildCatalogInput {
+    /** The manifest the plugin hooks produced: its parts are nested on their parents already, see `nestParts`. */
+    manifest: PrismManifest;
+    library: PrismCatalog['library'];
+    /** Every entry point of the library, whether or not a showcased class is exported from it. */
+    entryPoints: { importPath: string; primary: boolean }[];
+    guides: PrismCatalog['guides'];
+    generatorVersion: string;
+}
+
+/**
+ * The catalog of a library: its scan, projected to what an agent that writes code against the library needs. It keeps
+ * the showcased classes with their API, and one usage example per variant, and drops source paths, the styleguide's
+ * own settings and plugin metadata. The same manifest gives the same catalog.
+ *
+ * The usage rules are not part of it yet: `rules` is empty here.
+ */
+export function buildCatalog({ manifest, library, entryPoints, guides, generatorVersion }: BuildCatalogInput): PrismCatalog {
+    const types = new Map<string, ApiTypeDoc>();
+    const components = manifest.components.map((component) => catalogComponent(component, types));
+    const services = (manifest.services ?? []).map((service) => catalogService(service, types));
+    const pipes = (manifest.pipes ?? []).map((pipe) => catalogPipe(pipe, types));
+    const classes = [...manifest.components.flatMap((component) => [component, ...(component.parts ?? [])]), ...(manifest.services ?? []), ...(manifest.pipes ?? [])];
+
+    return {
+        formatVersion: CATALOG_FORMAT_VERSION,
+        generator: { name: '@ng-prism/core', version: generatorVersion },
+        library,
+        entryPoints: entryPoints.map(({ importPath, primary }) => ({
+            importPath,
+            primary,
+            exports: classes.filter((showcased) => showcased.importPath === importPath).map(({ className }) => className)
+        })),
+        guides,
+        rules: [],
+        components,
+        services,
+        pipes,
+        types: [...types.values()]
+    };
+}
+
+/**
+ * Add the types of one page to the catalog's, under their catalog ids and without a type that is there already, and
+ * return which catalog id each of them has by the id the page knows it by: what the links on that page are moved with.
+ */
+function collectTypes(catalogTypes: Map<string, ApiTypeDoc>, pageTypes: readonly ApiTypeDoc[]): ReadonlyMap<string, string> {
+    const ids = catalogTypeIds(pageTypes);
+
+    for (const type of pageTypes) {
+        const id = catalogTypeId(type);
+
+        if (!catalogTypes.has(id)) catalogTypes.set(id, { ...remapTypeLinks(type, ids), id });
+    }
+    return ids;
+}
+
+function catalogComponent(component: ScannedComponent, types: Map<string, ApiTypeDoc>, isPart = false): CatalogComponent {
+    const { className, importPath, componentMeta, showcaseConfig, api } = component;
+    const ids = collectTypes(types, api?.types ?? []);
+
+    return withoutUndefined<CatalogComponent>({
+        className,
+        kind: componentMeta.isDirective ? 'directive' : 'component',
+        selector: componentMeta.selector,
+        importPath,
+        standalone: componentMeta.standalone,
+        title: showcaseConfig.title,
+        description: joinDescriptions(showcaseConfig.description, api?.description),
+        status: showcaseConfig.status,
+        category: showcaseConfig.category,
+        tags: showcaseConfig.tags,
+        docTags: api && remapTypeLinks(api.tags, ids),
+        inputs: component.inputs.map((input) => catalogInput(input, api, ids)),
+        outputs: catalogOutputs(component, ids),
+        methods: api && remapTypeLinks(api.methods, ids),
+        contentSlots: api?.contentSlots,
+        forms: api?.forms,
+        partOf: showcaseConfig.partOf,
+        parts: component.parts?.map((part) => catalogComponent(part, types, true)),
+        // A part renders in the variants of its parent, so its own would repeat them.
+        examples: isPart ? [] : catalogExamples(component)
+    });
+}
+
+function catalogInput(input: InputMeta, api: ComponentApi | undefined, ids: ReadonlyMap<string, string>): CatalogInput {
+    const { name, alias, type, rawType, values, defaultValue, defaultUnreadable, required, doc, model, transform } = input;
+    const typeRef = api?.inputTypes[name];
+    const docTags = api?.memberTags[name];
+
+    return withoutUndefined<CatalogInput>({
+        name,
+        alias,
+        type,
+        rawType,
+        values,
+        defaultValue,
+        defaultUnreadable,
+        required,
+        doc,
+        model,
+        transform,
+        typeRef: typeRef && remapTypeLinks(typeRef, ids),
+        docTags: docTags && remapTypeLinks(docTags, ids)
+    });
+}
+
+/** The outputs the class declares, then the change output Angular adds for each `model()` input that none of them is. */
+function catalogOutputs({ inputs, outputs, api }: ScannedComponent, ids: ReadonlyMap<string, string>): CatalogOutput[] {
+    const declared = outputs.map(({ name, alias, doc }) => {
+        const payload = api?.outputTypes[name];
+        const docTags = api?.memberTags[name];
+
+        return withoutUndefined<CatalogOutput>({
+            name,
+            alias,
+            doc,
+            payload: payload && remapTypeLinks(payload, ids),
+            docTags: docTags && remapTypeLinks(docTags, ids)
+        });
+    });
+    const modelChanges = inputs
+        .filter((input) => input.model && wrapperForwardsModel(input, outputs))
+        .map((input) => {
+            const payload = api?.modelChanges.find((change) => change.input === input.name)?.type;
+
+            return withoutUndefined<CatalogOutput>({
+                name: modelChangeOutput(input.name),
+                alias: input.alias === undefined ? undefined : modelChangeOutput(input.alias),
+                payload: payload && remapTypeLinks(payload, ids),
+                modelOf: input.name
+            });
+        });
+
+    return [...declared, ...modelChanges];
+}
+
+function catalogService(service: ScannedService, types: Map<string, ApiTypeDoc>): CatalogService {
+    const { className, importPath, showcaseConfig, provision, api } = service;
+    const ids = collectTypes(types, api.types);
+
+    return withoutUndefined<CatalogService>({
+        className,
+        importPath,
+        title: showcaseConfig.title,
+        description: joinDescriptions(showcaseConfig.description, api.description),
+        status: showcaseConfig.status,
+        tags: showcaseConfig.tags,
+        provision,
+        api: { ...remapTypeLinks(api, ids), types: [] }
+    });
+}
+
+function catalogPipe(pipe: ScannedPipe, types: Map<string, ApiTypeDoc>): CatalogPipe {
+    const { className, importPath, showcaseConfig, pipeName, pure, api } = pipe;
+    const ids = collectTypes(types, api.types);
+
+    return withoutUndefined<CatalogPipe>({
+        className,
+        importPath,
+        title: showcaseConfig.title,
+        description: joinDescriptions(showcaseConfig.description, api.description),
+        status: showcaseConfig.status,
+        tags: showcaseConfig.tags,
+        pipeName,
+        pure,
+        api: { ...remapTypeLinks(api, ids), types: [] }
+    });
+}
+
+/** The showcase's description, then the class's JSDoc, as paragraphs. `undefined` when there is neither. */
+function joinDescriptions(...texts: (string | undefined)[]): string | undefined {
+    const written = texts.map((text) => text?.trim()).filter((text): text is string => !!text);
+
+    return written.length > 0 ? written.join('\n\n') : undefined;
+}
+
+/** `object` without the keys that hold `undefined`: the catalog has no key for what the scan did not find. */
+function withoutUndefined<T extends object>(object: T): T {
+    return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined)) as T;
+}
