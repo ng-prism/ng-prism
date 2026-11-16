@@ -21,6 +21,10 @@
 # root-anchored is correct (see eslint.config.mjs's ignores block).
 /ng-prism-cache
 
+# The SWC config of a package's Jest transform, one per package. Prettier knows `.swcrc` by its exact file name, so it
+# finds no parser for `.spec.swcrc`, and `nx format:check` fails on the first one that a branch adds.
+**/.spec.swcrc
+
 # Coverage
 **/coverage
 # Written only by `npm run test:coverage` to this one fixed path, read by the

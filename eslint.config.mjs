@@ -201,6 +201,31 @@ export default [
         }
     },
 
+    // ──── @ng-prism/mcp, template checker ────
+    //
+    // packages/mcp/src/check/ is the template checker. It runs in the MCP server (Node) and is meant to run in a browser
+    // as well, depending on nothing but the template parser of @angular/compiler. A Node built-in would tie it to Node,
+    // and nothing but a browser build would show that, so the lint run does. The rest of the package (discovery, the
+    // server) is Node code and may import them, hence a rule for this folder alone. Specs are left out: they run in
+    // Node and may read a fixture from disk.
+    {
+        files: ['packages/mcp/src/check/**/*.ts'],
+        ignores: ['**/*.spec.ts', '**/__fixtures__/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            group: ['node:*', 'fs', 'fs/*', 'path', 'path/*', 'os', 'url', 'child_process'],
+                            message: 'The template checker takes no Node built-ins: it gets what it needs as arguments, so that it does not depend on where it runs.'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+
     // ──── Specs ────
     //
     // Specs are ordinary code. An unused local or an unused parameter without
