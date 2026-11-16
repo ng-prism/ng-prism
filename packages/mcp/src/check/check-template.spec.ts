@@ -258,6 +258,39 @@ describe('checkTemplate with the imports of the component', () => {
         ]);
     });
 
+    it('keeps an unknown input a hint on a class that may declare inputs in its decorator metadata', () => {
+        const classes = [
+            checkClass('PanelComponent', 'lib-panel', [], { inputsIncomplete: true }),
+            checkClass('SizeDirective', '[libSize]', [input('libSize'), input('libSizeUnit', { required: true })], { kind: 'directive' })
+        ];
+
+        expect(checkTemplate('<lib-panel [heading]="h" />', { classes }, { imports: ['PanelComponent'] })).toEqual([
+            expect.objectContaining({
+                rule: 'unknown-input',
+                severity: 'hint',
+                message: expect.stringContaining('PanelComponent may declare inputs in its decorator metadata')
+            })
+        ]);
+        // Nor does a binding it may declare prove another class.
+        expect(checkTemplate('<lib-panel [libSize]="s" />', { classes }, { imports: ['PanelComponent'] })).toEqual([]);
+    });
+
+    it('takes the mark from the catalog', () => {
+        const panel = { className: 'PanelComponent', kind: 'component', selector: 'lib-panel', standalone: true, title: 'Panel', inputs: [], outputs: [], examples: [] };
+        const view = checkViewFromCatalogs([
+            {
+                formatVersion: 1,
+                library: { name: 'my-lib' },
+                components: [
+                    { ...panel, inputsIncomplete: true },
+                    { ...panel, className: 'BoxComponent', selector: 'lib-box' }
+                ]
+            } as unknown as PrismCatalog
+        ]);
+
+        expect(view.classes.map((checked) => checked.inputsIncomplete)).toEqual([true, undefined]);
+    });
+
     it('reports neither a missing import nor a forms binding for a class that is not standalone', () => {
         const classes = [checkClass('LegacyFieldComponent', 'lib-legacy-field', [], { standalone: false })];
 

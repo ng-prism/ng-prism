@@ -24,6 +24,8 @@ export interface CheckClass {
      * source, a spread in the decorator. The class may then have inputs the catalog does not list.
      */
     unreadable?: true;
+    /** The class may have inputs the catalog does not list, e.g. from the decorator's `inputs` metadata. */
+    inputsIncomplete?: true;
     /** For a part, the selector of the class it is a part of. */
     partOf?: string;
 }
@@ -49,7 +51,7 @@ export function checkViewFromCatalogs(catalogs: PrismCatalog[]): CheckView {
 }
 
 function checkClass(catalog: PrismCatalog, component: CatalogComponent, partOf?: string): CheckClass {
-    const { className, importPath, selector, kind, standalone, status, docTags, forms } = component;
+    const { className, importPath, selector, kind, standalone, status, docTags, forms, inputsIncomplete } = component;
 
     return {
         library: catalog.library?.name ?? '',
@@ -64,6 +66,7 @@ function checkClass(catalog: PrismCatalog, component: CatalogComponent, partOf?:
         ...(docTags !== undefined && { docTags }),
         valueAccessor: !!(forms?.valueAccessor || forms?.unreadable),
         ...(forms?.unreadable && { unreadable: true as const }),
+        ...(inputsIncomplete && { inputsIncomplete: true as const }),
         ...(partOf !== undefined && { partOf })
     };
 }

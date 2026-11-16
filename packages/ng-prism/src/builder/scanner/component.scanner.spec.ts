@@ -1066,6 +1066,31 @@ describe('scanComponents with content slots and forms support', () => {
     });
 });
 
+describe('scanComponents with inputs in the decorator metadata', () => {
+    let apiOf: (className: string) => NonNullable<ScannedComponent['api']>;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'metadata-inputs', 'metadata-inputs-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+        const components = scanComponents(findShowcasedClasses(result.entries[0].exports, checker), checker, { api: true });
+
+        apiOf = (className) => components.find((c) => c.className === className)!.api!;
+    });
+
+    it("marks the inputs incomplete when the decorator's metadata has inputs", () => {
+        expect(apiOf('MetadataInputsDirective').inputsIncomplete).toBe(true);
+    });
+
+    it('marks the inputs incomplete when a spread may bring inputs into the metadata', () => {
+        expect(apiOf('SpreadMetadataComponent').inputsIncomplete).toBe(true);
+    });
+
+    it('leaves the mark out for plain metadata', () => {
+        expect(apiOf('PlainMetadataComponent')).not.toHaveProperty('inputsIncomplete');
+    });
+});
+
 describe('scanComponents when the API of a component cannot be read', () => {
     let checker: ts.TypeChecker;
     let exports: ts.Symbol[];

@@ -85,6 +85,7 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
         methods: api && remapTypeLinks(api.methods, ids),
         contentSlots: api?.contentSlots,
         forms: api?.forms,
+        inputsIncomplete: api?.inputsIncomplete,
         partOf: showcaseConfig.partOf,
         parts: component.parts?.map((part) => catalogComponent(part, types, true)),
         // A part renders in the variants of its parent, so its own would repeat them.

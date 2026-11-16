@@ -78,7 +78,8 @@ const TOGGLE = component('ToggleComponent', 'lib-toggle', {
         inputTypes: { checked: { text: 'boolean' } },
         modelChanges: [{ input: 'checked', event: 'onChange', type: { text: 'boolean' } }],
         contentSlots: ['*', '[toggle-label]'],
-        forms: { valueAccessor: true, unreadable: true }
+        forms: { valueAccessor: true, unreadable: true },
+        inputsIncomplete: true
     })
 });
 
@@ -286,6 +287,11 @@ describe('buildCatalog', () => {
         expect(button).not.toHaveProperty('forms');
     });
 
+    it('marks the inputs incomplete where the scan may not have read all of them', () => {
+        expect(toggle.inputsIncomplete).toBe(true);
+        expect(button).not.toHaveProperty('inputsIncomplete');
+    });
+
     it('leaves out what the API would have said when the scan read none', () => {
         const [bare] = buildCatalog({
             ...INPUT,
@@ -298,6 +304,7 @@ describe('buildCatalog', () => {
         expect(bare).not.toHaveProperty('methods');
         expect(bare).not.toHaveProperty('contentSlots');
         expect(bare).not.toHaveProperty('forms');
+        expect(bare).not.toHaveProperty('inputsIncomplete');
         expect(bare.inputs[0]).toEqual({ name: 'size', type: 'string', required: false });
         expect(bare.outputs[0]).toEqual({ name: 'done' });
     });

@@ -169,13 +169,13 @@ function isElementComponent({ checkClass, byElement }: MatchedClass): boolean {
 
 /**
  * Whether something other than `match`'s class may declare the bound input `name`: another class whose selector
- * matches the element, one whose inputs the scan cannot read in full among them, or a building block of Angular. With
- * resolvable imports only those it imports can; otherwise any may.
+ * matches the element, one whose inputs the catalog may not list in full among them, or a building block of Angular.
+ * With resolvable imports only those it imports can; otherwise any may.
  */
 function bindingExplained(name: string, match: MatchedClass, element: MatchedElement, imports: ResolvedImports): boolean {
     const others = [...element.classes.filter((other) => other !== match).map(({ checkClass }) => checkClass), ...element.unwritten];
 
-    if (others.some((other) => other.unreadable || other.inputs.some((input) => (input.alias ?? input.name) === name))) return true;
+    if (others.some((other) => other.unreadable || other.inputsIncomplete || other.inputs.some((input) => (input.alias ?? input.name) === name))) return true;
     return imports.resolvable ? imports.claimedInputs.has(name) : BUILTIN_INPUTS.has(name);
 }
 
@@ -276,7 +276,8 @@ function unknownValue(value: string, span: ParseSourceSpan, applied: AppliedClas
 /**
  * A binding that no class of the element has as an input, and that is no DOM property. With resolvable imports it is
  * an error, unless a building block of Angular in the imports declares it, or a class of the element may have inputs
- * the catalog does not list. Otherwise a directive the component imports from elsewhere may declare it: a hint.
+ * the catalog does not list: from host directives or its decorator metadata. Otherwise a directive the component
+ * imports from elsewhere may declare it: a hint.
  */
 function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, classes: AppliedClass[], { given, imports }: CheckContext): Finding[] {
     const { name } = binding;
@@ -298,12 +299,14 @@ function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, c
         : '';
     const message = `${classNames.join(', ')} ${classNames.length === 1 ? 'has' : 'have'} no input ${name}, and <${element.tag}> has no such DOM property.${aliased.join('')}${builtinNote}`;
     const unreadable = matchingClasses(element).find((checkClass) => checkClass.unreadable);
+    const incomplete = matchingClasses(element).find((checkClass) => checkClass.inputsIncomplete);
 
-    if (imports.resolvable && !unreadable) return [findingAt(binding.sourceSpan, 'unknown-input', 'error', message)];
+    if (imports.resolvable && !unreadable && !incomplete) return [findingAt(binding.sourceSpan, 'unknown-input', 'error', message)];
 
     let reason = "a directive the component imports from elsewhere may declare it. Pass the component's imports to check it.";
 
     if (given && !imports.resolvable) reason = `${imports.unresolved.join(', ')} in the imports may declare it.`;
+    else if (incomplete) reason = `${incomplete.className} may declare inputs in its decorator metadata.`;
     else if (unreadable) reason = `${unreadable.className} has metadata the scan cannot read, such as host directives, which may declare it.`;
     return [findingAt(binding.sourceSpan, 'unknown-input', 'hint', `${message} Only a hint: ${reason}`)];
 }

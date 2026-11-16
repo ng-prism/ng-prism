@@ -9,6 +9,7 @@ import { extractComponentApi } from './api/component-api.extractor.js';
 import { readContentSlots } from './api/content-slots.js';
 import type { ExportIndex } from './api/export-index.js';
 import { readFormsSupport } from './api/forms-support.js';
+import { mayHaveMetadataInputs } from './api/metadata-inputs.js';
 import { findSetupProperty } from './api/setup.reader.js';
 import { evaluateStatic, findDecorator, getDecoratorArgument, readDecoratorField, UNEVALUABLE } from './ast-utils.js';
 import { getClassHierarchy } from './class-hierarchy.js';
@@ -231,6 +232,7 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
 
                 if (contentSlots) api.contentSlots = contentSlots;
                 if (forms) api.forms = forms;
+                if (mayHaveMetadataInputs(hierarchy)) api.inputsIncomplete = true;
             }
         } catch (error) {
             notify(describeUnreadableApi(className, error, 'component'));

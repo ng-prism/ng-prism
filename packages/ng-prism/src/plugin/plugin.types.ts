@@ -327,6 +327,12 @@ export interface ComponentApi {
      * name or behind an alias constant is not detected, and neither `valueAccessor` nor `unreadable` is set for it.
      */
     forms?: { valueAccessor?: true; signalForms?: true; unreadable?: true };
+    /**
+     * The class may have inputs the scan does not read, e.g. from the decorator's `inputs` metadata: the `@Component` or
+     * `@Directive` of the class or of a base class has an `inputs` property, or metadata that is no object literal the
+     * scan can read (a constant, a call, a spread or a computed key). Not set otherwise. Since 22.10.0.
+     */
+    inputsIncomplete?: true;
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */
     methods: ApiMethod[];
     types: ApiTypeDoc[];
