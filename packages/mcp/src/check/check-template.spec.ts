@@ -41,12 +41,21 @@ const view: CheckView = {
             input('disabled', { type: 'boolean', required: true }),
             input('label', { required: true })
         ]),
-        checkClass('CheckComponent', 'lib-check', [input('checked', { type: 'boolean', required: true, model: true })])
+        checkClass('CheckComponent', 'lib-check', [input('checked', { type: 'boolean', required: true, model: true })]),
+        checkClass('SelectComponent', 'lib-select', [input('placeholder')], { valueAccessor: true }),
+        checkClass('OptionComponent', 'lib-option', [input('value')], { partOf: 'lib-select' }),
+        checkClass('OptgroupComponent', 'lib-optgroup', [input('label')], { partOf: 'lib-select' }),
+        checkClass('FileInputComponent', 'lib-file-input', [input('accept')]),
+        checkClass('LegacyButtonComponent', 'lib-legacy-button', [input('tone', { docTags: { deprecated: 'Use variant instead.' } }), input('variant')], {
+            docTags: { deprecated: 'Use lib-button instead.' }
+        }),
+        checkClass('OldBadgeComponent', 'lib-old-badge', [], { status: 'deprecated' }),
+        checkClass('ChartComponent', 'lib-chart', [], { docTags: { experimental: true } })
     ]
 };
 
-const check = (template: string) => checkTemplate(template, view);
-const rules = (template: string) => check(template).map((finding) => finding.rule);
+const check = (template: string, options?: { imports?: string[] }) => checkTemplate(template, view, options);
+const rules = (template: string, options?: { imports?: string[] }) => check(template, options).map((finding) => finding.rule);
 
 describe('checkTemplate', () => {
     it('reports a union value that does not exist, with the allowed values', () => {
@@ -159,6 +168,297 @@ describe('checkTemplate', () => {
 
     it('turns a parse error into one hint', () => {
         expect(check('<lib-button')).toEqual([expect.objectContaining({ rule: 'parse-error', severity: 'hint' })]);
+    });
+});
+
+describe('checkTemplate with the imports of the component', () => {
+    it('reports an unknown input as an error when every import resolves', () => {
+        expect(check('<lib-button [size]="s" />', { imports: ['ButtonComponent'] })[0]).toMatchObject({ rule: 'unknown-input', severity: 'error' });
+    });
+
+    it('lets ReactiveFormsModule own formControl on a library element', () => {
+        expect(check('<lib-select [formControl]="c" />', { imports: ['SelectComponent', 'ReactiveFormsModule'] })).toEqual([]);
+    });
+
+    it('keeps an unknown input a hint when an import does not resolve, and names the import', () => {
+        const [finding] = check('<lib-button [size]="s" />', { imports: ['ButtonComponent', 'SharedModule'] });
+
+        expect(finding.severity).toBe('hint');
+        expect(finding.message).toContain('SharedModule');
+    });
+
+    it('reports a missing import with the import line', () => {
+        expect(check('<lib-button />', { imports: [] })[0]).toMatchObject({
+            rule: 'missing-import',
+            severity: 'error',
+            fix: "import { ButtonComponent } from 'my-lib/button';"
+        });
+    });
+
+    it('says nothing about imports when none are given', () => {
+        expect(rules('<lib-button />')).toEqual([]);
+    });
+
+    it('reports a missing import once per class', () => {
+        expect(rules('<lib-button /><div><lib-button tone="solid" /></div>', { imports: [] })).toEqual(['missing-import']);
+    });
+
+    it('keeps a missing import a hint when an import does not resolve, and names the import', () => {
+        const [finding] = check('<lib-button />', { imports: ['SharedModule'] });
+
+        expect(finding).toMatchObject({ rule: 'missing-import', severity: 'hint' });
+        expect(finding.message).toContain('SharedModule');
+    });
+
+    it('gives no import line for a class without an import path', () => {
+        const classes = [checkClass('HiddenComponent', 'lib-hidden', [], { importPath: undefined })];
+
+        const findings = checkTemplate('<lib-hidden />', { classes }, { imports: [] });
+
+        expect(findings).toEqual([expect.objectContaining({ rule: 'missing-import', severity: 'error' })]);
+        expect(findings[0]).not.toHaveProperty('fix');
+    });
+
+    it('takes an imported class as proof that it applies', () => {
+        expect(check('<textarea libInput size="huge"></textarea>', { imports: ['InputDirective'] })[0]).toMatchObject({ rule: 'unknown-value', severity: 'error' });
+    });
+
+    it('leaves out a class that only attributes match and the resolvable imports do not name', () => {
+        expect(check('<textarea libInput size="huge"></textarea>', { imports: [] })).toEqual([]);
+        expect(check('<lib-button libTooltip="Hi" tooltipPosition="up" />', { imports: ['ButtonComponent'] })).toEqual([]);
+    });
+
+    it('names the Angular built-in that declares an input the imports lack', () => {
+        expect(check('<lib-button [ngClass]="c" />', { imports: ['ButtonComponent'] })).toEqual([
+            expect.objectContaining({ rule: 'unknown-input', severity: 'error', message: expect.stringContaining('NgClass') })
+        ]);
+        expect(check('<lib-button [ngClass]="c" />', { imports: ['ButtonComponent', 'NgClass'] })).toEqual([]);
+        expect(check('<lib-button [ngClass]="c" />', { imports: ['ButtonComponent', 'CommonModule'] })).toEqual([]);
+    });
+
+    it('lets FormField of Signal Forms own [formField], and Field [field]', () => {
+        expect(check('<lib-control [formField]="f.name" label="Name" />', { imports: ['ControlComponent', 'FormField'] })).toEqual([]);
+        expect(check('<lib-control [field]="f.name" label="Name" />', { imports: ['ControlComponent', 'Field'] })).toEqual([]);
+    });
+
+    it('knows the inputs of an imported class whose selector names nothing the author wrote', () => {
+        const classes = [
+            checkClass('MailDirective', 'input[libMail]', [], { kind: 'directive' }),
+            checkClass('EmailDirective', 'input[type=email]', [input('domain')], { kind: 'directive' })
+        ];
+
+        expect(checkTemplate('<input type="email" libMail [domain]="d" />', { classes }, { imports: ['MailDirective', 'EmailDirective'] })).toEqual([]);
+    });
+
+    it('keeps an unknown input a hint on a class whose metadata the scan cannot read, such as host directives', () => {
+        const classes = [checkClass('MenuItemComponent', 'lib-menu-item', [], { unreadable: true, valueAccessor: true })];
+
+        expect(checkTemplate('<lib-menu-item [disabled]="d" />', { classes }, { imports: ['MenuItemComponent'] })).toEqual([
+            expect.objectContaining({ rule: 'unknown-input', severity: 'hint', message: expect.stringContaining('host directives') })
+        ]);
+    });
+
+    it('reports neither a missing import nor a forms binding for a class that is not standalone', () => {
+        const classes = [checkClass('LegacyFieldComponent', 'lib-legacy-field', [], { standalone: false })];
+
+        expect(checkTemplate('<lib-legacy-field formControlName="name" />', { classes }, { imports: ['ReactiveFormsModule'] })).toEqual([]);
+        expect(checkTemplate('<lib-legacy-field formControlName="name" />', { classes })).toEqual([]);
+    });
+});
+
+describe('checkTemplate on forms bindings', () => {
+    it('reports formControlName on a library element that is no value accessor', () => {
+        expect(check('<lib-file-input formControlName="cv" />', { imports: ['FileInputComponent', 'ReactiveFormsModule'] })[0]).toMatchObject({
+            rule: 'forms-binding',
+            severity: 'error'
+        });
+    });
+
+    it('accepts formControlName on a native input with a library directive', () => {
+        expect(check('<input libInput formControlName="mail" />', { imports: ['InputDirective', 'ReactiveFormsModule'] })).toEqual([]);
+    });
+
+    it('reports [formControl], ngModel and [(ngModel)] too, as a hint without resolvable imports', () => {
+        expect(rules('<lib-file-input [(ngModel)]="cv" />', { imports: ['FileInputComponent', 'FormsModule'] })).toEqual(['forms-binding']);
+        expect(rules('<lib-file-input ngModel name="cv" />', { imports: ['FileInputComponent', 'FormsModule'] })).toEqual(['forms-binding']);
+        expect(check('<lib-file-input [formControl]="cv" />').filter((finding) => finding.rule === 'forms-binding')).toEqual([
+            expect.objectContaining({ severity: 'hint' })
+        ]);
+        expect(
+            check('<lib-file-input [formControl]="cv" />', { imports: ['FileInputComponent', 'SharedModule'] }).filter((finding) => finding.rule === 'forms-binding')
+        ).toEqual([expect.objectContaining({ severity: 'hint' })]);
+    });
+
+    it('accepts a value accessor that another library directive on the element provides', () => {
+        const classes = [...view.classes, checkClass('FileInputCvaDirective', 'lib-file-input[formControlName]', [], { kind: 'directive', valueAccessor: true })];
+
+        expect(
+            checkTemplate('<lib-file-input formControlName="cv" />', { classes }, { imports: ['FileInputComponent', 'FileInputCvaDirective', 'ReactiveFormsModule'] })
+        ).toEqual([]);
+        expect(checkTemplate('<lib-file-input formControlName="cv" />', { classes })).toEqual([]);
+    });
+
+    it('accepts a value or checked model, which Angular binds a form control to without a value accessor', () => {
+        const classes = [
+            checkClass('RatingComponent', 'lib-rating', [input('value', { model: true })], { outputs: ['valueChange'] }),
+            checkClass('SwitchComponent', 'lib-switch', [input('on', { alias: 'checked' })], { outputs: ['checkedChange'] }),
+            checkClass('ValueOnlyComponent', 'lib-value-only', [input('value')])
+        ];
+        const imports = ['RatingComponent', 'SwitchComponent', 'ValueOnlyComponent', 'ReactiveFormsModule', 'FormsModule'];
+
+        expect(checkTemplate('<lib-rating formControlName="stars" /><lib-switch [(ngModel)]="on" />', { classes }, { imports })).toEqual([]);
+        expect(checkTemplate('<lib-value-only [formControl]="c" />', { classes }, { imports }).map((finding) => finding.rule)).toEqual(['forms-binding']);
+    });
+
+    it('accepts ngDefaultControl, which puts the default value accessor on the element', () => {
+        expect(check('<lib-file-input formControlName="cv" ngDefaultControl />', { imports: ['FileInputComponent', 'ReactiveFormsModule'] })).toEqual([]);
+    });
+
+    it('says nothing about an element of the app that a library directive sits on', () => {
+        expect(check('<app-upload formControlName="cv" libTooltip="Hi"></app-upload>', { imports: ['TooltipDirective', 'ReactiveFormsModule'] })).toEqual([]);
+    });
+});
+
+describe('checkTemplate on status and parts', () => {
+    it('warns about a deprecated class and a deprecated input', () => {
+        expect(check('<lib-legacy-button [tone]="t" />')).toEqual([
+            expect.objectContaining({ rule: 'deprecated', severity: 'warning', column: 1, message: expect.stringContaining('Use lib-button instead.') }),
+            expect.objectContaining({ rule: 'deprecated', severity: 'warning', column: 20, message: expect.stringContaining('Use variant instead.') })
+        ]);
+        expect(check('<lib-old-badge />')).toEqual([expect.objectContaining({ rule: 'deprecated', severity: 'warning' })]);
+    });
+
+    it('keeps a deprecated class a hint while only attributes match it', () => {
+        const classes = [checkClass('OldDirective', '[libOld]', [], { kind: 'directive', docTags: { deprecated: true } })];
+
+        expect(checkTemplate('<div libOld></div>', { classes })).toEqual([expect.objectContaining({ rule: 'deprecated', severity: 'hint' })]);
+        expect(checkTemplate('<div libOld></div>', { classes }, { imports: ['OldDirective'] })).toEqual([
+            expect.objectContaining({ rule: 'deprecated', severity: 'warning' })
+        ]);
+    });
+
+    it('hints at an experimental class', () => {
+        expect(check('<lib-chart />')).toEqual([expect.objectContaining({ rule: 'experimental', severity: 'hint' })]);
+    });
+
+    it('hints at a part inside a foreign element, but not at one without a surrounding element', () => {
+        expect(rules('<lib-card><lib-option value="a" /></lib-card>')).toEqual(['part-outside-parent']);
+        expect(check('<lib-option value="a" />')).toEqual([]);
+        expect(check('<lib-select>@if (x) { <div><lib-option value="a" /></div> }</lib-select>')).toEqual([]);
+    });
+
+    it('finds the parent across ng-template, ng-container and blocks, and takes no element of Angular as foreign', () => {
+        expect(check('<ng-container><lib-option value="a" /></ng-container>')).toEqual([]);
+        expect(check('<lib-select><ng-template #t><ng-container><lib-option value="a" /></ng-container></ng-template></lib-select>')).toEqual([]);
+        expect(check('<lib-select><div *ngIf="x">@for (o of os; track o) { <lib-option [value]="o" /> }</div></lib-select>')).toEqual([]);
+    });
+
+    it('takes another part of the same parent as a place a part may be in', () => {
+        expect(check('<lib-optgroup label="A"><lib-option value="a" /></lib-optgroup>')).toEqual([]);
+        expect(check('<div><lib-optgroup label="A"><lib-option value="a" /></lib-optgroup></div>')).toEqual([
+            expect.objectContaining({ rule: 'part-outside-parent', column: 6 })
+        ]);
+    });
+});
+
+describe('checkTemplate with classes of several libraries', () => {
+    const classes = [
+        checkClass('AButtonComponent', 'lib-button', [input('tone', { type: 'union', values: ['solid'] })], { library: 'lib-a', importPath: 'lib-a' }),
+        checkClass('BButtonComponent', 'lib-button', [input('tone', { type: 'union', values: ['primary'] })], { library: 'lib-b', importPath: 'lib-b' }),
+        checkClass('TipDirective', '[libTip]', [input('libTip')], { library: 'lib-c', importPath: 'lib-c', kind: 'directive' })
+    ];
+    const checkIn = (template: string, imports?: string[]) => checkTemplate(template, { classes }, { imports });
+    const severities = (template: string, imports?: string[]) => checkIn(template, imports).map((finding) => `${finding.severity} ${finding.rule}`);
+
+    it('keeps the findings a hint while the imports do not tell which library the element is from', () => {
+        const findings = checkIn('<lib-button tone="primary" />');
+
+        expect(findings).toEqual([
+            expect.objectContaining({ rule: 'unknown-value', severity: 'hint', message: expect.stringContaining('several libraries define lib-button') })
+        ]);
+        expect(severities('<lib-button tone="primary" />', ['AButtonComponent', 'BButtonComponent'])).toEqual(['hint unknown-value']);
+        expect(severities('<lib-button />', [])).toEqual(['hint missing-import', 'hint missing-import']);
+    });
+
+    it('checks only the class the imports name', () => {
+        expect(checkIn('<lib-button tone="primary" />', ['BButtonComponent'])).toEqual([]);
+        expect(severities('<lib-button tone="primary" />', ['AButtonComponent'])).toEqual(['error unknown-value']);
+    });
+
+    it('treats two components of one library for the same element alike, which Angular never applies together', () => {
+        const twins = [
+            checkClass('XComponent', 'lib-x', [input('tone', { type: 'union', values: ['solid'] })]),
+            checkClass('LegacyXComponent', 'lib-x', [input('label', { required: true })])
+        ];
+
+        expect(checkTemplate('<lib-x tone="solid" />', { classes: twins }, { imports: ['XComponent'] })).toEqual([]);
+        expect(checkTemplate('<lib-x tone="solid" />', { classes: twins })).toEqual([
+            expect.objectContaining({ rule: 'missing-required', severity: 'hint', message: expect.stringContaining('several components define lib-x') })
+        ]);
+    });
+
+    it('takes no import as proof whose class name several catalogs share', () => {
+        const shared = [
+            checkClass('HintDirective', '[libHint]', [input('libHintText', { required: true })], { kind: 'directive', library: 'lib-a' }),
+            checkClass('HintDirective', '[bHint]', [], { kind: 'directive', library: 'lib-b' })
+        ];
+
+        expect(checkTemplate('<div libHint></div>', { classes: shared }, { imports: ['HintDirective'] })).toEqual([
+            expect.objectContaining({ rule: 'missing-required', severity: 'hint', message: expect.stringContaining('several catalogs have a class HintDirective') })
+        ]);
+    });
+
+    it('takes classes of other libraries that match through other names as no ambiguity', () => {
+        expect(severities('<lib-button tone="x" [libTip]="t" />', ['AButtonComponent', 'BButtonComponent', 'TipDirective'])).toEqual([
+            'hint unknown-value',
+            'hint unknown-value'
+        ]);
+        expect(checkTemplate('<lib-button tone="x" [libTip]="t" />', { classes: [classes[0], classes[2]] })).toEqual([
+            expect.objectContaining({ rule: 'unknown-value', severity: 'error' })
+        ]);
+    });
+});
+
+describe('checkTemplate on what proves that a class applies', () => {
+    it('does not take the custom element in the selector of a directive as proof', () => {
+        const classes = [
+            checkClass('XComponent', 'lib-x', []),
+            checkClass('DenseDirective', 'lib-x[dense]', [input('denseLevel', { required: true })], { kind: 'directive' })
+        ];
+
+        expect(checkTemplate('<lib-x dense />', { classes }).map((finding) => `${finding.severity} ${finding.rule}`)).toEqual(['hint missing-required']);
+        expect(checkTemplate('<lib-x dense />', { classes }, { imports: ['XComponent'] })).toEqual([]);
+        expect(checkTemplate('<lib-x dense />', { classes }, { imports: ['XComponent', 'DenseDirective'] })[0].severity).toBe('error');
+    });
+
+    it('does not take a binding that an Angular built-in declares as proof', () => {
+        const classes = [checkClass('LinkDirective', 'a[routerLink]', [input('linkTone', { type: 'union', values: ['plain'] })], { kind: 'directive' })];
+        const severities = (imports?: string[]) =>
+            checkTemplate('<a [routerLink]="r" linkTone="loud"></a>', { classes }, { imports }).map((finding) => `${finding.severity} ${finding.rule}`);
+
+        expect(severities()).toEqual(['hint unknown-input', 'hint unknown-value']);
+        expect(severities(['RouterLink'])).toEqual([]);
+        expect(severities(['RouterLink', 'LinkDirective'])).toEqual(['error unknown-value']);
+    });
+
+    it('does not take a binding as proof that another class of the element has as an input', () => {
+        const classes = [
+            checkClass('XComponent', 'lib-x', [input('libSize')]),
+            checkClass('SizeDirective', '[libSize]', [input('libSizeUnit', { required: true })], { kind: 'directive' })
+        ];
+
+        expect(checkTemplate('<lib-x [libSize]="s" />', { classes }).map((finding) => `${finding.severity} ${finding.rule}`)).toEqual(['hint missing-required']);
+        expect(checkTemplate('<lib-x [libSize]="s" />', { classes }, { imports: ['XComponent'] })).toEqual([]);
+    });
+
+    it('does not take a binding as proof on an element whose class may have inputs the catalog does not list', () => {
+        const classes = [
+            checkClass('YComponent', 'lib-y', [], { unreadable: true, valueAccessor: true }),
+            checkClass('SizeDirective', '[libSize]', [input('libSize'), input('libSizeUnit', { required: true })], { kind: 'directive' })
+        ];
+
+        expect(checkTemplate('<lib-y [libSize]="s" />', { classes }).map((finding) => `${finding.severity} ${finding.rule}`)).toEqual(['hint missing-required']);
+        expect(checkTemplate('<lib-y [libSize]="s" />', { classes }, { imports: ['YComponent'] })).toEqual([]);
     });
 });
 

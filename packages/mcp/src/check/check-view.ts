@@ -19,6 +19,11 @@ export interface CheckClass {
      * `ngModel` may work on it.
      */
     valueAccessor: boolean;
+    /**
+     * The scan could not read all of the class's metadata (`forms.unreadable`): host directives, a base class without
+     * source, a spread in the decorator. The class may then have inputs the catalog does not list.
+     */
+    unreadable?: true;
     /** For a part, the selector of the class it is a part of. */
     partOf?: string;
 }
@@ -58,6 +63,7 @@ function checkClass(catalog: PrismCatalog, component: CatalogComponent, partOf?:
         ...(status !== undefined && { status }),
         ...(docTags !== undefined && { docTags }),
         valueAccessor: !!(forms?.valueAccessor || forms?.unreadable),
+        ...(forms?.unreadable && { unreadable: true as const }),
         ...(partOf !== undefined && { partOf })
     };
 }

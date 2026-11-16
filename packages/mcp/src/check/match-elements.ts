@@ -28,17 +28,31 @@ export interface MatchedElement {
     bindings: TmplAstBoundAttribute[];
     /** In the order of the view. */
     classes: MatchedClass[];
+    /**
+     * The elements the element is in, the nearest first, across control flow blocks and templates. Angular's own
+     * elements (`ng-container`, `ng-template`, `ng-content`) are left out: they render no element of their own.
+     */
+    ancestors: TmplAstElement[];
+    /**
+     * The classes whose selector matches the element but names nothing the author wrote for them (`input[type=email]`):
+     * they apply only when the component imports them, which the check cannot rule out.
+     */
+    unwritten: CheckClass[];
 }
 
-/** A class that applies to an element, and whether the template alone proves that it does. */
+/** A class whose selector matches an element, and what of the element the matched selector names. */
 export interface MatchedClass {
     checkClass: CheckClass;
+    /** The element is the custom element the matched selector names. */
+    byElement: boolean;
     /**
-     * The element is the class's custom element, or a binding that no DOM property explains satisfies the class's
-     * selector, which Angular rejects unless a directive declares it. A class matched through static attributes alone
-     * may not apply: the attribute may be one of HTML, or of a directive of the app.
+     * The property and two-way bindings, interpolations included, that the matched selector names and no DOM property
+     * explains; on a template, which has no DOM properties, every binding it names. Angular rejects such a binding
+     * unless a directive declares it.
      */
-    anchored: boolean;
+    byBindings: string[];
+    /** What the matched selector names of the element: its custom element, and attributes no DOM property explains as `[name]`. */
+    names: string[];
 }
 
 /** Elements that Angular renders itself: no class has them as its custom element. */
@@ -65,20 +79,33 @@ export function matchElements(nodes: readonly TmplAstNode[], classes: readonly C
     }
     tmplAstVisitAll(walker, [...nodes]);
 
-    return walker.nodes.flatMap((node) => {
+    return walker.nodes.flatMap(({ node, ancestors }) => {
         const isElement = node instanceof TmplAstElement;
         const schemaTag = isElement ? node.name : 'ng-template';
         const { attributes, bindings } = attributesAndBindings(node);
         // A template has no DOM properties: Angular rejects every binding on it that no directive declares.
         const proving = new Set(bindings.map(({ name }) => name).filter((name) => !isElement || !isDomProperty(schemaTag, name)));
-        const matched = new Map<CheckClass, boolean>();
+        const matched = new Map<CheckClass, { byElement: boolean; byBindings: Set<string>; names: Set<string> }>();
+        const unwritten = new Set<CheckClass>();
 
         matcher.match(elementSelector(node), (part, checkClass) => {
-            if (!namesWritten(part, schemaTag)) return;
+            if (!namesWritten(part, schemaTag)) {
+                unwritten.add(checkClass);
+                return;
+            }
 
-            const anchored = isCustomElement(part.element) || part.attrs.some((name, i) => i % 2 === 0 && proving.has(name));
+            const found = matched.get(checkClass) ?? { byElement: false, byBindings: new Set<string>(), names: new Set<string>() };
 
-            matched.set(checkClass, anchored || matched.get(checkClass) === true);
+            if (isCustomElement(part.element)) {
+                found.byElement = true;
+                found.names.add(part.element);
+            }
+            part.attrs.forEach((name, i) => {
+                if (i % 2 !== 0) return;
+                if (proving.has(name)) found.byBindings.add(name);
+                if (!isDomProperty(schemaTag, camelCase(name))) found.names.add(`[${name}]`);
+            });
+            matched.set(checkClass, found);
         });
         if (matched.size === 0) return [];
         return [
@@ -89,10 +116,26 @@ export function matchElements(nodes: readonly TmplAstNode[], classes: readonly C
                 structural: isStructural(node),
                 attributes,
                 bindings,
-                classes: classes.filter((checkClass) => matched.has(checkClass)).map((checkClass) => ({ checkClass, anchored: matched.get(checkClass) === true }))
+                classes: classes.flatMap((checkClass) => {
+                    const found = matched.get(checkClass);
+
+                    return found ? [{ checkClass, byElement: found.byElement, byBindings: [...found.byBindings], names: [...found.names] }] : [];
+                }),
+                ancestors,
+                unwritten: classes.filter((checkClass) => unwritten.has(checkClass) && !matched.has(checkClass))
             }
         ];
     });
+}
+
+/** Whether `selector`, a selector list included, matches the element the way Angular matches it. */
+export function matchesSelector(element: TmplAstElement, selector: string): boolean {
+    const selectors = parseSelector(selector);
+    const matcher = new SelectorMatcher();
+
+    if (!selectors) return false;
+    matcher.addSelectables(selectors);
+    return matcher.match(elementSelector(element), null);
 }
 
 /** Whether `name` is a DOM property of the element the schema knows as `schemaTag`. */
@@ -102,18 +145,30 @@ export function isDomProperty(schemaTag: string, name: string): boolean {
     return schema.hasProperty(schemaTag, schema.getMappedPropName(name), []);
 }
 
-/** Every element and `<ng-template>`, also in control flow blocks, but nothing inside `ngNonBindable`. */
+/**
+ * Every element and `<ng-template>` with the elements it is in, also in control flow blocks, but nothing inside
+ * `ngNonBindable`.
+ */
 class ElementWalker extends TmplAstRecursiveVisitor {
-    readonly nodes: (TmplAstElement | TmplAstTemplate)[] = [];
+    readonly nodes: { node: TmplAstElement | TmplAstTemplate; ancestors: TmplAstElement[] }[] = [];
+    /** The elements the walk is in, the outermost first. */
+    private readonly open: TmplAstElement[] = [];
 
     override visitElement(element: TmplAstElement): void {
-        this.nodes.push(element);
+        this.nodes.push({ node: element, ancestors: [...this.open].reverse() });
         // Angular creates the children of an `ngNonBindable` element with bindings disabled: no directive applies there.
-        if (!element.attributes.some((attribute) => attribute.name === 'ngNonBindable')) super.visitElement(element);
+        if (element.attributes.some((attribute) => attribute.name === 'ngNonBindable')) return;
+        if (ANGULAR_ELEMENTS.has(element.name)) {
+            super.visitElement(element);
+            return;
+        }
+        this.open.push(element);
+        super.visitElement(element);
+        this.open.pop();
     }
 
     override visitTemplate(template: TmplAstTemplate): void {
-        this.nodes.push(template);
+        this.nodes.push({ node: template, ancestors: [...this.open].reverse() });
         super.visitTemplate(template);
     }
 }
@@ -141,7 +196,7 @@ function isStructural(node: TmplAstElement | TmplAstTemplate): node is TmplAstTe
     return node instanceof TmplAstTemplate && node.tagName !== 'ng-template';
 }
 
-function isCustomElement(name: string | null): boolean {
+function isCustomElement(name: string | null): name is string {
     return name !== null && name.includes('-') && !ANGULAR_ELEMENTS.has(name);
 }
 
