@@ -9,5 +9,7 @@ import { visualRegressionPlugin } from '@ng-prism/plugin-visual-regression';
 export default defineConfig({
     plugins: [figmaPlugin(), jsDocPlugin(), perfPlugin(), coveragePlugin(), boxModelPlugin(), visualRegressionPlugin({ assetBaseUrl: 'assets/' })],
     // CardComponent's :host-context(.tl-dark) rules follow the dark scheme the canvas simulates.
-    colorScheme: { dark: { class: 'tl-dark' } }
+    colorScheme: { dark: { class: 'tl-dark' } },
+    // The guide of test-lib that `prism-catalog` puts into its catalog, next to the components.
+    catalog: { guides: ['projects/test-lib/agents/conventions.md'] }
 });

@@ -27,6 +27,11 @@
 # coverage plugin. Not a per-package pattern, so root-anchored is correct.
 /test-workspace/coverage
 
+# The catalog of test-lib, written by packages/ng-prism/src/integration/test-workspace.spec.ts as JSON.stringify
+# prints it (two spaces) and compared with byte for byte. Prettier would indent it by four and collapse its short
+# arrays, which the spec then reports as a difference. One fixed folder, so root-anchored is correct.
+/packages/mcp/src/__fixtures__/*.catalog.json
+
 # Local notes (global gitignore), only ever at the workspace root.
 /.claude
 /.superpowers

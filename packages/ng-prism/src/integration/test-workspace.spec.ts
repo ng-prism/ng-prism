@@ -1,12 +1,20 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join, relative, resolve } from 'path';
 import type { BuilderContext } from '@angular-devkit/architect';
 import { Tree } from '@angular-devkit/schematics';
 import { SchematicTestRunner } from '@angular-devkit/schematics/testing';
+import { runCatalog } from '../builder/catalog/run-catalog.js';
 import { createPipelineState, runPrismPipeline } from '../builder/shared/prism-pipeline.js';
+import type { CatalogComponent, PrismCatalog } from '../catalog/index.js';
 
 const TEST_WORKSPACE_DIR = join(__dirname, '..', '..', '..', '..', 'test-workspace');
+
+// The catalog of test-lib is the corpus of the specs of @ng-prism/mcp, which has no scanner of its own.
+const CATALOG_FIXTURE = join(__dirname, '..', '..', '..', 'mcp', 'src', '__fixtures__', 'test-lib.catalog.json');
+
+// The version of the generator is that of the package at hand, so the file would change with every release.
+const FIXTURE_GENERATOR_VERSION = '0.0.0-fixture';
 
 // Installed or generated locally, so copying them would tie the spec to the
 // state of the developer's workspace (and cost ~385 MB per copy). The pipeline
@@ -80,6 +88,7 @@ function createTempWorkspace(): string {
             '      },',
             '    },',
             '  ],',
+            "  catalog: { guides: ['projects/test-lib/agents/conventions.md'] },",
             '};'
         ].join('\n'),
         'utf-8'
@@ -246,6 +255,66 @@ describe('test-workspace integration', () => {
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
         // The directive part keeps its host: the element its usage line on the API tab is written on.
         expect(parts).toMatch(/className: "ListItemMetaDirective",[\s\S]*?host: "<span>12<\/span>"/);
+    });
+
+    describe('catalog', () => {
+        const catalogOptions = {
+            entryPoint: 'projects/test-lib/src/public-api.ts',
+            libraryProject: 'test-lib',
+            libraryImportPath: 'test-lib',
+            prismProject: 'test-lib-prism'
+        };
+        let catalogWorkspace: string;
+        let catalog: PrismCatalog;
+        let catalogJson: string;
+
+        beforeAll(async () => {
+            catalogWorkspace = createTempWorkspace();
+            ({ catalog } = await runCatalog(catalogOptions, createMockContext(catalogWorkspace)));
+            catalogJson = `${JSON.stringify({ ...catalog, generator: { ...catalog.generator, version: FIXTURE_GENERATOR_VERSION } }, null, 2)}\n`;
+        });
+
+        afterAll(() => {
+            rmSync(catalogWorkspace, { recursive: true, force: true });
+        });
+
+        it('should list the showcased classes of the compositions, the parts among them, and the guide of the library', () => {
+            const classNames = (components: CatalogComponent[]): string[] =>
+                components.flatMap((component) => [component.className, ...classNames(component.parts ?? [])]);
+            const names = classNames(catalog.components);
+
+            // IconComponent has no showcase of its own: it comes up only in the imports of other examples.
+            expect(names).toEqual(expect.arrayContaining(COMPOSITION_CLASSES.filter((name) => name !== 'IconComponent')));
+            expect(names).not.toContain('IconComponent');
+            expect(names).not.toContain('InternalComponent');
+            expect(catalog.components.flatMap((component) => component.examples).some((example) => example.template.includes('<lib-form-field'))).toBe(true);
+            expect(catalog.guides).toEqual([{ id: 'conventions', title: 'Conventions of test-lib', file: 'guides/conventions.md' }]);
+        });
+
+        it('should not carry a path of the machine it was written on', () => {
+            expect(catalogJson).not.toContain(catalogWorkspace);
+            expect(catalogJson).not.toContain(realpathSync(catalogWorkspace));
+            expect(catalogJson).not.toContain(TEST_WORKSPACE_DIR);
+        });
+
+        // Write the file instead of comparing with it: UPDATE_CATALOG_FIXTURE=1 npx nx test ng-prism -- --testPathPatterns=test-workspace
+        it('should be the fixture of @ng-prism/mcp (rewrite it with UPDATE_CATALOG_FIXTURE=1 after a change that is meant)', () => {
+            if (process.env['UPDATE_CATALOG_FIXTURE'] === '1') {
+                mkdirSync(dirname(CATALOG_FIXTURE), { recursive: true });
+                writeFileSync(CATALOG_FIXTURE, catalogJson, 'utf-8');
+                return;
+            }
+
+            if (!existsSync(CATALOG_FIXTURE)) {
+                throw new Error(`${CATALOG_FIXTURE} is missing. Write it with UPDATE_CATALOG_FIXTURE=1 npx nx test ng-prism -- --testPathPatterns=test-workspace`);
+            }
+
+            const fixture = readFileSync(CATALOG_FIXTURE, 'utf-8');
+
+            // The object first, whose diff names the field that differs; the text then, which holds the file to what the writer produces.
+            expect(JSON.parse(catalogJson)).toEqual(JSON.parse(fixture));
+            expect(catalogJson).toBe(fixture);
+        });
     });
 
     it('end-to-end: core ng-add then plugin ng-add wires config + deps', async () => {

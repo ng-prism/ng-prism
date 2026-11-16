@@ -31,6 +31,14 @@
                         "libraryProject": "test-lib",
                         "outputPath": "dist/test-lib-prism"
                     }
+                },
+                "prism-catalog": {
+                    "builder": "@ng-prism/core:catalog",
+                    "options": {
+                        "entryPoint": "projects/test-lib/src/public-api.ts",
+                        "prismProject": "test-lib-prism",
+                        "libraryProject": "test-lib"
+                    }
                 }
             }
         },
