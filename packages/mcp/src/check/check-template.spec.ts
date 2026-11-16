@@ -34,7 +34,14 @@ const view: CheckView = {
         checkClass('EmailDirective', 'input[type=email]', [input('domain', { required: true })], { kind: 'directive' }),
         checkClass('IfDirective', '[libIf]', [input('libIf', { required: true }), input('libIfMode', { type: 'union', values: ['eager', 'lazy'] })], {
             kind: 'directive'
-        })
+        }),
+        // Signal Forms custom controls: a FormValueControl with a required value, a FormCheckboxControl with a required checked.
+        checkClass('ControlComponent', 'lib-control', [
+            input('value', { required: true, model: true }),
+            input('disabled', { type: 'boolean', required: true }),
+            input('label', { required: true })
+        ]),
+        checkClass('CheckComponent', 'lib-check', [input('checked', { type: 'boolean', required: true, model: true })])
     ]
 };
 
@@ -82,6 +89,21 @@ describe('checkTemplate', () => {
 
     it('takes a required input as set by an attribute, an interpolation, a binding or a two-way binding', () => {
         expect(check('<lib-icon name="add" /><lib-icon name="{{ n }}" /><lib-icon [name]="n" /><lib-icon [(name)]="n" />')).toEqual([]);
+    });
+
+    it('takes value and the state inputs as set by [formField], as Angular does for a Signal Forms control', () => {
+        expect(check('<lib-control [formField]="form.name" label="Name" />').map((finding) => finding.rule)).not.toContain('missing-required');
+        expect(check('<lib-control [field]="form.name" label="Name" />').map((finding) => finding.rule)).not.toContain('missing-required');
+    });
+
+    it('takes checked as set by [formField]', () => {
+        expect(check('<lib-check [formField]="form.agree" />').map((finding) => finding.rule)).not.toContain('missing-required');
+    });
+
+    it('still reports a required input that [formField] does not set', () => {
+        expect(check('<lib-control [formField]="form.name" />').filter((finding) => finding.rule === 'missing-required')).toEqual([
+            expect.objectContaining({ severity: 'error', message: expect.stringContaining('label') })
+        ]);
     });
 
     it('accepts a binding by alias and reports one by member name', () => {
@@ -137,6 +159,54 @@ describe('checkTemplate', () => {
 
     it('turns a parse error into one hint', () => {
         expect(check('<lib-button')).toEqual([expect.objectContaining({ rule: 'parse-error', severity: 'hint' })]);
+    });
+});
+
+describe('checkTemplate on a class matched by attributes only', () => {
+    const classes = [
+        checkClass('SizeDirective', '[size]', [input('size', { type: 'union', values: ['sm', 'md', 'lg'] })], { kind: 'directive' }),
+        checkClass('XComponent', 'lib-x', [input('size', { type: 'union', values: ['sm', 'md', 'lg'] })]),
+        checkClass('LibSizeDirective', '[libSize]', [input('libSize', { type: 'union', values: ['sm', 'md', 'lg'] })], { kind: 'directive' }),
+        checkClass('LoadingDirective', '[loading]', [input('loading', { type: 'boolean' })], { kind: 'directive' }),
+        checkClass('HintDirective', '[libHint]', [input('libHintText', { required: true })], { kind: 'directive' }),
+        checkClass('FlagDirective', '[libFlag]', [input('libFlag', { type: 'boolean' })], { kind: 'directive' }),
+        checkClass('TipDirective', '[libTip][title]', [input('tipPlacement', { type: 'union', values: ['top', 'bottom'] })], { kind: 'directive' }),
+        checkClass('TemplateDirective', 'ng-template', [input('mode', { required: true })], { kind: 'directive' })
+    ];
+    const checkIn = (template: string) => checkTemplate(template, { classes });
+    const severities = (template: string) => checkIn(template).map((finding) => `${finding.severity} ${finding.rule}`);
+
+    it('keeps the input findings a hint, and says why', () => {
+        const [finding] = checkIn('<div size="huge"></div>');
+
+        expect(finding).toMatchObject({ rule: 'unknown-value', severity: 'hint' });
+        expect(finding.message).toContain('matched by attributes only; pass the component');
+        expect(severities('<app-card loading></app-card>')).toEqual(['hint bare-boolean']);
+        expect(severities('<div libHint></div>')).toEqual(['hint missing-required']);
+        expect(check('<textarea libInput size="huge"></textarea>')[0].severity).toBe('hint');
+    });
+
+    it('reports an error for the class whose custom element the element is', () => {
+        expect(severities('<lib-x size="huge"></lib-x>')).toContain('error unknown-value');
+    });
+
+    it('reports an error for a class that a binding no DOM property explains matches', () => {
+        expect(severities(`<div [libSize]="'huge'"></div>`)).toEqual(['error unknown-value']);
+        expect(check(`<button [libTooltip]="t" tooltipPosition="up"></button>`)[0].severity).toBe('error');
+        expect(check(`<div *libIf="x; mode: 'later'"></div>`)[0].severity).toBe('error');
+    });
+
+    it('does not take a binding to a DOM property as proof', () => {
+        expect(severities(`<input [size]="'huge'" />`)).toEqual([]);
+        expect(severities('<div libTip [title]="t" tipPlacement="up"></div>')).toEqual(['hint unknown-value']);
+    });
+
+    it('does not take an element of Angular as a custom element', () => {
+        expect(checkIn('<div *ngIf="a"></div><ng-template #t></ng-template><ng-container *ngTemplateOutlet="t"></ng-container>')).toEqual([]);
+    });
+
+    it('writes the fix of a bare boolean in a structural directive as microsyntax', () => {
+        expect(checkIn('<div *libFlag></div>')[0]).toMatchObject({ rule: 'bare-boolean', fix: '*libFlag="true"' });
     });
 });
 

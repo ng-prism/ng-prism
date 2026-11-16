@@ -20,13 +20,29 @@ export interface MatchedElement {
     tag: string;
     /** The name the DOM schema knows the element by: `:svg:rect` for an SVG element, `ng-template` for a template. */
     schemaTag: string;
-    /** The static attributes; of a template that a structural directive creates (`*libIf`), those of its microsyntax. */
+    /** A template that a structural directive creates (`*libIf`), whose attributes and bindings are its microsyntax. */
+    structural: boolean;
+    /** The static attributes; of a structural template, those of its microsyntax. */
     attributes: TmplAstTextAttribute[];
-    /** The property and two-way bindings, the ones that can set an input; of such a template, those of its microsyntax. */
+    /** The property and two-way bindings, the ones that can set an input; of a structural template, those of its microsyntax. */
     bindings: TmplAstBoundAttribute[];
     /** In the order of the view. */
-    classes: CheckClass[];
+    classes: MatchedClass[];
 }
+
+/** A class that applies to an element, and whether the template alone proves that it does. */
+export interface MatchedClass {
+    checkClass: CheckClass;
+    /**
+     * The element is the class's custom element, or a binding that no DOM property explains satisfies the class's
+     * selector, which Angular rejects unless a directive declares it. A class matched through static attributes alone
+     * may not apply: the attribute may be one of HTML, or of a directive of the app.
+     */
+    anchored: boolean;
+}
+
+/** Elements that Angular renders itself: no class has them as its custom element. */
+const ANGULAR_ELEMENTS: ReadonlySet<string> = new Set(['ng-container', 'ng-template', 'ng-content']);
 
 let domSchema: DomElementSchemaRegistry | undefined;
 
@@ -52,10 +68,17 @@ export function matchElements(nodes: readonly TmplAstNode[], classes: readonly C
     return walker.nodes.flatMap((node) => {
         const isElement = node instanceof TmplAstElement;
         const schemaTag = isElement ? node.name : 'ng-template';
-        const matched = new Set<CheckClass>();
+        const { attributes, bindings } = attributesAndBindings(node);
+        // A template has no DOM properties: Angular rejects every binding on it that no directive declares.
+        const proving = new Set(bindings.map(({ name }) => name).filter((name) => !isElement || !isDomProperty(schemaTag, name)));
+        const matched = new Map<CheckClass, boolean>();
 
         matcher.match(elementSelector(node), (part, checkClass) => {
-            if (namesWritten(part, schemaTag)) matched.add(checkClass);
+            if (!namesWritten(part, schemaTag)) return;
+
+            const anchored = isCustomElement(part.element) || part.attrs.some((name, i) => i % 2 === 0 && proving.has(name));
+
+            matched.set(checkClass, anchored || matched.get(checkClass) === true);
         });
         if (matched.size === 0) return [];
         return [
@@ -63,8 +86,10 @@ export function matchElements(nodes: readonly TmplAstNode[], classes: readonly C
                 node,
                 tag: localName(isElement ? node.name : (node.tagName ?? 'ng-template')),
                 schemaTag,
-                ...attributesAndBindings(node),
-                classes: classes.filter((checkClass) => matched.has(checkClass))
+                structural: isStructural(node),
+                attributes,
+                bindings,
+                classes: classes.filter((checkClass) => matched.has(checkClass)).map((checkClass) => ({ checkClass, anchored: matched.get(checkClass) === true }))
             }
         ];
     });
@@ -116,6 +141,10 @@ function isStructural(node: TmplAstElement | TmplAstTemplate): node is TmplAstTe
     return node instanceof TmplAstTemplate && node.tagName !== 'ng-template';
 }
 
+function isCustomElement(name: string | null): boolean {
+    return name !== null && name.includes('-') && !ANGULAR_ELEMENTS.has(name);
+}
+
 // From here on a copy of packages/ng-prism/src/builder/scanner/composition/{template-elements,match-declarables}.ts.
 
 /**
@@ -162,10 +191,12 @@ function localName(name: string): string {
 
 /**
  * Whether the part of a selector that matched names something the author wrote: a custom element, or an attribute
- * that is no DOM property of `tag` (`libInput`, but neither `type` nor `tabindex`). Classes do not count.
+ * that is no DOM property of `tag` (`libInput`, but neither `type` nor `tabindex`). Classes do not count. Unlike in
+ * core, `ng-template` and `ng-container` are no custom elements: a selector of one of them alone would match every
+ * `*ngIf`.
  */
 function namesWritten(part: CssSelector, tag: string): boolean {
-    if (part.element?.includes('-')) return true;
+    if (isCustomElement(part.element)) return true;
     return part.attrs.some((name, i) => i % 2 === 0 && !isDomProperty(tag, camelCase(name)));
 }
 
