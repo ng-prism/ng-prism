@@ -5,6 +5,7 @@ import type { ClassHierarchy } from '../class-hierarchy.js';
 
 const VALUE_ACCESSOR_TOKEN = 'NG_VALUE_ACCESSOR';
 const VALUE_ACCESSOR_INTERFACE = 'ControlValueAccessor';
+const NG_CONTROL = 'NgControl';
 const SIGNAL_FORMS_INTERFACES = new Set(['FormValueControl', 'FormCheckboxControl']);
 
 type Forms = NonNullable<ComponentApi['forms']>;
@@ -16,9 +17,12 @@ type Forms = NonNullable<ComponentApi['forms']>;
  * identifier, as the scanner recognises decorators.
  *
  * What the scan cannot read is marked `unreadable`, so that a missing value accessor stays provable: `providers` that are
- * not an array of object literals with an identifier as `provide`, `hostDirectives`, metadata with a spread, and a base
- * class that is a mixin or has no source, each of which may bring a value accessor along. `undefined` when none of the
- * three holds.
+ * not an array of object literals with an identifier as `provide`, `hostDirectives`, metadata with a spread, a base
+ * class that is a mixin or has no source, and any mention of `NgControl` in a class (the self-registering value
+ * accessor), each of which may bring a value accessor along. `undefined` when none of the three holds.
+ *
+ * A token is recognised by its name: an `NG_VALUE_ACCESSOR` imported under another name, or behind an alias constant,
+ * goes undetected.
  */
 export function readFormsSupport(hierarchy: ClassHierarchy): ComponentApi['forms'] {
     const forms: Forms = {};
@@ -30,6 +34,8 @@ export function readFormsSupport(hierarchy: ClassHierarchy): ComponentApi['forms
         }
 
         readMetadata(classDecl, forms);
+
+        if (classDecl.members.some(referencesNgControl)) forms.unreadable = true;
     }
 
     // The chain stops at a base class without source, such as one from a package, and at a mixin call.
@@ -38,6 +44,16 @@ export function readFormsSupport(hierarchy: ClassHierarchy): ComponentApi['forms
     if (last?.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)) forms.unreadable = true;
 
     return Object.keys(forms).length > 0 ? forms : undefined;
+}
+
+/**
+ * Whether the node names `NgControl`, as a type, in `inject(NgControl)` or as the member of a namespace import. A class
+ * that injects it can register itself, `this.ngControl.valueAccessor = this`, with no `NG_VALUE_ACCESSOR` provider.
+ */
+function referencesNgControl(node: ts.Node): boolean {
+    if (ts.isIdentifier(node)) return node.text === NG_CONTROL;
+
+    return ts.forEachChild(node, referencesNgControl) ?? false;
 }
 
 /** The names in the `implements` clause, `FormValueControl<string>` and `forms.ControlValueAccessor` as `FormValueControl` and `ControlValueAccessor`. */

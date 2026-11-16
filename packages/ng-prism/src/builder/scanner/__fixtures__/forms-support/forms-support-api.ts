@@ -1,5 +1,5 @@
-import { Component, Directive, forwardRef } from '@angular/core';
-import { type ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { Component, Directive, forwardRef, inject, Optional, Self } from '@angular/core';
+import { type ControlValueAccessor, NG_VALUE_ACCESSOR, NgControl } from '@angular/forms';
 import { type FormCheckboxControl, type FormValueControl } from '@angular/forms/signals';
 import { LibraryAccessorBase } from './library-base.js';
 
@@ -109,6 +109,22 @@ const COMMON_METADATA = { selector: 'forms-spread-metadata', template: '' };
 
 @Component({ ...COMMON_METADATA })
 export class SpreadMetadataComponent {}
+
+/** The self-registering value accessor: no provider, the class sets `ngControl.valueAccessor = this`. */
+@Component({ selector: 'forms-injects-ng-control', template: '' })
+export class InjectsNgControlComponent {
+    private readonly ngControl = inject(NgControl, { self: true, optional: true });
+}
+
+/* eslint-disable @angular-eslint/prefer-inject -- the constructor parameter is what this fixture is about */
+@Directive()
+abstract class NgControlParamBase {
+    constructor(@Self() @Optional() protected readonly ngControl: NgControl) {}
+}
+/* eslint-enable @angular-eslint/prefer-inject */
+
+@Component({ selector: 'forms-inherits-ng-control', template: '' })
+export class InheritedNgControlComponent extends NgControlParamBase {}
 
 @Component({ selector: 'forms-library-base', template: '' })
 export class LibraryBaseComponent extends LibraryAccessorBase {}

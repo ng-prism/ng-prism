@@ -87,9 +87,30 @@ describe('readFormsSupport', () => {
             ['hostDirectives', 'HostDirectivesComponent'],
             ['a spread in the decorator', 'SpreadMetadataComponent'],
             ['a base class without source', 'LibraryBaseComponent'],
-            ['a mixin as base class', 'MixinComponent']
+            ['a mixin as base class', 'MixinComponent'],
+            ['inject(NgControl)', 'InjectsNgControlComponent'],
+            ['an NgControl constructor parameter of a base class', 'InheritedNgControlComponent']
         ])('marks %s as unreadable, since a value accessor may hide there', (_, className) => {
             expect(formsOf(className)).toEqual({ unreadable: true });
+        });
+
+        it.each([
+            ['a property typed NgControl', 'class Field { ngControl?: NgControl; }'],
+            ['a namespace member NgControl', 'class Field { ngControl = inject(forms.NgControl); }'],
+            ['a constructor parameter typed with the namespace member', 'class Field { constructor(private control: forms.NgControl) {} }'],
+            ['NgControl in a method body', 'class Field { bind() { return this.injector.get(NgControl); } }']
+        ])('marks %s as unreadable', (_, source) => {
+            const file = ts.createSourceFile('inline.ts', source, ts.ScriptTarget.ES2022, true);
+            const classDecl = file.statements.find(ts.isClassDeclaration)!;
+
+            expect(readFormsSupport({ classes: [{ classDecl, definesMetadata: true }], unreadable: [] })).toEqual({ unreadable: true });
+        });
+
+        it('does not take another name that merely contains NgControl for it', () => {
+            const file = ts.createSourceFile('inline.ts', 'class Field { control?: NgControlStatus; }', ts.ScriptTarget.ES2022, true);
+            const classDecl = file.statements.find(ts.isClassDeclaration)!;
+
+            expect(readFormsSupport({ classes: [{ classDecl, definesMetadata: true }], unreadable: [] })).toBeUndefined();
         });
     });
 });

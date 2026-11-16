@@ -319,8 +319,12 @@ export interface ComponentApi {
      * How the class takes part in forms. `valueAccessor`: it provides `NG_VALUE_ACCESSOR` or implements
      * `ControlValueAccessor`, so `formControlName` and `ngModel` work on it. `signalForms`: it implements
      * `FormValueControl` or `FormCheckboxControl`. `unreadable`: a value accessor may be provided in a way the scan
-     * cannot read, such as `providers` from a constant, a provider factory, `hostDirectives` or a base class without
-     * source, so that a missing `valueAccessor` is no proof of its absence. Not set when none of them holds. Since 22.10.0.
+     * cannot read, such as `providers` from a constant, a provider factory, `hostDirectives`, a base class without
+     * source, or an injected `NgControl` that the class registers itself with, so that a missing `valueAccessor` is no
+     * proof of its absence. Not set when none of them holds. Since 22.10.0.
+     *
+     * Known limit: the tokens and interfaces are recognised by name, so an `NG_VALUE_ACCESSOR` imported under another
+     * name or behind an alias constant is not detected, and neither `valueAccessor` nor `unreadable` is set for it.
      */
     forms?: { valueAccessor?: true; signalForms?: true; unreadable?: true };
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */
