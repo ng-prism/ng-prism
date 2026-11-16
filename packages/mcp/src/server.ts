@@ -1,0 +1,102 @@
+import { McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod/v4';
+import { findCatalogs } from './discovery/find-catalogs.js';
+import { buildInstructions } from './instructions.js';
+import { checkTemplateTool } from './tools/check-template.js';
+import { getComponent, MAX_UNION_VALUES } from './tools/get-component.js';
+import { getGuide } from './tools/get-guide.js';
+import { listLibraries } from './tools/list-libraries.js';
+import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, search } from './tools/search.js';
+
+export interface ServerOptions {
+    /** The folder of the app or workspace to look for catalogs in. */
+    root: string;
+    /** The version the server reports, that of `@ng-prism/mcp`. */
+    version: string;
+}
+
+/** Every tool only reads: catalogs and guide files, never anything else. */
+const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
+
+/** A tool's answer: one text content, with compact JSON, or with the Markdown of a guide. */
+function text(answer: string | object): { content: [{ type: 'text'; text: string }] } {
+    return { content: [{ type: 'text', text: typeof answer === 'string' ? answer : JSON.stringify(answer) }] };
+}
+
+/**
+ * The MCP server, not yet attached to a transport. The catalogs are looked up on every tool call, so one that appears
+ * after the start is seen; the instructions name the libraries of the discovery at the start.
+ *
+ * @experimental Experimental until 23.0.0: the tools and their answers may change in a 22.x minor release.
+ */
+export function createServer({ root, version }: ServerOptions): McpServer {
+    const server = new McpServer({ name: 'ng-prism', version }, { instructions: buildInstructions(findCatalogs(root), root) });
+
+    server.registerTool(
+        'list_libraries',
+        {
+            description:
+                'List the libraries whose ng-prism catalogs were found: name, version, source (npm or workspace), how many components, services and pipes each has, its guides and usage rules. Also returns warnings about catalogs that were skipped or are not read in full. A library whose catalog is marked stale has changed since the catalog was written: run the command it gives.',
+            inputSchema: z.object({}),
+            annotations: READ_ONLY
+        },
+        () => text(listLibraries(findCatalogs(root)))
+    );
+
+    server.registerTool(
+        'search',
+        {
+            description:
+                'Search the components, directives, services and pipes of the libraries by title, class name, selector, description, tag, category and by the values of union inputs (searching `check_m` finds the input of an icon component that takes it). Every word of the query has to match somewhere. Each hit says where it matched; get_component returns the whole entry.',
+            inputSchema: z.object({
+                query: z.string().describe('Words to look for, ignoring case: a name, a selector, a tag, the value of an input.'),
+                library: z.string().optional().describe('Search only this library, by the name list_libraries gives.'),
+                limit: z.number().int().min(1).max(MAX_SEARCH_LIMIT).optional().describe(`How many hits to return, at most. Default ${DEFAULT_SEARCH_LIMIT}.`)
+            }),
+            annotations: READ_ONLY
+        },
+        ({ query, library, limit }) => text(search(findCatalogs(root).catalogs, { query, library, limit }))
+    );
+
+    server.registerTool(
+        'get_component',
+        {
+            description: `Get the catalog entry of a component, directive, service or pipe: import path, inputs with their types and values, outputs, content slots, parts, usage examples with the classes they import, status. Name it by class (\`ButtonComponent\`), selector (\`lib-button\`) or title, ignoring case; pass \`library\` when several libraries have the same name. A union input with more than ${MAX_UNION_VALUES} values lists the first ${MAX_UNION_VALUES} and gives \`valuesTotal\`: use search to find out whether a value exists.`,
+            inputSchema: z.object({
+                name: z.string().describe('The class name, a selector or the title.'),
+                library: z.string().optional().describe('The library, by the name list_libraries gives. Needed only when the name is ambiguous.')
+            }),
+            annotations: READ_ONLY
+        },
+        ({ name, library }) => text(getComponent(findCatalogs(root).catalogs, { name, library }))
+    );
+
+    server.registerTool(
+        'get_guide',
+        {
+            description: 'Read a guide of a library as Markdown. list_libraries names the guides of each library by id.',
+            inputSchema: z.object({
+                library: z.string().describe('The library, by the name list_libraries gives.'),
+                id: z.string().describe('The id of one of the guides of that library.')
+            }),
+            annotations: READ_ONLY
+        },
+        ({ library, id }) => text(getGuide(findCatalogs(root).catalogs, { library, id }))
+    );
+
+    server.registerTool(
+        'check_template',
+        {
+            description:
+                'Check an Angular template against the catalogs of all libraries found: values a union input does not have, a bare attribute on a boolean input, missing required inputs, inputs the class does not have, missing imports, forms bindings, deprecated and experimental use. Pass `imports`: the names from the `imports` array of the standalone component that holds the template. `imports` only applies to the template of a standalone component; without it, the findings that depend on imports (a missing import, an unknown input, a forms binding) are only hints. A finding with severity `error` is provable from the template and the catalog; a `hint` needs your judgement, so read its message for what may speak against it; a `warning` marks a deprecated class or input.',
+            inputSchema: z.object({
+                template: z.string().describe('The template, as the HTML of the component.'),
+                imports: z.array(z.string()).optional().describe("The names in the `imports` of the template's standalone component, e.g. `ButtonComponent`.")
+            }),
+            annotations: READ_ONLY
+        },
+        ({ template, imports }) => text(checkTemplateTool(findCatalogs(root).catalogs, { template, imports }))
+    );
+
+    return server;
+}
