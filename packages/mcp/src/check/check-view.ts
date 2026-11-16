@@ -1,0 +1,63 @@
+import type { CatalogComponent, CatalogInput, PrismCatalog } from '@ng-prism/core/catalog';
+
+/** A component or directive as the check sees it: what a template can use of it, and which library it is from. */
+export interface CheckClass {
+    library: string;
+    className: string;
+    importPath?: string;
+    /** As the class declares it, a selector list included. */
+    selector: string;
+    kind: 'component' | 'directive';
+    standalone: boolean;
+    inputs: CatalogInput[];
+    /** The public names of the outputs. */
+    outputs: string[];
+    status?: CatalogComponent['status'];
+    docTags?: CatalogComponent['docTags'];
+    /**
+     * The class provides a value accessor, or may provide one the scan cannot read: either way `formControlName` and
+     * `ngModel` may work on it.
+     */
+    valueAccessor: boolean;
+    /** For a part, the selector of the class it is a part of. */
+    partOf?: string;
+}
+
+/** The classes a template is checked against, from every catalog the app can use. */
+export interface CheckView {
+    classes: CheckClass[];
+}
+
+/**
+ * The components and directives of the catalogs, every part as a class of its own. A list a catalog lacks counts as
+ * empty, so that a hand-edited catalog, or one of a newer format, does not fail the check.
+ */
+export function checkViewFromCatalogs(catalogs: PrismCatalog[]): CheckView {
+    return {
+        classes: catalogs.flatMap((catalog) =>
+            (catalog.components ?? []).flatMap((component) => [
+                checkClass(catalog, component),
+                ...(component.parts ?? []).map((part) => checkClass(catalog, part, component.selector))
+            ])
+        )
+    };
+}
+
+function checkClass(catalog: PrismCatalog, component: CatalogComponent, partOf?: string): CheckClass {
+    const { className, importPath, selector, kind, standalone, status, docTags, forms } = component;
+
+    return {
+        library: catalog.library?.name ?? '',
+        className,
+        ...(importPath !== undefined && { importPath }),
+        selector,
+        kind,
+        standalone,
+        inputs: component.inputs ?? [],
+        outputs: (component.outputs ?? []).map((output) => output.alias ?? output.name),
+        ...(status !== undefined && { status }),
+        ...(docTags !== undefined && { docTags }),
+        valueAccessor: !!(forms?.valueAccessor || forms?.unreadable),
+        ...(partOf !== undefined && { partOf })
+    };
+}
