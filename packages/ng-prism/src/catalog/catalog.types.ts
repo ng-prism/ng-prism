@@ -11,11 +11,17 @@ import type { ApiDocTags, ApiMethod, ApiTypeDoc, ApiTypeRef, ServiceApi, Service
  * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
  */
 export interface PrismCatalog {
-    /** Raised when a change breaks a reader of the file. A reader refuses a version it does not know. */
+    /**
+     * Raised when a change breaks a reader of the file. A reader that finds a higher version reads the fields it knows
+     * and points to an update; a catalog without `formatVersion` is rejected.
+     */
     formatVersion: 1;
     generator: { name: '@ng-prism/core'; version: string };
     library: { name: string; version?: string; description?: string };
-    /** The entry points of the library that export showcased classes, the primary one (the package's `.`) marked. */
+    /**
+     * Every entry point of the library, the primary one (the package's `.`) marked with `primary`. `exports` lists the
+     * showcased classes it exports, empty when it exports none.
+     */
     entryPoints: { importPath: string; primary: boolean; exports: string[] }[];
     /** Markdown guides next to the catalog. `file` is relative to `catalog.json`: `guides/<id>.md`. */
     guides: { id: string; title: string; file: string }[];
@@ -24,7 +30,12 @@ export interface PrismCatalog {
     components: CatalogComponent[];
     services: CatalogService[];
     pipes: CatalogPipe[];
-    /** The exported types that the inputs, outputs, methods and signatures of the above reach. */
+    /**
+     * The exported types that the inputs, outputs, methods and signatures of the above reach. Every entry has the
+     * catalog-wide id `${name}@${importPath}`, and every `ApiTypeRef.links` in the catalog (an input's `typeRef`, an
+     * output's `payload`, the methods, and the types' own members) points into this list by that id.
+     * `CatalogService.api.types` and `CatalogPipe.api.types` are empty: their types are listed here.
+     */
     types: ApiTypeDoc[];
 }
 
@@ -116,6 +127,7 @@ export interface CatalogService {
     status?: ComponentStatus;
     tags?: string[];
     provision: ServiceProvision;
+    /** `api.types` is empty here: the types are in {@link PrismCatalog.types}, and `ApiTypeRef.links` point there. */
     api: ServiceApi;
 }
 
@@ -134,6 +146,7 @@ export interface CatalogPipe {
     /** The name used in templates, from `@Pipe({ name })`. */
     pipeName: string;
     pure?: boolean;
+    /** `api.types` is empty here: the types are in {@link PrismCatalog.types}, and `ApiTypeRef.links` point there. */
     api: PipeApi;
 }
 
