@@ -1,22 +1,12 @@
-import { chain, type Rule, type SchematicContext, SchematicsException, type Tree } from '@angular-devkit/schematics';
+import { chain, type Rule, type SchematicContext, type Tree } from '@angular-devkit/schematics';
 // `@angular-devkit/schematics` has no `exports` map, so its subpaths must name
 // a file. Node's ESM resolver does not honour the legacy `tasks/package.json`
 // `main` field the way CommonJS `require()` does. See issue #32.
 import { NodePackageInstallTask } from '@angular-devkit/schematics/tasks/index.js';
+import { addCatalogTarget, publishOrder } from '../utils/catalog-target.js';
 import { addTsConfigPath } from '../utils/tsconfig-paths.js';
+import { getProject, readWorkspace, resolveEntryPoint, type WorkspaceProject, writeWorkspace } from '../utils/workspace.js';
 import type { NgAddSchemaOptions } from './schema.js';
-
-interface WorkspaceProject {
-    sourceRoot?: string;
-    root?: string;
-    architect?: Record<string, unknown>;
-    [key: string]: unknown;
-}
-
-interface WorkspaceSchema {
-    projects: Record<string, WorkspaceProject>;
-    [key: string]: unknown;
-}
 
 interface NxJsonSchema {
     workspaceLayout?: { appsDir?: string; libsDir?: string };
@@ -116,32 +106,10 @@ function resolveLibraryBarrel(tree: Tree, project: WorkspaceProject): string {
     return `${sourceRoot}/public-api.ts`;
 }
 
-function readWorkspace(tree: Tree): WorkspaceSchema {
-    const buffer = tree.read('angular.json');
-
-    if (!buffer) {
-        throw new SchematicsException(
-            'Could not find angular.json. Run this from an Angular workspace root, or ' +
-                'in an Nx workspace via `nx g @ng-prism/core:ng-add --project=<library>`. ' +
-                'Nx supplies the workspace configuration the schematic reads.'
-        );
-    }
-    return JSON.parse(buffer.toString('utf-8')) as WorkspaceSchema;
-}
-
-function writeWorkspace(tree: Tree, workspace: WorkspaceSchema): void {
-    tree.overwrite('angular.json', JSON.stringify(workspace, null, 2) + '\n');
-}
-
 function addPrismAppProject(options: NgAddSchemaOptions): Rule {
     return (tree: Tree, _context: SchematicContext) => {
         const workspace = readWorkspace(tree);
-        const project = workspace.projects[options.project];
-
-        if (!project) {
-            throw new SchematicsException(`Project "${options.project}" does not exist in angular.json`);
-        }
-
+        const project = getProject(workspace, options.project);
         const prismProjectName = `${options.project}-prism`;
         const prismRoot = resolvePrismRoot(tree, project.root ?? '', prismProjectName);
         const prismSrc = `${prismRoot}/src`;
@@ -294,7 +262,7 @@ function addBuilderTargets(options: NgAddSchemaOptions): Rule {
         const prismProjectName = `${options.project}-prism`;
         const port = options.port ?? 4400;
 
-        const entryPoint = project.root ?? project.sourceRoot ?? `projects/${options.project}`;
+        const entryPoint = resolveEntryPoint(project, options.project);
 
         if (!project.architect) {
             project.architect = {};
@@ -420,6 +388,12 @@ function logSetupSummary(options: NgAddSchemaOptions): Rule {
         context.logger.info(`  Dev server:        ng run ${options.project}:prism`);
         context.logger.info(`  Production build:  ng run ${options.project}:prism-build`);
         context.logger.info(`  Strip decorators:  npm run strip-showcase`);
+
+        if (options.catalog) {
+            context.logger.info(`  Catalog:           npm run prism-catalog`);
+            context.logger.info(`  ${publishOrder(options.project)}`);
+        }
+
         context.logger.info('');
     };
 }
@@ -477,6 +451,7 @@ export function ngAdd(options: NgAddSchemaOptions): Rule {
         addNgPrismGitignoreEntry(),
         createConfigFile(),
         addStripShowcaseScript(options),
+        ...(options.catalog ? [addCatalogTarget(options.project)] : []),
         addRuntimePeerDeps(),
         logSetupSummary(options)
     ]);

@@ -18,6 +18,12 @@
             "type": "boolean",
             "default": false,
             "description": "Use zoneless change detection (no zone.js polyfill)"
+        },
+        "catalog": {
+            "type": "boolean",
+            "default": false,
+            "description": "Set up the catalog of the components for AI coding agents (experimental)",
+            "x-prompt": "Publish a catalog of the components for AI coding agents (experimental)?"
         }
     },
     "required": ["project"],

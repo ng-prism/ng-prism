@@ -52,7 +52,7 @@ const mockContext = {
     interactive: false
 } as unknown as SchematicContext;
 
-async function runSchematic(options: { project: string; port?: number; zoneless?: boolean }, tree: Tree): Promise<Tree> {
+async function runSchematic(options: { project: string; port?: number; zoneless?: boolean; catalog?: boolean }, tree: Tree): Promise<Tree> {
     const rule = ngAdd(options);
 
     return firstValueFrom(callRule(rule, tree, mockContext));
@@ -521,6 +521,93 @@ describe('ng-add schematic', () => {
 
         expect(logs.some((l) => l.includes('my-lib-prism'))).toBe(true);
         expect(logs.some((l) => l.includes('ng run my-lib:prism'))).toBe(true);
+    });
+
+    describe('catalog opt-in', () => {
+        function readCatalogTarget(tree: Tree): Record<string, unknown> | undefined {
+            const workspace = readJson(tree, '/angular.json') as {
+                projects: Record<string, { architect: Record<string, Record<string, unknown>> }>;
+            };
+
+            return workspace.projects['my-lib'].architect['prism-catalog'];
+        }
+
+        it('should add the prism-catalog target and script with catalog=true', async () => {
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'my-workspace', scripts: {} }, null, 2));
+
+            const result = await runSchematic({ project: 'my-lib', catalog: true }, tree);
+
+            expect(readCatalogTarget(result)).toEqual({
+                builder: '@ng-prism/core:catalog',
+                options: { entryPoint: 'projects/my-lib', prismProject: 'my-lib-prism', libraryProject: 'my-lib' }
+            });
+            expect((readJson(result, '/package.json') as { scripts: Record<string, string> }).scripts['prism-catalog']).toBe('ng run my-lib:prism-catalog');
+        });
+
+        it('should add neither target nor script without catalog', async () => {
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'my-workspace', scripts: {} }, null, 2));
+
+            const result = await runSchematic({ project: 'my-lib' }, tree);
+
+            expect(readCatalogTarget(result)).toBeUndefined();
+            expect((readJson(result, '/package.json') as { scripts: Record<string, string> }).scripts['prism-catalog']).toBeUndefined();
+        });
+
+        it('should add neither target nor script with catalog=false', async () => {
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'my-workspace', scripts: {} }, null, 2));
+
+            const result = await runSchematic({ project: 'my-lib', catalog: false }, tree);
+
+            expect(readCatalogTarget(result)).toBeUndefined();
+            expect((readJson(result, '/package.json') as { scripts: Record<string, string> }).scripts['prism-catalog']).toBeUndefined();
+        });
+
+        it('should keep an existing prism-catalog script', async () => {
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'my-workspace', scripts: { 'prism-catalog': 'custom-command' } }, null, 2));
+
+            const result = await runSchematic({ project: 'my-lib', catalog: true }, tree);
+
+            expect((readJson(result, '/package.json') as { scripts: Record<string, string> }).scripts['prism-catalog']).toBe('custom-command');
+        });
+
+        it('should change nothing about the catalog on a second run', async () => {
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'my-workspace', scripts: {} }, null, 2));
+
+            await runSchematic({ project: 'my-lib', catalog: true }, tree);
+            const workspaceBefore = tree.read('/angular.json')!.toString('utf-8');
+            const packageBefore = tree.read('/package.json')!.toString('utf-8');
+
+            const result = await runSchematic({ project: 'my-lib', catalog: true }, tree);
+
+            expect(result.read('/angular.json')!.toString('utf-8')).toBe(workspaceBefore);
+            expect(result.read('/package.json')!.toString('utf-8')).toBe(packageBefore);
+        });
+
+        it('should log the publish order only with catalog=true', async () => {
+            const publishOrder = 'Publish order: ng build my-lib && npm run prism-catalog && npm run strip-showcase';
+
+            for (const catalog of [true, false]) {
+                const logs: string[] = [];
+                const loggingContext = {
+                    ...mockContext,
+                    logger: { ...mockContext.logger, info: (msg: string) => logs.push(msg) }
+                } as unknown as SchematicContext;
+
+                await firstValueFrom(callRule(ngAdd({ project: 'my-lib', catalog }), createTree(defaultLibProject()), loggingContext));
+
+                expect(logs.some((l) => l.includes(publishOrder))).toBe(catalog);
+            }
+        });
     });
 
     it('adds runtime peer deps to devDependencies', async () => {
