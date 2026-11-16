@@ -4,6 +4,7 @@ import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
 import { COMPOSITION_SUBJECT_SLOT } from '../../shared/composition.js';
 import { StaticDate } from '../scanner/static-date.js';
 import { buildCatalog, type BuildCatalogInput } from './build-catalog.js';
+import { deriveRules } from './derive-rules.js';
 
 function api(overrides: Partial<ComponentApi> = {}): ComponentApi {
     return { tags: {}, inputTypes: {}, outputTypes: {}, modelChanges: [], memberTags: {}, methods: [], types: [], ...overrides };
@@ -181,8 +182,15 @@ describe('buildCatalog', () => {
         });
     });
 
-    it('leaves the rules to the rules step', () => {
-        expect(catalog.rules).toEqual([]);
+    it('derives the usage rules from the catalog it builds', () => {
+        const { rules, ...withoutRules } = catalog;
+
+        expect(rules).toEqual(deriveRules(withoutRules));
+        expect(rules.map((rule) => rule.id)).toEqual(['entry-points', 'standalone-imports', 'bind-booleans', 'model-two-way', 'parts', 'deprecated']);
+    });
+
+    it('writes the rules between the guides and the components', () => {
+        expect(Object.keys(catalog)).toEqual(['formatVersion', 'generator', 'library', 'entryPoints', 'guides', 'rules', 'components', 'services', 'pipes', 'types']);
     });
 
     it('projects what the scan read of a component', () => {

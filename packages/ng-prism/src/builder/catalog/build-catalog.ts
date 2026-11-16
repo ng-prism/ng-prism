@@ -5,6 +5,7 @@ import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
 import { modelChangeOutput, wrapperForwardsModel } from '../../shared/model-outputs.js';
 import { catalogDefault } from './catalog-default.js';
 import { catalogExamples } from './catalog-examples.js';
+import { deriveRules } from './derive-rules.js';
 import { CATALOG_FORMAT_VERSION } from './format-version.js';
 import { catalogTypeId, catalogTypeIds, remapTypeLinks } from './type-ids.js';
 
@@ -21,9 +22,8 @@ export interface BuildCatalogInput {
 /**
  * The catalog of a library: its scan, projected to what an agent that writes code against the library needs. It keeps
  * the showcased classes with their API, and one usage example per variant, and drops source paths, the styleguide's
- * own settings and plugin metadata. The same manifest gives the same catalog.
- *
- * The usage rules are not part of it yet: `rules` is empty here.
+ * own settings and plugin metadata, and adds the usage rules that follow from it. The same manifest gives the same
+ * catalog.
  */
 export function buildCatalog({ manifest, library, entryPoints, guides, generatorVersion }: BuildCatalogInput): PrismCatalog {
     const types = new Map<string, ApiTypeDoc>();
@@ -32,7 +32,7 @@ export function buildCatalog({ manifest, library, entryPoints, guides, generator
     const pipes = (manifest.pipes ?? []).map((pipe) => catalogPipe(pipe, types));
     const classes = [...manifest.components.flatMap((component) => [component, ...(component.parts ?? [])]), ...(manifest.services ?? []), ...(manifest.pipes ?? [])];
 
-    return {
+    const header: Pick<PrismCatalog, 'formatVersion' | 'generator' | 'library' | 'entryPoints' | 'guides'> = {
         formatVersion: CATALOG_FORMAT_VERSION,
         generator: { name: '@ng-prism/core', version: generatorVersion },
         library,
@@ -41,13 +41,12 @@ export function buildCatalog({ manifest, library, entryPoints, guides, generator
             primary,
             exports: classes.filter((showcased) => showcased.importPath === importPath).map(({ className }) => className)
         })),
-        guides,
-        rules: [],
-        components,
-        services,
-        pipes,
-        types: [...types.values()]
+        guides
     };
+    const body: Pick<PrismCatalog, 'components' | 'services' | 'pipes' | 'types'> = { components, services, pipes, types: [...types.values()] };
+
+    // The rules come from the rest of the catalog, and stay between the guides and the classes, where the file lists them.
+    return { ...header, rules: deriveRules({ ...header, ...body }), ...body };
 }
 
 /**
