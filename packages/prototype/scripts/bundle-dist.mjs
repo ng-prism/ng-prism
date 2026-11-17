@@ -10,14 +10,22 @@
  * own dependencies at runtime, never from a copy in the bundle. The files the entry reaches by a relative path are
  * bundled with it, so each entry is one file.
  *
+ * It bundles fresh output of `ngc` and nothing else. The bundle is written over the entry, so running it again would
+ * bundle the bundle and keep an old copy of the core in it, however much the core changed meanwhile. The build empties
+ * `dist/` first (clean-dist.mjs), and a file that carries the banner of an earlier run is refused here, so that a
+ * stale bundle fails the build instead of being published.
+ *
  * An entry that `ngc` did not write is skipped: `dist/bin.js` exists once the server has a `bin.ts`.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const ENTRIES = ['bin.js', 'index.js'];
+
+/** First line of a bundle after the shebang, which tells a later run that the file is no `ngc` output any more. */
+const BANNER = '// Bundled by packages/prototype/scripts/bundle-dist.mjs: the core of @ng-prism is inlined.';
 
 // esbuild names each bundled file in a comment, relative to this folder: from the workspace root, that is
 // `packages/ng-prism/dist/…`, and not a path that goes up to `/Users/…` from wherever the release was built.
@@ -43,9 +51,14 @@ for (const name of ENTRIES) {
         continue;
     }
 
+    if (readFileSync(entry, 'utf-8').includes(BANNER)) {
+        throw new Error(`bundle-dist: dist/${name} is bundled already and would keep an old copy of the core: empty dist/ and run ngc again (nx build prototype does).`);
+    }
+
     await build({
         entryPoints: [entry],
         outfile: entry,
+        banner: { js: BANNER },
         absWorkingDir: WORKSPACE_ROOT,
         allowOverwrite: true,
         bundle: true,

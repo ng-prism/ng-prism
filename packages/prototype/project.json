@@ -5,7 +5,11 @@
             "executor": "nx:run-commands",
             "dependsOn": ["ng-prism:build", "mcp:build"],
             "options": {
-                "commands": ["node_modules/.bin/ngc --project packages/prototype/tsconfig.lib.json", "node packages/prototype/scripts/bundle-dist.mjs"],
+                "commands": [
+                    "node packages/prototype/scripts/clean-dist.mjs",
+                    "node_modules/.bin/ngc --project packages/prototype/tsconfig.lib.json",
+                    "node packages/prototype/scripts/bundle-dist.mjs"
+                ],
                 "parallel": false
             },
             "inputs": ["production", "^production"],
