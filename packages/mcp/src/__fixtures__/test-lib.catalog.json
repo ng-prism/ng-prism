@@ -69,7 +69,7 @@
     },
     {
       "id": "parts",
-      "text": "Some components are parts of another and are used inside its template, such as `lib-list-group` inside `lib-list`, `lib-list-item` inside `lib-list` and `[libListItemMeta]` inside `lib-list`.",
+      "text": "Some components are parts of another and are placed inside their parent element, such as `lib-list-group` inside `lib-list`, `lib-list-item` inside `lib-list` and `[libListItemMeta]` inside `lib-list`.",
       "source": "derived"
     }
   ],

@@ -258,7 +258,9 @@ describe('deriveRules', () => {
             const catalog = catalogOf({ components: [select] });
 
             expect(ids(catalog)).toContain('parts');
-            expect(text(catalog, 'parts')).toContain('`lib-option` inside `lib-select`');
+            expect(text(catalog, 'parts')).toBe(
+                'Some components are parts of another and are placed inside their parent element, such as `lib-option` inside `lib-select`.'
+            );
         });
 
         it('names a part of a part by its own parent', () => {

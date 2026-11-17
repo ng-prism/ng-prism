@@ -60,7 +60,7 @@ A workspace has one such script, the first library's. For a second library, run 
 
 When the library already has a `prism-build` or `prism` target, the new target takes over the `libraryImportPath`, `libraryProject` and `configFile` that one of them sets, `prism-build` first.
 
-The import path matters most: the catalog names it in every `importPath`, in the `entry-points` rule and in the import line of a `missing-import` fix, so it has to be the name apps import the package by. Without a `libraryImportPath`, the builder takes the `name` in the `package.json` at the library's root, the name the package is published under, and only without that file `libraryProject`, see [`libraryImportPath`](api/builders.md#libraryimportpath).
+The import path matters most: the catalog names it in every `importPath`, in the `entry-points` rule and in the import line of a `missing-import` fix, so it has to be the name apps import the package by. Without a `libraryImportPath`, the builder takes the `name` in the `package.json` at the library's root, the name the package is published under, and only without that file, or without a `name` in it, `libraryProject`, see [`libraryImportPath`](api/builders.md#libraryimportpath).
 
 The target scans the library as `prism-build` does, without building the styleguide, see [Builders › catalog](api/builders.md#catalog) for what it does and every option.
 
@@ -147,7 +147,7 @@ Besides the guides, the catalog holds usage rules that follow from its data. A r
 | `standalone-imports` | Standalone classes go into `imports`, never into `declarations`                                                                    |
 | `bind-booleans`      | A boolean input without a transform is bound as `[x]="true"`: a bare attribute passes an empty string                              |
 | `model-two-way`      | A `model()` input binds two-way, `[(x)]`, or its changes are read from `(xChange)`                                                 |
-| `parts`              | A part is used inside its parent                                                                                                   |
+| `parts`              | A part is placed inside its parent element                                                                                         |
 | `deprecated`         | Deprecated classes and inputs are not used in new code, and the catalog's `docTags.deprecated` may name the replacement            |
 | `experimental`       | Experimental classes may change in a minor release                                                                                 |
 

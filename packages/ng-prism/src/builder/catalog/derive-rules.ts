@@ -91,7 +91,7 @@ function modelTwoWayText(components: readonly CatalogComponent[]): string | unde
 function partsText(components: readonly CatalogComponent[]): string | undefined {
     const parts = components.flatMap((parent) => (parent.parts ?? []).map((part) => `${code(part.selector)} inside ${code(parent.selector)}`));
 
-    return parts.length === 0 ? undefined : `Some components are parts of another and are used inside its template, ${suchAs(parts)}.`;
+    return parts.length === 0 ? undefined : `Some components are parts of another and are placed inside their parent element, ${suchAs(parts)}.`;
 }
 
 /**
