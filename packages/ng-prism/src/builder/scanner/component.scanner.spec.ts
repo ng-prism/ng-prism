@@ -1073,8 +1073,11 @@ describe('scanComponents with inputs in the decorator metadata', () => {
         const entryFile = path.join(FIXTURES_DIR, 'metadata-inputs', 'metadata-inputs-api.ts');
         const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
         const checker = result.program.getTypeChecker();
+        // The setter inputs print the notice about decorator inputs, which another test covers.
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
         const components = scanComponents(findShowcasedClasses(result.entries[0].exports, checker), checker, { api: true });
 
+        warnSpy.mockRestore();
         apiOf = (className) => components.find((c) => c.className === className)!.api!;
     });
 
@@ -1088,6 +1091,51 @@ describe('scanComponents with inputs in the decorator metadata', () => {
 
     it('leaves the mark out for plain metadata', () => {
         expect(apiOf('PlainMetadataComponent')).not.toHaveProperty('inputsIncomplete');
+    });
+
+    it('marks the inputs incomplete for an @Input() or @Output() on an accessor, which the scan does not read', () => {
+        expect(apiOf('SetterInputComponent').inputsIncomplete).toBe(true);
+        expect(apiOf('ValueSetterComponent').inputsIncomplete).toBe(true);
+        expect(apiOf('GetterOutputDirective').inputsIncomplete).toBe(true);
+        expect(apiOf('InheritedSetterInputComponent').inputsIncomplete).toBe(true);
+    });
+});
+
+describe('scanComponents with @Input() on a setter', () => {
+    let showcased: ReturnType<typeof findShowcasedClasses>;
+    let checker: ts.TypeChecker;
+    let warnSpy: jest.SpyInstance;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'metadata-inputs', 'metadata-inputs-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+
+        checker = result.program.getTypeChecker();
+        showcased = findShowcasedClasses(result.entries[0].exports, checker);
+    });
+
+    beforeEach(() => {
+        warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+    });
+
+    afterEach(() => {
+        warnSpy.mockRestore();
+    });
+
+    it('prints the notice about decorator inputs for a setter input, an inherited one included', () => {
+        scanComponents(showcased, checker, { api: false });
+
+        const messages = warnSpy.mock.calls.map((call) => String(call[0]));
+
+        expect(messages).toContainEqual(expect.stringContaining('ValueSetterComponent uses @Input() decorators which are not fully supported'));
+        expect(messages).toContainEqual(expect.stringContaining('InheritedSetterInputComponent inherits @Input() decorators from SetterInputBase'));
+    });
+
+    it('does not read the setter input into the inputs', () => {
+        const components = scanComponents(showcased, checker, { api: false });
+
+        expect(components.find((c) => c.className === 'SetterInputComponent')!.inputs.map((i) => i.name)).toEqual(['label']);
+        expect(components.find((c) => c.className === 'ValueSetterComponent')!.inputs).toEqual([]);
     });
 });
 

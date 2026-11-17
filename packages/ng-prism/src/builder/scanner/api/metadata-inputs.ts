@@ -22,3 +22,13 @@ export function mayHaveMetadataInputs(hierarchy: ClassHierarchy): boolean {
         });
     });
 }
+
+/**
+ * Whether a class of the hierarchy declares an input or an output on a get or set accessor, such as
+ * `@Input() set value(v)`, which the scan does not read: `extractInputs()` and `extractOutputs()` read properties only.
+ */
+export function hasAccessorInputs(hierarchy: ClassHierarchy): boolean {
+    return hierarchy.classes.some(({ classDecl }) =>
+        classDecl.members.some((member) => ts.isAccessor(member) && (!!findDecorator(member, 'Input') || !!findDecorator(member, 'Output')))
+    );
+}

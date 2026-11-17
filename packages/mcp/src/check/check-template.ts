@@ -283,7 +283,7 @@ function unknownValue(value: string, span: ParseSourceSpan, applied: AppliedClas
 /**
  * A binding that no class of the element has as an input, and that is no DOM property. With resolvable imports it is
  * an error, unless a building block of Angular in the imports declares it, or a class of the element may have inputs
- * the catalog does not list: from host directives or its decorator metadata. Otherwise a directive the component
+ * the catalog does not list: from host directives, its decorator metadata or a setter. Otherwise a directive the component
  * imports from elsewhere may declare it: a hint.
  */
 function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, classes: AppliedClass[], { given, imports }: CheckContext): Finding[] {
@@ -313,7 +313,7 @@ function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, c
     let reason = "a directive the component imports from elsewhere may declare it. Pass the component's imports to check it.";
 
     if (given && !imports.resolvable) reason = `${imports.unresolved.join(', ')} in the imports may declare it.`;
-    else if (incomplete) reason = `${incomplete.className} may declare inputs in its decorator metadata.`;
+    else if (incomplete) reason = `${incomplete.className} may declare inputs the catalog does not list, in its decorator metadata or on a setter.`;
     else if (unreadable) reason = `${unreadable.className} has metadata the scan cannot read, such as host directives, which may declare it.`;
     return [findingAt(binding.sourceSpan, 'unknown-input', 'hint', `${message} Only a hint: ${reason}`)];
 }
@@ -389,8 +389,8 @@ function deprecationText(deprecated: string | true | undefined): string {
  *
  * Left alone: an attribute a class of the element declares as an input of its own, `ngModel` next to `formControl` or
  * `formControlName` (NgModel's selector excludes them), an element with `ngDefaultControl`, which puts Angular's
- * default value accessor on it, a class that may declare a model in its decorator metadata, and a component that is
- * not standalone.
+ * default value accessor on it, a class that may declare a model the catalog does not list, in its decorator metadata
+ * or on a setter, and a component that is not standalone.
  */
 function formsBinding(element: MatchedElement, { given, imports }: CheckContext): Finding[] {
     if (element.node instanceof TmplAstTemplate) return [];

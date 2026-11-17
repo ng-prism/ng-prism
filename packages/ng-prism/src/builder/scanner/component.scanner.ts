@@ -9,7 +9,7 @@ import { extractComponentApi } from './api/component-api.extractor.js';
 import { readContentSlots } from './api/content-slots.js';
 import type { ExportIndex } from './api/export-index.js';
 import { readFormsSupport } from './api/forms-support.js';
-import { mayHaveMetadataInputs } from './api/metadata-inputs.js';
+import { hasAccessorInputs, mayHaveMetadataInputs } from './api/metadata-inputs.js';
 import { findSetupProperty } from './api/setup.reader.js';
 import { evaluateStatic, findDecorator, getDecoratorArgument, readDecoratorField, UNEVALUABLE } from './ast-utils.js';
 import { getClassHierarchy } from './class-hierarchy.js';
@@ -232,7 +232,7 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
 
                 if (contentSlots) api.contentSlots = contentSlots;
                 if (forms) api.forms = forms;
-                if (mayHaveMetadataInputs(hierarchy)) api.inputsIncomplete = true;
+                if (mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy)) api.inputsIncomplete = true;
             }
         } catch (error) {
             notify(describeUnreadableApi(className, error, 'component'));
@@ -318,9 +318,10 @@ function findShowcasedClass(sym: ts.Symbol, checker: ts.TypeChecker): Omit<Showc
     return decorator && { symbol, classDecl, decorator, argument: getDecoratorArgument(decorator) };
 }
 
+/** Whether the class declares an input with `@Input()`, on a property or on a setter. */
 function hasDecoratorInputs(classDecl: ts.ClassDeclaration): boolean {
     for (const member of classDecl.members) {
-        if (!ts.isPropertyDeclaration(member)) continue;
+        if (!ts.isPropertyDeclaration(member) && !ts.isAccessor(member)) continue;
         if (findDecorator(member, 'Input')) return true;
     }
     return false;

@@ -67,7 +67,7 @@ export interface CatalogComponent {
     forms?: ComponentApi['forms'];
     /**
      * {@link ComponentApi.inputsIncomplete}: the class may have inputs or outputs that `inputs` and `outputs` do not
-     * list, e.g. from the decorator's `inputs` or `outputs` metadata.
+     * list, e.g. from the decorator's `inputs` or `outputs` metadata or an `@Input()` on a setter.
      */
     inputsIncomplete?: true;
     /** The selector of the component or directive this one is a part of. */

@@ -1,3 +1,4 @@
+export { GetterOutputDirective, InheritedSetterInputComponent, SetterInputComponent, ValueSetterComponent } from './accessor-inputs.component.js';
 export {
     CallMetadataComponent,
     ComputedKeyComponent,

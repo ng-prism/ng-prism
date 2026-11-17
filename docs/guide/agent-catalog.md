@@ -364,7 +364,7 @@ Any other name makes them unresolvable, such as an NgModule of another library o
 
 - **The class is not proven.** An element proves its class when it is the component's custom element, such as `<lib-button>`, when a binding names the class's selector and nothing else declares that input, or when resolvable imports name the class. A class that only static attributes match may as well be plain HTML or a directive of the app, so its findings are hints that say so.
 - **Several classes match.** When two libraries, or two components of one library, define the same element or attribute, the findings are hints until the imports name exactly one of them.
-- **The scan could not read the class in full.** On a class that may have inputs the catalog does not list, such as inputs from the decorator's `inputs` metadata, host directives or a base class without source, or whose API the scan could not read, an unknown input is a hint and a forms binding is not reported.
+- **The scan could not read the class in full.** On a class that may have inputs the catalog does not list, such as inputs from the decorator's `inputs` metadata, an `@Input()` on a setter, host directives or a base class without source, or whose API the scan could not read, an unknown input is a hint and a forms binding is not reported.
 
 ### What it never reports
 

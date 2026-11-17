@@ -268,7 +268,7 @@ describe('checkTemplate with the imports of the component', () => {
             expect.objectContaining({
                 rule: 'unknown-input',
                 severity: 'hint',
-                message: expect.stringContaining('PanelComponent may declare inputs in its decorator metadata')
+                message: expect.stringContaining('PanelComponent may declare inputs the catalog does not list, in its decorator metadata or on a setter')
             })
         ]);
         // Nor does a binding it may declare prove another class.
@@ -299,6 +299,36 @@ describe('checkTemplate with the imports of the component', () => {
         ]);
 
         expect(view.classes.map((checked) => checked.inputsIncomplete)).toEqual([true, undefined]);
+    });
+
+    describe('on inputs declared on a setter', () => {
+        // As the scan writes `@Input() set disabled(…)` next to `@Input() label`, and `@Input() set value(…)` next to
+        // `@Output() valueChange`: no entry for the setter in `inputs`, and the mark set.
+        const entry = { kind: 'component', standalone: true, methods: [], inputsIncomplete: true, examples: [] };
+        const setterView = checkViewFromCatalogs([
+            {
+                formatVersion: 1,
+                library: { name: 'my-lib' },
+                components: [
+                    { ...entry, className: 'ButtonComponent', selector: 'lib-button', title: 'Button', inputs: [input('label')], outputs: [] },
+                    { ...entry, className: 'RatingComponent', selector: 'lib-rating', title: 'Rating', inputs: [], outputs: [{ name: 'valueChange' }] }
+                ]
+            } as unknown as PrismCatalog
+        ]);
+
+        it('reports an input on a setter as a hint at most, with resolvable imports too', () => {
+            const findings = checkTemplate('<lib-button [disabled]="busy" label="Save" />', setterView, { imports: ['ButtonComponent'] });
+
+            expect(findings).toEqual([expect.objectContaining({ rule: 'unknown-input', severity: 'hint' })]);
+            expect(findings[0].message).toContain('ButtonComponent may declare inputs the catalog does not list');
+        });
+
+        it('accepts a forms binding on a value model whose input is a setter', () => {
+            const imports = ['RatingComponent', 'ReactiveFormsModule', 'FormsModule'];
+
+            expect(checkTemplate('<lib-rating formControlName="stars" />', setterView, { imports })).toEqual([]);
+            expect(checkTemplate('<lib-rating [(ngModel)]="v" />', setterView, { imports })).toEqual([]);
+        });
     });
 
     it('reports neither a missing import nor a forms binding for a class that is not standalone', () => {

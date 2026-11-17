@@ -330,8 +330,8 @@ export interface ComponentApi {
     /**
      * The class may have inputs or outputs the scan does not read, e.g. from the decorator's `inputs` or `outputs`
      * metadata: the `@Component` or `@Directive` of the class or of a base class has an `inputs` or `outputs` property,
-     * or metadata that is no object literal the scan can read (a constant, a call, a spread or a computed key). Not set
-     * otherwise. Since 22.10.0.
+     * or metadata that is no object literal the scan can read (a constant, a call, a spread or a computed key), or a class
+     * of the hierarchy declares an `@Input()` or `@Output()` on a get or set accessor. Not set otherwise. Since 22.10.0.
      */
     inputsIncomplete?: true;
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */

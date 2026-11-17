@@ -999,7 +999,7 @@ Inputs declared with `@Input()` and outputs declared with `@Output()` work in va
 
 Notice · `builder/scanner/component.scanner.ts`
 
-- **Cause:** the class, or a decorated base class it extends, declares an input with `@Input()`. The scan reads it, but `@Showcase<T>` cannot type it, and setter inputs and the `inputs` array of the decorator are not read.
+- **Cause:** the class, or a decorated base class it extends, declares an input with `@Input()`, on a property or on a setter. The scan reads one on a property, but `@Showcase<T>` cannot type it, and setter inputs and the `inputs` array of the decorator are not read.
 - **Fix:** migrate to `input()` and `model()`, for example with Angular's `signal-input-migration`.
 
 ### Inputs from a base class without source

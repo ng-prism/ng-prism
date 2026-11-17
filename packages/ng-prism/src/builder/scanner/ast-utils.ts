@@ -553,9 +553,9 @@ function skipParentheses(node: ts.Node): ts.Node {
 }
 
 /**
- * Find a decorator by name on a class or property declaration.
+ * Find a decorator by name on a class, property or accessor declaration.
  */
-export function findDecorator(node: ts.ClassDeclaration | ts.PropertyDeclaration, name: string): ts.Decorator | undefined {
+export function findDecorator(node: ts.ClassDeclaration | ts.PropertyDeclaration | ts.AccessorDeclaration, name: string): ts.Decorator | undefined {
     const decorators = ts.getDecorators(node);
 
     if (!decorators) return undefined;
