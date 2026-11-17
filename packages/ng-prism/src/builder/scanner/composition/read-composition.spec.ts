@@ -9,6 +9,9 @@ import { createCompositionContext } from './read-composition.js';
 
 const FIXTURES_DIR = path.join(__dirname, '..', '__fixtures__');
 
+/** A fixture as a diagnostic names it: relative to the working directory, which is where the specs run from (Nx) or not (repo root). */
+const fixturePath = (file: string) => path.relative(process.cwd(), path.join(FIXTURES_DIR, file));
+
 /** Each fixture is the fixture library with one showcase added or swapped in, scanned as a library of its own. */
 const SUBJECTS = {
     frame: 'FormFieldComponent',
@@ -96,9 +99,7 @@ describe('readComposition', () => {
     });
 
     it('says which variants a case comes from and where the first of them is written', () => {
-        expect(composition('frame').cases[0].origin).toBe(
-            'variants[0] "Default", variants[3] "Again" (src/builder/scanner/__fixtures__/composition/frame.showcase.ts:13:9)'
-        );
+        expect(composition('frame').cases[0].origin).toBe(`variants[0] "Default", variants[3] "Again" (${fixturePath('composition/frame.showcase.ts')}:13:9)`);
         expect(composition('frame').cases[1].origin).toMatch(/^variants\[1\] "With icon" \(.*frame\.showcase\.ts:14:9\)$/);
     });
 

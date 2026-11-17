@@ -25,6 +25,9 @@ jest.mock('./api/forms-support.js', () => {
 
 const FIXTURES_DIR = path.join(__dirname, '__fixtures__');
 
+/** A fixture as a diagnostic names it: relative to the working directory, which is where the specs run from (Nx) or not (repo root). */
+const fixturePath = (file: string) => path.relative(process.cwd(), path.join(FIXTURES_DIR, file));
+
 const compilerOptions: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ES2022,
@@ -568,7 +571,7 @@ describe('scanComponents with @Showcase values it cannot evaluate', () => {
         const message = scan().diagnostics.find((d) => d.includes('maxFileSize'))!;
 
         expect(message).toContain('UnevaluableShowcaseComponent › variants[1] "Auto hint" › inputs.maxFileSize — "megabytes(5)" (');
-        expect(message).toContain('src/builder/scanner/__fixtures__/unevaluable-showcase.component.ts:31:73) cannot be evaluated statically and was dropped.');
+        expect(message).toContain(`${fixturePath('unevaluable-showcase.component.ts')}:31:73) cannot be evaluated statically and was dropped.`);
         expect(message).not.toContain(FIXTURES_DIR);
         expect(warnSpy).toHaveBeenCalledWith(`⚠ ng-prism: ${message}`);
     });
@@ -1294,7 +1297,7 @@ describe('scanComponents with composition fields', () => {
     it('points a diagnostic at the property it is about', () => {
         const message = scan().diagnostics.find((d) => d.includes('variants[2] "Both" › content'))!;
 
-        expect(message).toContain('(src/builder/scanner/__fixtures__/composition-fields.component.ts:17:25)');
+        expect(message).toContain(`(${fixturePath('composition-fields.component.ts')}:17:25)`);
         expect(message).not.toContain(FIXTURES_DIR);
     });
 
@@ -1400,7 +1403,7 @@ describe('scanComponents with composition fields', () => {
         const gap = scanComponents(findShowcasedClasses(exports, checker), checker, { diagnostics, notices, composition }).find((c) => c.className === 'GapComponent')!;
 
         expect(gap.composition?.variantCases).toEqual([0]);
-        expect(gap.composition?.cases[0].origin).toBe('variants[1] "After gap" (src/builder/scanner/__fixtures__/composition-fields.component.ts:63:31)');
+        expect(gap.composition?.cases[0].origin).toBe(`variants[1] "After gap" (${fixturePath('composition-fields.component.ts')}:63:31)`);
         expect([...notices]).toContainEqual(expect.stringMatching(/^GapComponent › imports\[1\] — "Listed" from "lib" is not a component, directive or pipe/));
     });
 
