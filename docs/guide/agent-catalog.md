@@ -273,6 +273,7 @@ A library found both ways is taken from the workspace. Nothing about a catalog s
 - A file that is no JSON, has no valid `formatVersion` or names no library is skipped.
 - A catalog with a higher `formatVersion` than the server knows is read for the fields it knows, with a hint to update `@ng-prism/mcp`.
 - A workspace target that has not written its catalog yet is named with the command that writes it.
+- Two targets that write their catalog to the same folder, such as a copy of the workspace below the root, are named with their files; the catalog is read once, for the first.
 - A library found both ways is named, with the copy that is ignored.
 
 The server looks again on every tool call, so a catalog written or installed later is found without a restart.

@@ -363,6 +363,51 @@ describe('findCatalogs, workspace', () => {
             expect(findCatalogs(root).warnings).toEqual([expect.stringContaining('root:catalog'), expect.stringContaining('deep:catalog')]);
         });
 
+        it('lists a catalog once when a checkout of the workspace in a dot-folder declares its target again', () => {
+            const project = {
+                name: 'test-lib',
+                targets: { 'prism-catalog': catalogTarget({ entryPoint: 'libs/test-lib', prismProject: 'test-lib-prism' }, 'executor') }
+            };
+
+            write(join(root, 'nx.json'), {});
+            write(join(root, 'libs', 'test-lib', 'project.json'), project);
+            write(join(root, '.claude', 'worktrees', 'feature-x', 'libs', 'test-lib', 'project.json'), project);
+
+            const dir = cacheCatalog('test-lib-prism', 'test-lib');
+
+            expect(findCatalogs(root)).toEqual({ catalogs: [expect.objectContaining({ source: 'workspace', dir })], warnings: [] });
+        });
+
+        it('reads a catalog that two targets write to the same folder once, and names both targets', () => {
+            const project = (name: string) => ({ name, targets: { 'prism-catalog': catalogTarget({ prismProject: 'ui-prism' }, 'executor') } });
+
+            write(join(root, 'nx.json'), {});
+            write(join(root, 'libs', 'ui', 'project.json'), project('ui'));
+            write(join(root, 'vendor', 'copy', 'libs', 'ui', 'project.json'), project('ui-copy'));
+
+            const dir = cacheCatalog('ui-prism', 'ui');
+            const { catalogs, warnings } = findCatalogs(root);
+
+            expect(catalogs).toEqual([expect.objectContaining({ source: 'workspace', dir })]);
+            expect(warnings).toEqual([expect.stringContaining(dir)]);
+            expect(warnings[0]).toContain(`ui:prism-catalog (${join('libs', 'ui', 'project.json')})`);
+            expect(warnings[0]).toContain(`ui-copy:prism-catalog (${join('vendor', 'copy', 'libs', 'ui', 'project.json')})`);
+        });
+
+        it('tells two targets of the same name apart by their file', () => {
+            const project = { name: 'ui', targets: { 'prism-catalog': catalogTarget({ prismProject: 'ui-prism' }, 'executor') } };
+
+            write(join(root, 'nx.json'), {});
+            write(join(root, 'libs', 'ui', 'project.json'), project);
+            write(join(root, 'vendor', 'ui', 'project.json'), project);
+            cacheCatalog('ui-prism', 'ui');
+
+            const { catalogs, warnings } = findCatalogs(root);
+
+            expect(catalogs).toHaveLength(1);
+            expect(warnings).toEqual([expect.stringMatching(/ui:prism-catalog \(libs.ui.project\.json\).*ui:prism-catalog \(vendor.ui.project\.json\)/)]);
+        });
+
         it('does not search for project.json without nx.json: an Angular CLI workspace lists its projects in angular.json', () => {
             angularJson({ 'lib-a': { 'prism-catalog': catalogTarget({ entryPoint: 'projects/lib-a', prismProject: 'lib-a-prism' }) } });
             write(join(root, 'projects', 'lib-b', 'project.json'), { name: 'lib-b', targets: { catalog: target } });

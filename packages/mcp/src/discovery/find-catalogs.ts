@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { PrismCatalog } from '@ng-prism/core/catalog';
 import { isProjectFolder } from './find-root.js';
 import { isStale } from './staleness.js';
@@ -36,6 +36,8 @@ interface CatalogTarget {
     project: string;
     target: string;
     options: Record<string, unknown>;
+    /** The file that declares it, relative to the root: `angular.json` or a `project.json`. */
+    file: string;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -91,8 +93,10 @@ function findNpmCatalogs(root: string, warnings: string[]): DiscoveredCatalog[] 
 function findWorkspaceCatalogs(root: string, warnings: string[]): DiscoveredCatalog[] {
     const runner = existsSync(join(root, 'nx.json')) ? 'npx nx' : 'ng';
     const found: DiscoveredCatalog[] = [];
+    // The target that took each folder first: a copy of the workspace below the root declares the same targets again.
+    const byDir = new Map<string, string>();
 
-    for (const { project, target, options } of findCatalogTargets(root, warnings)) {
+    for (const { project, target, options, file } of findCatalogTargets(root, warnings)) {
         const id = `${project}:${target}`;
         const command = `${runner} run ${id}`;
         const { prismProject, cacheDir } = options;
@@ -105,6 +109,14 @@ function findWorkspaceCatalogs(root: string, warnings: string[]): DiscoveredCata
         // The builder writes to <cacheDir>/<prismProject>; a relative cacheDir is relative to the workspace root.
         const dir = resolve(root, typeof cacheDir === 'string' && cacheDir !== '' ? cacheDir : 'ng-prism-cache', prismProject);
         const path = join(dir, 'catalog.json');
+        const first = byDir.get(dir);
+        const named = `${id} (${file})`;
+
+        if (first !== undefined) {
+            warnings.push(`The targets ${first} and ${named} both write their catalog to ${dir}: it is read once, for ${first}.`);
+            continue;
+        }
+        byDir.set(dir, named);
 
         if (!existsSync(path)) {
             warnings.push(`The target ${id} has not written its catalog yet (expected at ${path}). Run \`${command}\` to write it.`);
@@ -127,7 +139,7 @@ function findCatalogTargets(root: string, warnings: string[]): CatalogTarget[] {
     const angular = readJsonObject(join(root, 'angular.json'), warnings);
 
     for (const [project, config] of Object.entries(objectOrEmpty(angular?.['projects']))) {
-        if (isObject(config)) collectCatalogTargets(project, config['architect'] ?? config['targets'], found);
+        if (isObject(config)) collectCatalogTargets(project, config['architect'] ?? config['targets'], 'angular.json', found);
     }
 
     if (!existsSync(join(root, 'nx.json'))) return found;
@@ -137,15 +149,17 @@ function findCatalogTargets(root: string, warnings: string[]): CatalogTarget[] {
 
         const config = readJsonObject(file, warnings);
 
-        if (config !== undefined) collectCatalogTargets(typeof config['name'] === 'string' ? config['name'] : basename(dirname(file)), config['targets'], found);
+        if (config !== undefined) {
+            collectCatalogTargets(typeof config['name'] === 'string' ? config['name'] : basename(dirname(file)), config['targets'], relative(root, file), found);
+        }
     }
     return found;
 }
 
-function collectCatalogTargets(project: string, targets: unknown, found: CatalogTarget[]): void {
+function collectCatalogTargets(project: string, targets: unknown, file: string, found: CatalogTarget[]): void {
     for (const [target, config] of Object.entries(objectOrEmpty(targets))) {
         if (isObject(config) && (config['builder'] === CATALOG_BUILDER || config['executor'] === CATALOG_BUILDER)) {
-            found.push({ project, target, options: objectOrEmpty(config['options']) });
+            found.push({ project, target, options: objectOrEmpty(config['options']), file });
         }
     }
 }
