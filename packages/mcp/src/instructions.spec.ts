@@ -50,4 +50,11 @@ describe('buildInstructions', () => {
         expect(text).toContain('ng generate @ng-prism/core:catalog --project <library>');
         expect(text).toContain('https://ng-prism.github.io/ng-prism/#/guide/agent-catalog');
     });
+
+    it('says when there is none because the root is no app or workspace', () => {
+        const rootWarning = '/tmp has no package.json, angular.json or nx.json.';
+
+        expect(buildInstructions({ catalogs: [], warnings: [], rootWarning }, '/tmp')).toContain(rootWarning);
+        expect(buildInstructions({ catalogs: [], warnings: [] }, '/app')).not.toContain('has no package.json');
+    });
 });

@@ -40,6 +40,13 @@ describe('listLibraries', () => {
         expect(listLibraries({ catalogs: [], warnings: ['a.json is not valid JSON'] })).toEqual({ libraries: [], warnings: ['a.json is not valid JSON'] });
     });
 
+    it('puts the warning about the root first', () => {
+        expect(listLibraries({ catalogs: [], warnings: ['a.json is not valid JSON'], rootWarning: '/tmp is no app' }).warnings).toEqual([
+            '/tmp is no app',
+            'a.json is not valid JSON'
+        ]);
+    });
+
     it('reads a hand-edited catalog without lists and a library without a version', () => {
         const catalog = { ...emptyCatalog('bare'), library: { name: 'bare' } } as Record<string, unknown>;
 

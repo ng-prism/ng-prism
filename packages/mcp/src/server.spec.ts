@@ -252,6 +252,14 @@ describe('createServer', () => {
         expect(answer.error).toContain('no guide with the id');
     });
 
+    it('warns in list_libraries and in its instructions when the root is no app or workspace', async () => {
+        const instructions = (await connect()).getInstructions() ?? '';
+        const { warnings } = await call('list_libraries');
+
+        expect(warnings).toEqual([expect.stringContaining(`${root} has no package.json, angular.json or nx.json`)]);
+        expect(instructions).toContain(warnings[0]);
+    });
+
     it('sees a catalog that appears after the start, and lists it', async () => {
         const first = await call('list_libraries');
 

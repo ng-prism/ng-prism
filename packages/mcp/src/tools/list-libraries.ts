@@ -16,12 +16,12 @@ export interface LibrarySummary {
 
 export interface LibrariesResult {
     libraries: LibrarySummary[];
-    /** What discovery found wrong with catalogs that were skipped, are missing or are not what this version expects. */
+    /** What discovery found wrong with the root, then with catalogs that were skipped, are missing or are not what this version expects. */
     warnings: string[];
 }
 
 /** The libraries the catalogs describe, with the counts of what they have and where the catalog is from. */
-export function listLibraries({ catalogs, warnings }: FoundCatalogs): LibrariesResult {
+export function listLibraries({ catalogs, warnings, rootWarning }: FoundCatalogs): LibrariesResult {
     return {
         libraries: catalogs.map(({ catalog, source, stale }) => ({
             name: catalog.library.name,
@@ -34,6 +34,6 @@ export function listLibraries({ catalogs, warnings }: FoundCatalogs): LibrariesR
             rules: (catalog.rules ?? []).map(({ text }) => text),
             ...(stale !== undefined && { stale })
         })),
-        warnings
+        warnings: rootWarning === undefined ? warnings : [rootWarning, ...warnings]
     };
 }

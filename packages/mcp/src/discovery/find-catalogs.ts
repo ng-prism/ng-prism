@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { PrismCatalog } from '@ng-prism/core/catalog';
+import { isProjectFolder } from './find-root.js';
 import { isStale } from './staleness.js';
 import { walkFiles } from './walk-files.js';
 
@@ -27,6 +28,8 @@ export interface FoundCatalogs {
     catalogs: DiscoveredCatalog[];
     /** What the agent should know about catalogs that were skipped, are missing or are not what this version expects. */
     warnings: string[];
+    /** Set when the root is no app or workspace, which is why nothing can be found there: what to do instead. */
+    rootWarning?: string;
 }
 
 interface CatalogTarget {
@@ -57,7 +60,13 @@ export function findCatalogs(root: string): FoundCatalogs {
     for (const { catalog } of shadowed) {
         warnings.push(`${catalog.library.name} is in node_modules and in the workspace: its catalog is the workspace copy, the one in node_modules is ignored.`);
     }
-    return { catalogs: [...workspace, ...npm.filter((found) => !shadowed.includes(found))], warnings };
+    return {
+        catalogs: [...workspace, ...npm.filter((found) => !shadowed.includes(found))],
+        warnings,
+        ...(!isProjectFolder(absoluteRoot) && {
+            rootWarning: `${absoluteRoot} has no package.json, angular.json or nx.json, so it is not the folder of an app or workspace and no catalogs can be found there. Ask the user to start the client in the app or workspace (any folder inside it will do), or to pass --root <folder of the app> to the server.`
+        })
+    };
 }
 
 function findNpmCatalogs(root: string, warnings: string[]): DiscoveredCatalog[] {

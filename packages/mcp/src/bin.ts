@@ -1,14 +1,17 @@
 #!/usr/bin/env node
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
+import { findRoot } from './discovery/find-root.js';
 import { createServer } from './server.js';
 
-const USAGE = 'Usage: ng-prism-mcp [--root <dir>]\n\n  --root <dir>  The app or workspace to look for catalogs in. Default: the current directory.\n';
+const USAGE =
+    'Usage: ng-prism-mcp [--root <dir>]\n\n' +
+    '  --root <dir>  The app or workspace to look for catalogs in. Default: the nearest folder from the current one up\n' +
+    '                with an angular.json or nx.json, else with a package.json, else the current directory.\n';
 
-/** The folder after `--root` (or in `--root=<dir>`); the current directory without one. Exits on anything else. */
-function parseRoot(args: string[]): string {
-    let root = process.cwd();
+/** The folder after `--root` (or in `--root=<dir>`); `undefined` without one. Exits on anything else. */
+function parseRoot(args: string[]): string | undefined {
+    let root: string | undefined;
 
     for (let i = 0; i < args.length; i++) {
         const arg = args[i];
@@ -27,7 +30,7 @@ function parseRoot(args: string[]): string {
             fail(`Unknown argument ${arg}.`);
         }
     }
-    return resolve(root);
+    return root;
 }
 
 function fail(message: string): never {
@@ -43,7 +46,7 @@ function ownVersion(): string {
     return typeof manifest.version === 'string' ? manifest.version : '0.0.0';
 }
 
-const root = parseRoot(process.argv.slice(2));
+const root = findRoot({ cwd: process.cwd(), root: parseRoot(process.argv.slice(2)) });
 
 if (!existsSync(root)) fail(`The folder ${root} does not exist.`);
 

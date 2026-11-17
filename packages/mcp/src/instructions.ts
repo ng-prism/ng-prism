@@ -40,11 +40,12 @@ function libraryLine({ catalog, source, stale }: DiscoveredCatalog): string {
     return `- ${catalog.library.name}${catalog.library.version === undefined ? '' : ` ${catalog.library.version}`} (${source})${details.map((detail) => `, ${detail}`).join('')}`;
 }
 
-function withoutCatalogs({ warnings }: FoundCatalogs, root: string): string[] {
+function withoutCatalogs({ warnings, rootWarning }: FoundCatalogs, root: string): string[] {
     return [
         INTRO,
         '',
         `No ng-prism catalogs were found in ${root}, so the tools have nothing to answer from yet.`,
+        ...(rootWarning === undefined ? [] : [rootWarning]),
         ...warningLine(warnings),
         '',
         'A catalog is a JSON file in which a library describes its components, directives, services and pipes. This server reads:',

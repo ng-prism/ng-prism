@@ -139,8 +139,19 @@ describe('findCatalogs, npm', () => {
         expect(warnings).toEqual([expect.stringContaining('package.json')]);
     });
 
-    it('has nothing to say about a folder without package.json', () => {
+    it('has nothing to say about a workspace without package.json', () => {
+        angularJson({});
+
         expect(findCatalogs(root)).toEqual({ catalogs: [], warnings: [] });
+    });
+
+    it('says that a root without package.json, angular.json or nx.json is no app or workspace, and what to do', () => {
+        const { catalogs, warnings, rootWarning } = findCatalogs(root);
+
+        expect(catalogs).toEqual([]);
+        expect(warnings).toEqual([]);
+        expect(rootWarning).toContain(`${root} has no package.json, angular.json or nx.json`);
+        expect(rootWarning).toMatch(/start the client in the app .*--root/);
     });
 
     it('lists every dependency once, however often package.json names it', () => {
@@ -316,6 +327,7 @@ describe('findCatalogs, workspace', () => {
         const target = catalogTarget({ prismProject: 'ui-prism' }, 'executor');
 
         it('skips node_modules, dist, .git, .angular and ng-prism-cache', () => {
+            write(join(root, 'nx.json'), {});
             for (const skipped of ['node_modules', 'dist', '.git', '.angular', 'ng-prism-cache']) {
                 write(join(root, 'libs', skipped, 'project.json'), { name: skipped, targets: { catalog: target } });
             }
