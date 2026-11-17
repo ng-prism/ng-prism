@@ -41,6 +41,31 @@ describe('getComponent', () => {
         expect(entryOf(getComponent(testLib, { name: 'libTooltip' })).kind).toBe('directive');
     });
 
+    it('finds a directive by an attribute of a compound selector without the brackets', () => {
+        expect(entryOf(getComponent(testLib, { name: 'libInput' })).className).toBe('InputDirective');
+        expect(entryOf(getComponent(testLib, { name: 'LIBINPUT' })).className).toBe('InputDirective');
+    });
+
+    it('does not take an attribute that a selector excludes with :not() for one of its names', () => {
+        const catalog = emptyCatalog('lib', { components: [component('PlainDirective', 'input:not([libFancy])', { kind: 'directive' })] });
+
+        expect(getComponent([discovered(catalog)], { name: 'libFancy' })).toMatchObject({ error: expect.stringContaining('No component') });
+    });
+
+    it('lists the candidates when several selectors have the attribute', () => {
+        const catalog = emptyCatalog('lib', {
+            components: [
+                component('InputDirective', 'input[libField]', { kind: 'directive' }),
+                component('TextareaDirective', 'textarea[libField], [libField][multiline]', { kind: 'directive' })
+            ]
+        });
+
+        expect(getComponent([discovered(catalog)], { name: 'libField' })).toMatchObject({
+            error: expect.stringContaining('"libField" is the name of 2 entries'),
+            candidates: [expect.objectContaining({ className: 'InputDirective' }), expect.objectContaining({ className: 'TextareaDirective' })]
+        });
+    });
+
     it('returns a service and a pipe with their kind', () => {
         expect(entryOf(getComponent(testLib, { name: 'NotificationService' }))).toMatchObject({
             library: 'test-lib',

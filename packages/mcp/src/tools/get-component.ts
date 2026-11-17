@@ -22,9 +22,9 @@ type CatalogType = PrismCatalog['types'][number];
 type CutInput = CatalogInput & { valuesTotal?: number; valuesNote?: string };
 
 /**
- * The entry that `name` is the class of, then the selector or an entry of the selector list of, the name of a pipe, then
- * the title of; ignoring case. Each of those only counts when the one before found nothing, so that a title does not
- * stand in the way of a class. A name several entries have is an error that lists them.
+ * The entry that `name` is the class of, then the selector, an entry of the selector list or an attribute one requires
+ * of, the name of a pipe, then the title of; ignoring case. Each of those only counts when the one before found nothing,
+ * so that a title does not stand in the way of a class. A name several entries have is an error that lists them.
  */
 export function getComponent(catalogs: DiscoveredCatalog[], { name, library }: { name: string; library?: string }): ComponentResult | ToolError {
     const scoped = catalogsOfLibrary(catalogs, library);
@@ -60,16 +60,18 @@ function classNames({ className }: Entry): string[] {
     return [className];
 }
 
-/** Every entry of the selector list, an attribute selector also without its brackets (`libTooltip` for `[libTooltip]`), and a pipe's name. */
+/**
+ * Every entry of the selector list, the attributes an entry requires without their brackets (`libTooltip` for
+ * `[libTooltip]`, `libInput` for `input[libInput]`), and a pipe's name. An attribute in `:not()` is one the element must
+ * not have, so it names nothing.
+ */
 function selectorNames({ selector, pipeName }: Entry): string[] {
     const entries = (selector ?? '').split(',').map((entry) => entry.trim());
+    const attributes = entries.flatMap((entry) => [...entry.replace(/:not\([^)]*\)/g, '').matchAll(/\[([^\]=]+)\]/g)].map((match) => match[1].trim()));
 
-    return [
-        ...(selector === undefined ? [] : [selector.trim()]),
-        ...entries,
-        ...entries.map((entry) => /^\[([^\]=]+)\]$/.exec(entry)?.[1] ?? ''),
-        ...(pipeName === undefined ? [] : [pipeName])
-    ].filter((entry) => entry !== '');
+    return [...(selector === undefined ? [] : [selector.trim()]), ...entries, ...attributes, ...(pipeName === undefined ? [] : [pipeName])].filter(
+        (entry) => entry !== ''
+    );
 }
 
 function titleNames({ title }: Entry): string[] {
