@@ -180,6 +180,16 @@ describe('checkTemplate with the imports of the component', () => {
         expect(check('<lib-select [formControl]="c" />', { imports: ['SelectComponent', 'ReactiveFormsModule'] })).toEqual([]);
     });
 
+    it('takes a pipe of a catalog in the imports as known, since it brings no directive', () => {
+        const withPipe: CheckView = { ...view, pipes: ['TimeAgoPipe'] };
+
+        expect(checkTemplate('<lib-button [size]="s" />', withPipe, { imports: ['ButtonComponent', 'TimeAgoPipe'] })[0]).toMatchObject({
+            rule: 'unknown-input',
+            severity: 'error'
+        });
+        expect(checkTemplate('<lib-button />', withPipe, { imports: ['TimeAgoPipe'] })[0]).toMatchObject({ rule: 'missing-import', severity: 'error' });
+    });
+
     it('keeps an unknown input a hint when an import does not resolve, and names the import', () => {
         const [finding] = check('<lib-button [size]="s" />', { imports: ['ButtonComponent', 'SharedModule'] });
 
@@ -645,6 +655,12 @@ describe('checkViewFromCatalogs', () => {
             types: []
         };
     }
+
+    it('lists the class names of the pipes', () => {
+        const pipe = { className: 'TimeAgoPipe', title: 'Time Ago', pipeName: 'timeAgo', pure: true };
+
+        expect(checkViewFromCatalogs([{ ...catalog([]), pipes: [pipe] } as unknown as PrismCatalog]).pipes).toEqual(['TimeAgoPipe']);
+    });
 
     it('makes a class of every component and of every part, the part naming the selector of its parent', () => {
         const select = component('SelectComponent', 'lib-select', {

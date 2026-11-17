@@ -37,6 +37,8 @@ export interface CheckClass {
 /** The classes a template is checked against, from every catalog the app can use. */
 export interface CheckView {
     classes: CheckClass[];
+    /** The class names of the pipes of the catalogs, which a component's `imports` may name: a pipe brings no directive. */
+    pipes?: string[];
 }
 
 /**
@@ -51,7 +53,8 @@ export function checkViewFromCatalogs(catalogs: PrismCatalog[]): CheckView {
                 checkClass(catalog, component),
                 ...(component.parts ?? []).map((part) => checkClass(catalog, part, component.selector))
             ])
-        )
+        ),
+        pipes: catalogs.flatMap((catalog) => (catalog.pipes ?? []).map((pipe) => pipe.className))
     };
 }
 

@@ -359,9 +359,9 @@ A finding has `rule`, `severity`, `line` and `column` (both counted from 1), `me
 
 ### Pass the imports
 
-`imports` are the names in the `imports` array of the standalone component that holds the template. They are resolvable when each name is a component or directive of a catalog, or a building block of `@angular/common`, `@angular/forms` (Signal Forms included) or `@angular/router`, such as `NgClass`, `ReactiveFormsModule`, `FormField` or `RouterLink`. Then nothing else can bring a directive into the template, which is what turns an unknown input, a missing import and a forms binding into errors. A library class that only static attributes match and the imports do not name is then left out of the check.
+`imports` are the names in the `imports` array of the standalone component that holds the template. They are resolvable when each name is a component, directive or pipe of a catalog, or a building block of `@angular/common`, `@angular/forms` (Signal Forms included) or `@angular/router`, such as `NgClass`, `ReactiveFormsModule`, `FormField` or `RouterLink`. Then nothing else can bring a directive into the template, which is what turns an unknown input, a missing import and a forms binding into errors. A library class that only static attributes match and the imports do not name is then left out of the check.
 
-Any other name makes them unresolvable, such as an NgModule of another library or a component of the app, an array constant or a pipe of a library: the findings that depend on the imports stay hints, and their message names it. Without `imports`, an unknown input and a forms binding are hints, and a missing import is not reported at all.
+Any other name makes them unresolvable, such as an NgModule of another library, a component or pipe of the app, or an array constant: the findings that depend on the imports stay hints, and their message names it. Without `imports`, an unknown input and a forms binding are hints, and a missing import is not reported at all.
 
 ### When a finding stays a hint
 
