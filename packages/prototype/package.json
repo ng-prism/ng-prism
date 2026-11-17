@@ -1,0 +1,62 @@
+{
+    "name": "@ng-prism/prototype",
+    "version": "22.8.0",
+    "description": "MCP server for designers: describe a screen in Claude Desktop, and it is compiled with the Angular app's own compiler and the app's own components, and shown live in the chat.",
+    "keywords": [
+        "@ng-prism/core",
+        "mcp",
+        "model-context-protocol",
+        "prototype",
+        "design",
+        "angular",
+        "ai"
+    ],
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+    },
+    "bin": {
+        "ng-prism-prototype": "./dist/bin.js"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "!**/*.tsbuildinfo"
+    ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/ng-prism/ng-prism.git",
+        "directory": "packages/prototype"
+    },
+    "homepage": "https://ng-prism.github.io/ng-prism/",
+    "bugs": "https://github.com/ng-prism/ng-prism/issues",
+    "dependencies": {
+        "@modelcontextprotocol/ext-apps": "^2.0.4",
+        "@modelcontextprotocol/server": "^2.4.0",
+        "@ng-prism/mcp": "^22.8.0-0",
+        "picomatch": "^4",
+        "zod": "^4"
+    },
+    "peerDependencies": {
+        "@angular/compiler-cli": ">=20.0.0",
+        "@angular/core": ">=20.0.0",
+        "@ng-prism/core": "^22.8.0-0",
+        "typescript": ">=5.8.0"
+    },
+    "peerDependenciesMeta": {
+        "@ng-prism/core": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
+        "@modelcontextprotocol/client": "^2.4.0",
+        "@ng-prism/core": "*"
+    }
+}

@@ -5,7 +5,7 @@
     "scripts": {
         "docs": "npx docsify-cli serve docs --port 3000",
         "build": "nx build ng-prism",
-        "build:all": "nx build ng-prism && nx run-many -t build --projects='mcp,plugin-box-model,plugin-figma,plugin-jsdoc,plugin-perf,plugin-coverage,plugin-visual-regression'",
+        "build:all": "nx build ng-prism && nx run-many -t build --projects='mcp,prototype,plugin-box-model,plugin-figma,plugin-jsdoc,plugin-perf,plugin-coverage,plugin-visual-regression'",
         "test": "nx test ng-prism",
         "check": "nx format:check && node scripts/check-declared-deps.mjs && npm run check:docs && npm run style && nx run-many -t lint test test-chromium build typecheck",
         "check:fix": "npm run lint:fix && nx format:write && npm run style:fix",
@@ -107,6 +107,9 @@
         "verdaccio": "^6.11.1"
     },
     "overrides": {
+        "@angular/compiler-cli": {
+            "@babel/core": "8.0.1"
+        },
         "@babel/core": "^7.29.7",
         "@verdaccio/config": {
             "js-yaml": "^5.2.2"

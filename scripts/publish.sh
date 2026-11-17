@@ -7,6 +7,7 @@ cd "$ROOT_DIR"
 PACKAGES=(
   "packages/ng-prism"
   "packages/mcp"
+  "packages/prototype"
   "packages/plugin-box-model"
   "packages/plugin-coverage"
   "packages/plugin-figma"
@@ -30,8 +31,9 @@ project_names() {
 }
 
 # Same, without the core package, for steps that handle it separately. What is
-# left is the plugins and @ng-prism/mcp, so a step over this list must not
-# assume an ng-add schematic or a builder: mcp has neither.
+# left is the plugins, @ng-prism/mcp and @ng-prism/prototype, so a step over this
+# list must not assume an ng-add schematic or a builder: mcp and prototype have
+# neither.
 plugin_project_names() {
   local names=() pkg
   for pkg in "${PACKAGES[@]}"; do
@@ -93,8 +95,13 @@ peer_range_from_version() {
 }
 
 # ─── Sync @ng-prism/core peer-dep in all plugins to match the new version ───
-# @ng-prism/mcp is no plugin, but it peers on the core too (optionally), so it
-# is covered here. A package without that peer is left alone and not logged.
+# @ng-prism/mcp and @ng-prism/prototype are no plugins, but they peer on the core
+# too (optionally), so they are covered here. A package without that peer is left
+# alone and not logged.
+#
+# @ng-prism/prototype also depends on @ng-prism/mcp, for its server factory and
+# its discovery of catalogs, and the dependency gets the same range as the peer:
+# a prototype server of one release runs the mcp server of that release.
 sync_plugin_peer_deps() {
   local new_version="$1"
   local peer_range
@@ -109,14 +116,25 @@ sync_plugin_peer_deps() {
       const fs = require('fs');
       const path = './$pkg/package.json';
       const p = JSON.parse(fs.readFileSync(path, 'utf-8'));
+      const updated = [];
       if (p.peerDependencies && p.peerDependencies['@ng-prism/core']) {
         p.peerDependencies['@ng-prism/core'] = '$peer_range';
-        fs.writeFileSync(path, JSON.stringify(p, null, 2) + '\n');
-        console.log('updated');
+        updated.push('peer');
       }
+      if (p.dependencies && p.dependencies['@ng-prism/mcp']) {
+        p.dependencies['@ng-prism/mcp'] = '$peer_range';
+        updated.push('mcp');
+      }
+      if (updated.length > 0) {
+        fs.writeFileSync(path, JSON.stringify(p, null, 2) + '\n');
+      }
+      console.log(updated.join(' '));
     ") || { err "Could not update the @ng-prism/core peer dependency in $pkg/package.json"; exit 1; }
-    if [[ -n "$updated" ]]; then
+    if [[ " $updated " == *" peer "* ]]; then
       info "$(basename "$pkg") peer @ng-prism/core -> $peer_range"
+    fi
+    if [[ " $updated " == *" mcp "* ]]; then
+      info "$(basename "$pkg") dependency @ng-prism/mcp -> $peer_range"
     fi
   done
 }

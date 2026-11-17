@@ -1,0 +1,18 @@
+{
+    "name": "prototype",
+    "targets": {
+        "build": {
+            "executor": "nx:run-commands",
+            "dependsOn": ["ng-prism:build", "mcp:build"],
+            "options": {
+                "commands": ["node_modules/.bin/ngc --project packages/prototype/tsconfig.lib.json", "node packages/prototype/scripts/bundle-dist.mjs"],
+                "parallel": false
+            },
+            "inputs": ["production", "^production"],
+            "outputs": ["{projectRoot}/dist"]
+        },
+        "test": {
+            "dependsOn": ["ng-prism:build", "mcp:build"]
+        }
+    }
+}

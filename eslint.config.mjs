@@ -244,6 +244,46 @@ export default [
         }
     },
 
+    // ──── @ng-prism/prototype ────
+    //
+    // Same as @ng-prism/mcp: the server talks to Claude Desktop over stdout, so a console.log anywhere in the package
+    // breaks the protocol. The rule covers src/view/ as well, which only a browser runs, so that nobody has to tell
+    // which file is which.
+    {
+        files: ['packages/prototype/src/**/*.ts'],
+        rules: {
+            'no-console': 'error'
+        }
+    },
+
+    // ──── @ng-prism/prototype, view ────
+    //
+    // packages/prototype/src/view/ is the page that the chat shows, bundled for the browser. It has no Node: a built-in
+    // would only fail in the browser, and nothing but opening the page in Claude Desktop would show that. It takes what
+    // it shares with the server from ../shared/ and nothing else from outside its folder, so that no server code (which
+    // does import Node) is pulled into the bundle by a relative path. Specs run in Node and are left out.
+    {
+        files: ['packages/prototype/src/view/**/*.ts'],
+        ignores: ['**/*.spec.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: NODE_BUILTINS,
+                            message: 'The view runs in the browser and takes no Node built-ins.'
+                        },
+                        {
+                            regex: '^\\.\\./(?!shared/)',
+                            message: 'The view imports from its own folder and from ../shared/ only: the rest of the package is server code.'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+
     // ──── Specs ────
     //
     // Specs are ordinary code. An unused local or an unused parameter without
@@ -278,9 +318,11 @@ export default [
     // context override for builder/ is out of scope. scripts/ has no such
     // problem and gets a small real rule set instead of an ignore.
     // test-workspace/*.mjs are the two measurement scripts (measure-pipeline,
-    // measure-watch-rebuilds), same case. So are the helper scripts under
-    // .agents/: the ones agent skills ship next to their SKILL.md and the
-    // screenshot script of the Claude Code plugin (.agents/plugins/claude).
+    // measure-watch-rebuilds), same case. So are the build scripts of a package
+    // (packages/*/scripts: bundle-dist.mjs of the prototype server) and the
+    // helper scripts under .agents/: the ones agent skills ship next to their
+    // SKILL.md and the screenshot script of the Claude Code plugin
+    // (.agents/plugins/claude).
     //
     // globals.nodeBuiltin instead of a hand-kept list: the scripts only need
     // process and console today, but a list with just those would flag the
@@ -288,7 +330,7 @@ export default [
     // finding and isn't.
     {
         ...js.configs.recommended,
-        files: ['scripts/**/*.mjs', 'test-workspace/*.mjs', '.agents/**/*.mjs'],
+        files: ['scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs', 'test-workspace/*.mjs', '.agents/**/*.mjs'],
         languageOptions: {
             sourceType: 'module',
             ecmaVersion: 'latest',

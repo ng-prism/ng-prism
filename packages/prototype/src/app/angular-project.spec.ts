@@ -1,0 +1,168 @@
+import { rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { makeTempDir, write } from '../__test-utils__/tree.js';
+import { PrototypeSetupError, readAngularProject } from './angular-project.js';
+
+let root: string;
+
+beforeEach(() => {
+    root = makeTempDir('angular-project');
+});
+
+afterEach(() => {
+    rmSync(root, { recursive: true, force: true });
+});
+
+function application(buildTarget: Record<string, unknown> | undefined, extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return { projectType: 'application', root: '', sourceRoot: 'src', ...(buildTarget && { architect: { build: buildTarget } }), ...extra };
+}
+
+function esbuildTarget(options: Record<string, unknown> = {}): Record<string, unknown> {
+    return { builder: '@angular/build:application', options: { tsConfig: 'tsconfig.app.json', ...options } };
+}
+
+function angularJson(projects: Record<string, unknown>): void {
+    write(join(root, 'angular.json'), { version: 1, projects });
+}
+
+describe('readAngularProject', () => {
+    it('reads the build target of the only application', () => {
+        angularJson({
+            shop: application(
+                esbuildTarget({
+                    styles: ['src/styles.scss', { input: 'src/theme.scss', bundleName: 'theme' }, { input: 'src/lazy.css', inject: false }],
+                    polyfills: ['zone.js'],
+                    inlineStyleLanguage: 'scss',
+                    stylePreprocessorOptions: { includePaths: ['src/styles'] }
+                })
+            ),
+            'shop-lib': { projectType: 'library', root: 'projects/shop-lib', sourceRoot: 'projects/shop-lib/src' }
+        });
+
+        expect(readAngularProject(root)).toEqual({
+            root,
+            name: 'shop',
+            sourceRoot: join(root, 'src'),
+            tsConfig: join(root, 'tsconfig.app.json'),
+            styles: [join(root, 'src/styles.scss'), join(root, 'src/theme.scss')],
+            includePaths: [join(root, 'src/styles')],
+            inlineStyleLanguage: 'scss',
+            zone: true
+        });
+    });
+
+    it('falls back to css, no styles, no zone and the src folder of the project', () => {
+        angularJson({ admin: application(esbuildTarget(), { root: 'projects/admin', sourceRoot: undefined }) });
+
+        expect(readAngularProject(root)).toMatchObject({
+            sourceRoot: join(root, 'projects/admin/src'),
+            styles: [],
+            includePaths: [],
+            inlineStyleLanguage: 'css',
+            zone: false
+        });
+    });
+
+    it('finds zone.js in polyfills written as one string', () => {
+        angularJson({ shop: application(esbuildTarget({ polyfills: 'zone.js' })) });
+
+        expect(readAngularProject(root).zone).toBe(true);
+    });
+
+    it('does not take another polyfill for zone.js', () => {
+        angularJson({ shop: application(esbuildTarget({ polyfills: ['zone.js/testing', 'src/polyfills.ts'] })) });
+
+        expect(readAngularProject(root).zone).toBe(false);
+    });
+
+    it('takes the build target from targets, as Nx writes it, with an executor', () => {
+        angularJson({
+            shop: {
+                projectType: 'application',
+                root: '',
+                sourceRoot: 'src',
+                targets: { build: { executor: '@angular/build:application', options: { tsConfig: 'tsconfig.app.json' } } }
+            }
+        });
+
+        expect(readAngularProject(root).name).toBe('shop');
+    });
+
+    it.each([
+        '@angular/build:application',
+        '@angular-devkit/build-angular:application',
+        '@angular-devkit/build-angular:browser',
+        '@angular-devkit/build-angular:browser-esbuild'
+    ])('accepts the builder %s', (builder) => {
+        angularJson({ shop: application({ builder, options: { tsConfig: 'tsconfig.app.json' } }) });
+
+        expect(readAngularProject(root).name).toBe('shop');
+    });
+
+    it('names the builder it does not support', () => {
+        angularJson({ shop: application({ builder: '@nx/angular:webpack-browser', options: { tsConfig: 'tsconfig.app.json' } }) });
+
+        expect(() => readAngularProject(root)).toThrow(/@nx\/angular:webpack-browser.*@angular\/build:application/s);
+    });
+
+    it('says when the project has no build target or the target no tsConfig', () => {
+        angularJson({ shop: application(undefined) });
+        expect(() => readAngularProject(root)).toThrow(/shop has no build target/);
+
+        angularJson({ shop: application({ builder: '@angular/build:application', options: {} }) });
+        expect(() => readAngularProject(root)).toThrow(/no tsConfig/);
+    });
+
+    it('asks for --project when there are two applications', () => {
+        angularJson({ shop: application(esbuildTarget()), admin: application(esbuildTarget()) });
+
+        expect(() => readAngularProject(root)).toThrow(/--project.*admin.*shop/s);
+    });
+
+    it('takes the application that --project names, also when there are two', () => {
+        angularJson({ shop: application(esbuildTarget()), admin: application(esbuildTarget(), { root: 'projects/admin', sourceRoot: 'projects/admin/src' }) });
+
+        expect(readAngularProject(root, 'admin')).toMatchObject({ name: 'admin', sourceRoot: join(root, 'projects/admin/src') });
+    });
+
+    it('lists the projects when --project names none of them, or a library', () => {
+        angularJson({ shop: application(esbuildTarget()), 'shop-lib': { projectType: 'library', root: 'projects/shop-lib' } });
+
+        expect(() => readAngularProject(root, 'cart')).toThrow(/cart.*shop/s);
+        expect(() => readAngularProject(root, 'shop-lib')).toThrow(/shop-lib is no application/);
+    });
+
+    it('says when angular.json holds no application', () => {
+        angularJson({ 'shop-lib': { projectType: 'library', root: 'projects/shop-lib' } });
+
+        expect(() => readAngularProject(root)).toThrow(/no application/);
+    });
+
+    it('says that there is no angular.json', () => {
+        expect(() => readAngularProject(root)).toThrow(`ng-prism-prototype runs in an Angular CLI workspace, and ${root} has no angular.json`);
+    });
+
+    it('says that an Nx workspace is not supported yet', () => {
+        write(join(root, 'nx.json'), {});
+        write(join(root, 'apps/shop/project.json'), { name: 'shop' });
+
+        expect(() => readAngularProject(root)).toThrow('Nx workspaces are not supported yet (planned after 22.10)');
+    });
+
+    it('reads an Angular CLI workspace that also has an nx.json', () => {
+        write(join(root, 'nx.json'), {});
+        angularJson({ shop: application(esbuildTarget()) });
+
+        expect(readAngularProject(root).name).toBe('shop');
+    });
+
+    it('says that angular.json is not valid JSON', () => {
+        write(join(root, 'angular.json'), '{ "projects": ');
+
+        expect(() => readAngularProject(root)).toThrow(/angular\.json is not valid JSON/);
+    });
+
+    it('throws a PrototypeSetupError for everything it reports', () => {
+        expect(() => readAngularProject(root)).toThrow(PrototypeSetupError);
+    });
+});
