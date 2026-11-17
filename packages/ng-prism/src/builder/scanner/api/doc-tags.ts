@@ -41,13 +41,15 @@ const TEMPLATE_BLOCKS = new Set(['if', 'else', 'for', 'empty', 'switch', 'case',
 
 /**
  * Whether a tag is an Angular template block: it has a block's name and goes on like a block, with `(` or `{`; `@else`
- * with `{` or `if (`, `@let` with a name and `=`. A JSDoc `@default 5` stays a tag.
+ * with `{` or `if (`, `@let` with a name and `=`. `@case` and `@default` only count `inSwitch`, after an `@switch` or
+ * `@case` of the same example, so that a JSDoc `@default 5`, `@default { a: 1 }` or `@default (none)` stays a tag.
  */
-function isTemplateBlock(tag: ts.JSDocTag): boolean {
+function isTemplateBlock(tag: ts.JSDocTag, inSwitch: boolean): boolean {
     const name = tag.tagName.text;
     const rest = tag.getSourceFile().text.slice(tag.tagName.end, tag.end);
 
     if (!TEMPLATE_BLOCKS.has(name)) return false;
+    if ((name === 'case' || name === 'default') && !inSwitch) return false;
     if (name === 'let') return /^\s+[\w$]+\s*=/.test(rest);
     if (name === 'else') return /^\s*(?:\{|if\s*\()/.test(rest);
     return /^\s*[({]/.test(rest);
@@ -79,7 +81,12 @@ function readTags(block: ts.JSDoc | undefined): { tag: ts.JSDocTag; comment: str
         let last = index;
 
         if (tag.tagName.text === 'example') {
-            while (last + 1 < tags.length && isTemplateBlock(tags[last + 1])) last++;
+            let inSwitch = false;
+
+            while (last + 1 < tags.length && isTemplateBlock(tags[last + 1], inSwitch)) {
+                last++;
+                inSwitch ||= tags[last].tagName.text === 'switch' || tags[last].tagName.text === 'case';
+            }
         }
         result.push({ tag, comment: last === index ? commentText(tag.comment) : sourceText(tag, tags[last]) });
         index = last;

@@ -89,6 +89,28 @@ describe('doc tags', () => {
                 expect(readDocTags(decl)).toEqual({ example: ['@if (open) {\n  <p>Open</p>\n}'], default: '5', since: '1.0.0' });
             });
 
+            it('keeps a JSDoc @default that looks like a block after an example as a tag, when no @switch came before it', () => {
+                const object = parseClass(['/**', ' * @example', ' * <lib-chart />', ' * @default { a: 1 }', ' */', 'class Subject {}'].join('\n'));
+                const call = parseClass(
+                    ['/**', ' * @example', ' * @if (open) {', ' *   <p>Open</p>', ' * }', ' * @default (none)', ' */', 'class Subject {}'].join('\n')
+                );
+
+                expect(readDocTags(object)).toEqual({ example: ['<lib-chart />'], default: '{ a: 1 }' });
+                expect(readDocTags(call)).toEqual({ example: ['@if (open) {\n  <p>Open</p>\n}'], default: '(none)' });
+            });
+
+            it('keeps @case and @default in the example after an @case, as after an @switch', () => {
+                const template = [
+                    '@switch (size) {',
+                    "  @case ('sm') { <lib-icon small /> }",
+                    "  @case ('lg') { <lib-icon large /> }",
+                    '  @default { <lib-icon /> }',
+                    '}'
+                ];
+
+                expect(exampleOf('@example', ...template)).toEqual([template.join('\n')]);
+            });
+
             it('leaves a block-like tag alone that follows no example', () => {
                 const decl = parseClass(['/**', ' * @since 1.0.0', ' * @default { a: 1 }', ' */', 'class Subject {}'].join('\n'));
 
