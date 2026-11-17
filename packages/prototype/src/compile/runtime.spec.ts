@@ -13,7 +13,7 @@ import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
 import { type ComponentSource, librarySources } from '../sources/component-source.js';
 import { globalsPlugin, linkerPlugin } from './esbuild-plugins.js';
 import { runtimeFileKey } from './runtime-file-key.js';
-import { buildRuntime, type Runtime, type RuntimeInput } from './runtime.js';
+import { browserBuildOptions, buildRuntime, type Runtime, type RuntimeInput } from './runtime.js';
 
 let fixture: FixtureWorkspace;
 let input: RuntimeInput;
@@ -154,6 +154,7 @@ async function bundlePrototype(runtime: Runtime, source: string): Promise<{ js: 
     const result = await esbuild.build({
         entryPoints: [file],
         absWorkingDir: dir,
+        ...browserBuildOptions(runtime.zone),
         bundle: true,
         format: 'iife',
         globalName: '__prismPrototype',
@@ -360,6 +361,37 @@ describe('the runtime with zone.js', () => {
             expect('Zone' in page.dom.window).toBe(true);
             expect(page.prism.zone).toBe(true);
             expect(page.host.querySelector('h1')?.textContent).toBe('With zone.js');
+            expect(page.errors).toEqual([]);
+        } finally {
+            page.dom.window.close();
+        }
+    });
+
+    it('has no native async/await, which zone.js cannot follow, while the zoneless runtime keeps it', async () => {
+        expect(runtime.js).not.toMatch(/\bawait\b/);
+        expect((await buildRuntime(input)).js).toMatch(/\bawait\b/);
+    });
+
+    it('keeps the prototype in the Angular zone: when it is created, after an await and in an event handler', async () => {
+        const page = openPage(runtime);
+        const source = prototypeSource(
+            [
+                'const inZone = (moment) => { globalThis.inZone = { ...globalThis.inZone, [moment]: i0.NgZone.isInAngularZone() }; };',
+                'export class Prototype {',
+                "    constructor() { inZone('created'); }",
+                "    async ngOnInit() { await Promise.resolve(); inZone('afterAwait'); }",
+                "    clicked() { inZone('clicked'); }",
+                '}'
+            ],
+            { selector: 'proto-zone', template: '<button type="button" (click)="clicked()">Click</button>' }
+        );
+
+        try {
+            await page.prism.mount(await loadPrototype(page, runtime, source), undefined, page.host);
+            await rendered(page);
+            page.host.querySelector('button')?.dispatchEvent(new page.dom.window.MouseEvent('click', { bubbles: true }));
+
+            expect((page.dom.window as unknown as { inZone?: Record<string, boolean> }).inZone).toEqual({ created: true, afterAwait: true, clicked: true });
             expect(page.errors).toEqual([]);
         } finally {
             page.dom.window.close();

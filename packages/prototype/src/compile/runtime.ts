@@ -63,13 +63,23 @@ const RXJS_MODULES = ['rxjs', 'rxjs/operators'];
 
 /**
  * How packages are resolved for the browser, as the Angular CLI does for the app's build: the conditions and main
- * fields that pick the ES2022 builds of Angular and the ES2015 build of RxJS. A prototype bundle resolves the same way.
+ * fields that pick the ES2022 builds of Angular and the ES2015 build of RxJS.
  */
-export const BROWSER_RESOLUTION = {
+const BROWSER_RESOLUTION = {
     platform: 'browser',
     conditions: ['es2020', 'es2015', 'module'],
     mainFields: ['es2020', 'es2015', 'browser', 'module', 'main']
 } satisfies esbuild.BuildOptions;
+
+/**
+ * The esbuild options with which the runtime is built for the browser, and with which a prototype bundle has to be
+ * built for it: packages resolved as the Angular CLI resolves them, ES2022, and, when the app runs with zone.js,
+ * without native async/await and optional catch binding, as the Angular CLI builds such an app. zone.js cannot follow a
+ * native `await`: the code after it would run outside the Angular zone, and change detection would miss it.
+ */
+export function browserBuildOptions(zone: boolean): esbuild.BuildOptions {
+    return { ...BROWSER_RESOLUTION, target: 'es2022', ...(zone && { supported: { 'async-await': false, 'optional-catch-binding': false } }) };
+}
 
 /** The folder of a package in a path below `node_modules`: `…/node_modules/name` or `…/node_modules/@scope/name`. */
 const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
@@ -146,11 +156,10 @@ async function bundle(root: string, entry: RuntimeEntryInput, plugins: esbuild.P
     try {
         return await esbuild.build({
             stdin: { contents: runtimeEntry(entry), resolveDir: root, sourcefile: 'ng-prism-runtime.js', loader: 'js' },
-            ...BROWSER_RESOLUTION,
+            ...browserBuildOptions(entry.zone),
             absWorkingDir: root,
             bundle: true,
             format: 'iife',
-            target: 'es2022',
             minify: true,
             legalComments: 'none',
             // No tsconfig: its `paths` could send a library to its sources in the workspace instead of the package.

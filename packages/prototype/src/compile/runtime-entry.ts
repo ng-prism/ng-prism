@@ -70,7 +70,9 @@ window.__prism = {
             return;
         }
         current = app;
-        app.bootstrap(component, element);
+        // Created in the Angular zone, so that its event listeners and timers are too. Angular 22 does it in bootstrap()
+        // itself; this does not count on it for the versions before.
+        app.injector.get(core.NgZone).run(() => app.bootstrap(component, element));
     }
 };
 `;
