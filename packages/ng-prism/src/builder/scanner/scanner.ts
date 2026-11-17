@@ -18,13 +18,15 @@ export interface CreateScannerOptions {
 }
 
 /**
- * What the scan reads beyond the components, each `true` when not given. The
- * build reads only what a plugin in the config uses: services and pipes are
- * then only counted, and components come without `api`.
+ * What the scan reads beyond the components, each `true` when not given but
+ * `catalogApi`. The build reads only what a plugin in the config uses:
+ * services and pipes are then only counted, and components come without `api`.
  */
 export interface ScanOptions {
     /** {@link ScannedComponent.api}, read for a plugin with `componentApi`. */
     componentApi?: boolean;
+    /** The fields of {@link ScannedComponent.api} only the catalog uses, `contentSlots`, `forms` and `inputsIncomplete`; `false` when not given. */
+    catalogApi?: boolean;
     /** Services, read for a plugin with a view panel that applies to them. */
     services?: boolean;
     /** Pipes, read for a plugin with a view panel that applies to them. */
@@ -82,7 +84,7 @@ export function createScanner(options: CreateScannerOptions): Scanner {
     let previousProgram: ts.Program | undefined;
 
     return {
-        scan({ componentApi = true, services: readServices = true, pipes: readPipes = true }: ScanOptions = {}): ScanResult {
+        scan({ componentApi = true, catalogApi = false, services: readServices = true, pipes: readPipes = true }: ScanOptions = {}): ScanResult {
             const { program, entries } = resolveEntryPointExports(options.entryPoints, compilerOptions, previousProgram, sourceFiles.host);
 
             previousProgram = program;
@@ -109,7 +111,7 @@ export function createScanner(options: CreateScannerOptions): Scanner {
 
             for (const { exports, importPath, primary } of entries) {
                 const showcased = findShowcasedClasses(exports, checker);
-                const components = scanComponents(showcased, checker, { ...context, api: componentApi, composition, partOrigins });
+                const components = scanComponents(showcased, checker, { ...context, api: componentApi, catalogApi, composition, partOrigins });
                 const services = readServices ? scanServices(showcased, checker, context) : [];
                 const pipes = readPipes ? scanPipes(showcased, checker, context) : [];
 

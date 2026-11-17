@@ -312,7 +312,7 @@ export interface ComponentApi {
      * The `select` of each `<ng-content>` in the template, in template order, `'*'` for the default slot (the
      * convention of Angular's `ngContentSelectors`). Empty for a component that projects nothing. Not set for a
      * directive, nor when the scan cannot read the template: a `template` that is no string literal, or a `templateUrl`
-     * file that is missing. Since 22.10.0.
+     * file that is missing. Read only by the `catalog` builder, like `forms` and `inputsIncomplete`. Since 22.10.0.
      */
     contentSlots?: string[];
     /**

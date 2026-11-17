@@ -118,6 +118,11 @@ export interface ScanComponentsOptions {
     exportIndex?: ExportIndex;
     /** Whether to read {@link ScannedComponent.api}: only a plugin with `componentApi` reads it, so the build leaves it out without one. */
     api?: boolean;
+    /**
+     * Whether the API gets the fields only the catalog uses, `contentSlots`, `forms` and `inputsIncomplete`: off unless
+     * the catalog builder sets it, so that a rescan of the styleguide parses no template for them.
+     */
+    catalogApi?: boolean;
     /** What {@link ScannedComponent.composition} is read against; without it, no composition is read. */
     composition?: CompositionContext;
     /**
@@ -138,7 +143,7 @@ export interface ScanComponentsOptions {
  * component inherits, which are not diagnostics.
  */
 export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChecker, options: ScanComponentsOptions = {}): ScannedComponent[] {
-    const { diagnostics = [], notices = new Set<string>(), exportIndex = new Map(), api: readApi = true, composition: compositionContext } = options;
+    const { diagnostics = [], notices = new Set<string>(), exportIndex = new Map(), api: readApi = true, catalogApi = false, composition: compositionContext } = options;
     const components: ScannedComponent[] = [];
     const { report, notify } = createReporters(diagnostics, notices);
 
@@ -226,12 +231,15 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
         try {
             if (readApi) {
                 const read = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
-                const contentSlots = readContentSlots(classDecl, filePath);
-                const forms = readFormsSupport(hierarchy);
 
-                if (contentSlots) read.contentSlots = contentSlots;
-                if (forms) read.forms = forms;
-                if (mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy)) read.inputsIncomplete = true;
+                if (catalogApi) {
+                    const contentSlots = readContentSlots(classDecl, filePath);
+                    const forms = readFormsSupport(hierarchy);
+
+                    if (contentSlots) read.contentSlots = contentSlots;
+                    if (forms) read.forms = forms;
+                    if (mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy)) read.inputsIncomplete = true;
+                }
                 // Only now: an API without the fields above would say that the class has no value accessor and no other inputs.
                 api = read;
             }

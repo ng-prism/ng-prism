@@ -47,6 +47,7 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
 
     const { components, services, pipes, diagnostics } = scanEntryPoints(workspaceRoot, pipelineOptions, createPipelineState(), {
         componentApi: true,
+        catalogApi: true,
         services: true,
         pipes: true
     });

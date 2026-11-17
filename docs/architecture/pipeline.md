@@ -249,7 +249,7 @@ The build builder runs a single `runPrismPipeline()` call, then delegates to `co
 The catalog builder (since 22.10.0) does not call `runPrismPipeline()`. `runCatalog()` in `src/builder/catalog/run-catalog.ts` uses its pieces up to the scan and then goes its own way:
 
 1. `loadConfig()`, as in step 1
-2. `resolveEntryPoints()` and `scanEntryPoints()`, with a `PrismPipelineState` of its own and `{ componentApi: true, services: true, pipes: true }`, whatever the plugins use. An empty entry set throws, so that no empty catalog is written, and `strictShowcase` throws as in step 2
+2. `resolveEntryPoints()` and `scanEntryPoints()`, with a `PrismPipelineState` of its own and `{ componentApi: true, catalogApi: true, services: true, pipes: true }`, whatever the plugins use. An empty entry set throws, so that no empty catalog is written, and `strictShowcase` throws as in step 2
 3. `readGuides()` reads the files of `catalog.guides`, relative to the config's directory, and throws before anything is written when one cannot be used
 4. `nestParts()` puts the parts under their parents, as the plugin runner does, and `buildCatalog()` in `build-catalog.ts` projects the scan into the catalog: no source paths and no styleguide fields, one example per variant from the framework-free snippet generator of `src/app/renderer/`, the types of every page under catalog-wide ids, and the rules of `derive-rules.ts`
 5. The JSON goes into `ng-prism/` of the package folder when that folder exists, and always into `<cacheDir>/<prismProject>/`, next to `catalog.local.json`

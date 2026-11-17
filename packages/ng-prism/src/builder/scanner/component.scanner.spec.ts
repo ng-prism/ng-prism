@@ -1049,14 +1049,30 @@ describe('scanComponents with an export index', () => {
 });
 
 describe('scanComponents with content slots and forms support', () => {
+    let showcased: ReturnType<typeof findShowcasedClasses>;
+    let checker: ts.TypeChecker;
     let components: ScannedComponent[];
 
     beforeAll(() => {
         const entryFile = path.join(FIXTURES_DIR, 'slots-forms-api.ts');
         const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
-        const checker = result.program.getTypeChecker();
 
-        components = scanComponents(findShowcasedClasses(result.entries[0].exports, checker), checker, { api: true });
+        checker = result.program.getTypeChecker();
+        showcased = findShowcasedClasses(result.entries[0].exports, checker);
+        components = scanComponents(showcased, checker, { api: true, catalogApi: true });
+    });
+
+    it('reads neither without the catalog option, which only the catalog builder sets', () => {
+        const readForms = jest.mocked(readFormsSupport);
+
+        readForms.mockClear();
+
+        const api = scanComponents(showcased, checker, { api: true }).find((c) => c.className === 'SlotsFormsComponent')!.api!;
+
+        expect(api).toBeDefined();
+        expect(api).not.toHaveProperty('contentSlots');
+        expect(api).not.toHaveProperty('forms');
+        expect(readForms).not.toHaveBeenCalled();
     });
 
     it('sets both in the API of a component', () => {
@@ -1076,6 +1092,7 @@ describe('scanComponents with content slots and forms support', () => {
 
 describe('scanComponents with inputs in the decorator metadata', () => {
     let apiOf: (className: string) => NonNullable<ScannedComponent['api']>;
+    let withoutCatalogApi: ScannedComponent[];
 
     beforeAll(() => {
         const entryFile = path.join(FIXTURES_DIR, 'metadata-inputs', 'metadata-inputs-api.ts');
@@ -1083,10 +1100,16 @@ describe('scanComponents with inputs in the decorator metadata', () => {
         const checker = result.program.getTypeChecker();
         // The setter inputs print the notice about decorator inputs, which another test covers.
         const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
-        const components = scanComponents(findShowcasedClasses(result.entries[0].exports, checker), checker, { api: true });
+        const showcased = findShowcasedClasses(result.entries[0].exports, checker);
+        const components = scanComponents(showcased, checker, { api: true, catalogApi: true });
 
+        withoutCatalogApi = scanComponents(showcased, checker, { api: true });
         warnSpy.mockRestore();
         apiOf = (className) => components.find((c) => c.className === className)!.api!;
+    });
+
+    it('leaves the mark out without the catalog option', () => {
+        expect(withoutCatalogApi.every((c) => c.api !== undefined && !('inputsIncomplete' in c.api))).toBe(true);
     });
 
     it("marks the inputs incomplete when the decorator's metadata has inputs", () => {
@@ -1209,7 +1232,7 @@ describe('scanComponents when the API of a component cannot be read', () => {
         });
 
         try {
-            const components = scanComponents(findShowcasedClasses(exports, checker), checker);
+            const components = scanComponents(findShowcasedClasses(exports, checker), checker, { catalogApi: true });
 
             expect(components.find((c) => c.className === 'FixtureTabsComponent')!.api).toBeUndefined();
             expect(components.filter((c) => c.className !== 'FixtureTabsComponent').every((c) => c.api !== undefined)).toBe(true);

@@ -283,6 +283,13 @@ describe('createScanner', () => {
         expect(scanner.scan({ componentApi: false }).components.every((c) => c.api === undefined)).toBe(true);
     });
 
+    it('reads the fields only the catalog uses when told to, and only then', () => {
+        const scanner = createScanner({ entryPoints });
+
+        expect(scanner.scan().components.every((c) => c.api?.contentSlots === undefined)).toBe(true);
+        expect(scanner.scan({ catalogApi: true }).components.some((c) => c.api?.contentSlots !== undefined)).toBe(true);
+    });
+
     describe('compositions', () => {
         const compositionDir = path.join(FIXTURES_DIR, 'composition');
         let warnSpy: jest.SpyInstance;
