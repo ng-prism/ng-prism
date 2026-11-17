@@ -68,7 +68,7 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
     const tsConfig = inRealFolder(project.tsConfig);
     const configFile = config.file === undefined ? undefined : inRealFolder(config.file);
     const work = realpathSync(workDir.work);
-    const options = compilerOptions(toolchain, tsConfig, root, workDir.cache);
+    const { options, declarations } = readTsConfig(toolchain, tsConfig, root, workDir.cache);
     const styleProblems: StyleProblem[] = [];
     const { host, forget } = cachingHost(
         ts,
@@ -91,15 +91,15 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
         forget(file);
         styleProblems.length = 0;
 
-        const rootNames = configFile === undefined ? [file] : [file, configFile];
-        const program = new ngc.NgtscProgram(rootNames, options, host, previous);
+        const ownFiles = configFile === undefined ? [file] : [file, configFile];
+        const program = new ngc.NgtscProgram([...ownFiles, ...declarations], options, host, previous);
 
         await program.compiler.analyzeAsync();
         // The next compile builds on this one, whether it fails or not: it analyses again only what changed.
         previous = program;
 
         const context = { ts, prototypeFile: file, configFile, catalog: appCatalog() };
-        const messages = compilerMessages(diagnosticsOf(program, rootNames, ngc.OptimizeFor.SingleFile), context);
+        const messages = compilerMessages(diagnosticsOf(program, ownFiles, ngc.OptimizeFor.SingleFile), context);
         const styles = styleMessages(styleProblems, context, root);
         const errors = [...messages.errors, ...styles.errors];
 
@@ -132,12 +132,19 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
 }
 
 /**
- * The options of the app's tsconfig, with what a prototype needs: JavaScript in memory and nothing else (no
- * declarations, source maps or build info), emitted whatever the errors, and Angular's full compilation with
- * `strictTemplates`. The extended diagnostics keep the categories the app gives them, `warning` by default.
+ * What the program of a prototype takes from the app's tsconfig:
+ *
+ * - `declarations`: the declaration files among its files (`files` and `include`), such as the global types and the
+ *   `declare module` of an untyped package in `src/typings.d.ts`. No file imports them, so the program has them only
+ *   as root files; without them, a type they declare would be an error, in an app file where it does not count, and
+ *   the template check would accept any value for an input of that type. The app's own `.ts` files are left out: a
+ *   prototype reaches those it imports.
+ * - `options`: the app's, with what a prototype needs: JavaScript in memory and nothing else (no declarations, source
+ *   maps or build info), emitted whatever the errors, and Angular's full compilation with `strictTemplates`. The
+ *   extended diagnostics keep the categories the app gives them, `warning` by default.
  */
-function compilerOptions({ ts, ngc }: Toolchain, tsConfig: string, root: string, cache: string): CompilerOptions {
-    const { options, errors } = ngc.readConfiguration(tsConfig);
+function readTsConfig({ ts, ngc }: Toolchain, tsConfig: string, root: string, cache: string): { options: CompilerOptions; declarations: string[] } {
+    const { options: read, rootNames, errors } = ngc.readConfiguration(tsConfig);
     const failed = errors.filter(({ category }) => category === ts.DiagnosticCategory.Error);
 
     if (failed.length > 0) {
@@ -152,10 +159,10 @@ function compilerOptions({ ts, ngc }: Toolchain, tsConfig: string, root: string,
         tsBuildInfoFile: _tsBuildInfoFile,
         fullTemplateTypeCheck: _fullTemplateTypeCheck,
         ...appOptions
-    } = options as CompilerOptions & { fullTemplateTypeCheck?: boolean };
+    } = read as CompilerOptions & { fullTemplateTypeCheck?: boolean };
     const target = appOptions.target === undefined || appOptions.target < ts.ScriptTarget.ES2022 ? ts.ScriptTarget.ES2022 : appOptions.target;
 
-    return {
+    const options: CompilerOptions = {
         ...appOptions,
         noEmit: false,
         emitDeclarationOnly: false,
@@ -184,6 +191,8 @@ function compilerOptions({ ts, ngc }: Toolchain, tsConfig: string, root: string,
             defaultCategory: appOptions.extendedDiagnostics?.defaultCategory ?? ('warning' as NonNullable<CompilerOptions['extendedDiagnostics']>['defaultCategory'])
         }
     };
+
+    return { options, declarations: rootNames.filter((name) => /\.d\.[cm]?ts$/.test(name)) };
 }
 
 /**

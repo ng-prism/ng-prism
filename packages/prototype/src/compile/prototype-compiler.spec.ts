@@ -136,6 +136,35 @@ describe('createPrototypeCompiler', () => {
         expect(await compiler.compile({ id: 'p4', source })).toMatchObject({ ok: true, warnings: [] });
     });
 
+    describe('with the global declarations of the app, which only the include of its tsconfig brings in', () => {
+        /** A prototype that binds `binding` to the `tone` of ToneComponent, typed by the global FixtureTone, on line 7. */
+        function tonePrototype(binding: string, body = ''): string {
+            return prototype(
+                "import { Component } from '@angular/core';",
+                "import { ToneComponent } from '../../../src/app/tone.component';",
+                '',
+                '@Component({',
+                "    selector: 'proto-tone',",
+                '    imports: [ToneComponent],',
+                `    template: '<app-tone ${binding} />'`,
+                '})',
+                `export default class Prototype {${body}}`
+            );
+        }
+
+        it('checks an input of an app component that a global type of the app types', async () => {
+            expect(errors(await compiler.compile({ id: 'p18', source: tonePrototype('tone="noisy"') }))).toEqual([
+                expect.objectContaining({ line: 7, code: 'TS2322', message: expect.stringContaining('"noisy"') })
+            ]);
+        });
+
+        it('compiles a prototype that uses a global type of the app', async () => {
+            const source = tonePrototype('[tone]="tone"', " protected tone: FixtureTone = 'loud'; ");
+
+            expect(await compiler.compile({ id: 'p19', source })).toMatchObject({ ok: true, warnings: [] });
+        });
+    });
+
     it('maps a package that a library and the app both import to the runtime', async () => {
         const source = prototype(
             "import { Component, inject } from '@angular/core';",
