@@ -30,7 +30,7 @@
     "homepage": "https://ng-prism.github.io/ng-prism/",
     "bugs": "https://github.com/ng-prism/ng-prism/issues",
     "dependencies": {
-        "@angular/compiler": ">=20.0.0",
+        "@angular/compiler": "^22.0.0",
         "@modelcontextprotocol/server": "^2.4.0",
         "zod": "^4"
     },
