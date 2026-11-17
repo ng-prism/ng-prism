@@ -266,7 +266,7 @@ Any client that starts an MCP server over stdio works: the command is `npx`, the
 ## Where the server finds catalogs
 
 - **npm:** `node_modules/<package>/ng-prism/catalog.json` for every entry of `dependencies` and `devDependencies` in the root `package.json`.
-- **Workspace:** for every target with the builder, or executor, `@ng-prism/core:catalog` in `angular.json` or in a `project.json` up to six folders below the root: `<cacheDir>/<prismProject>/catalog.json`, with `ng-prism-cache` when the target sets no `cacheDir`. `node_modules`, `dist`, `.git`, `.angular` and `ng-prism-cache` are not searched for `project.json` files.
+- **Workspace:** for every target with the builder, or executor, `@ng-prism/core:catalog` in `angular.json` or, in an Nx workspace (`nx.json` at the root), in a `project.json` up to six folders below the root: `<cacheDir>/<prismProject>/catalog.json`, with `ng-prism-cache` when the target sets no `cacheDir`. `node_modules`, `dist`, `tmp`, `coverage`, `ng-prism-cache` and every folder whose name starts with a dot, such as `.git`, `.nx` or `.claude`, are not searched for `project.json` files.
 
 A library found both ways is taken from the workspace. Nothing about a catalog stops the server; it ends as a warning in `list_libraries`:
 

@@ -52,6 +52,16 @@ type JsonObject = Record<string, unknown>;
 export function findCatalogs(root: string): FoundCatalogs {
     const warnings: string[] = [];
     const absoluteRoot = resolve(root);
+
+    // A client may start the server in `/` or a home folder: nothing can be found there, and nothing is looked for.
+    if (!isProjectFolder(absoluteRoot)) {
+        return {
+            catalogs: [],
+            warnings,
+            rootWarning: `${absoluteRoot} has no package.json, angular.json or nx.json, so it is not the folder of an app or workspace and no catalogs can be found there. Ask the user to start the client in the app or workspace (any folder inside it will do), or to pass --root <folder of the app> to the server.`
+        };
+    }
+
     const npm = findNpmCatalogs(absoluteRoot, warnings);
     const workspace = findWorkspaceCatalogs(absoluteRoot, warnings);
     const inWorkspace = new Set(workspace.map(({ catalog }) => catalog.library.name));
@@ -60,13 +70,7 @@ export function findCatalogs(root: string): FoundCatalogs {
     for (const { catalog } of shadowed) {
         warnings.push(`${catalog.library.name} is in node_modules and in the workspace: its catalog is the workspace copy, the one in node_modules is ignored.`);
     }
-    return {
-        catalogs: [...workspace, ...npm.filter((found) => !shadowed.includes(found))],
-        warnings,
-        ...(!isProjectFolder(absoluteRoot) && {
-            rootWarning: `${absoluteRoot} has no package.json, angular.json or nx.json, so it is not the folder of an app or workspace and no catalogs can be found there. Ask the user to start the client in the app or workspace (any folder inside it will do), or to pass --root <folder of the app> to the server.`
-        })
-    };
+    return { catalogs: [...workspace, ...npm.filter((found) => !shadowed.includes(found))], warnings };
 }
 
 function findNpmCatalogs(root: string, warnings: string[]): DiscoveredCatalog[] {
@@ -114,7 +118,10 @@ function findWorkspaceCatalogs(root: string, warnings: string[]): DiscoveredCata
     return found;
 }
 
-/** The targets with the catalog builder: those of `angular.json` at the root, then those of every `project.json` below it. */
+/**
+ * The targets with the catalog builder: those of `angular.json` at the root, then, in an Nx workspace (`nx.json` at the
+ * root), those of every `project.json` below it. An Angular CLI workspace lists all its projects in `angular.json`.
+ */
 function findCatalogTargets(root: string, warnings: string[]): CatalogTarget[] {
     const found: CatalogTarget[] = [];
     const angular = readJsonObject(join(root, 'angular.json'), warnings);
@@ -122,6 +129,8 @@ function findCatalogTargets(root: string, warnings: string[]): CatalogTarget[] {
     for (const [project, config] of Object.entries(objectOrEmpty(angular?.['projects']))) {
         if (isObject(config)) collectCatalogTargets(project, config['architect'] ?? config['targets'], found);
     }
+
+    if (!existsSync(join(root, 'nx.json'))) return found;
 
     for (const file of walkFiles(root, PROJECT_SEARCH_DEPTH)) {
         if (basename(file) !== 'project.json') continue;

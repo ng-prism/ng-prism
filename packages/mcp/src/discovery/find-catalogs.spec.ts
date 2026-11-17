@@ -2,11 +2,20 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { findCatalogs, SUPPORTED_FORMAT_VERSION } from './find-catalogs.js';
+import { walkFiles } from './walk-files.js';
+
+// The real walk with a seam: a test checks that discovery does not walk at all.
+jest.mock('./walk-files.js', () => {
+    const actual = jest.requireActual('./walk-files.js');
+
+    return { ...actual, walkFiles: jest.fn(actual.walkFiles) };
+});
 
 let root: string;
 
 beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'ng-prism-mcp-find-'));
+    jest.mocked(walkFiles).mockClear();
 });
 
 afterEach(() => {
@@ -154,6 +163,14 @@ describe('findCatalogs, npm', () => {
         expect(rootWarning).toMatch(/start the client in the app .*--root/);
     });
 
+    it('looks no further in a root that is no app or workspace, such as a home folder', () => {
+        write(join(root, 'projects', 'lib-a', 'project.json'), { name: 'lib-a', targets: { catalog: catalogTarget({ prismProject: 'lib-a-prism' }, 'executor') } });
+        cacheCatalog('lib-a-prism', 'lib-a');
+
+        expect(findCatalogs(root)).toEqual({ catalogs: [], warnings: [], rootWarning: expect.stringContaining(root) });
+        expect(walkFiles).not.toHaveBeenCalled();
+    });
+
     it('lists every dependency once, however often package.json names it', () => {
         packageJson(['lib-a'], ['lib-a']);
         npmCatalog('lib-a');
@@ -221,6 +238,7 @@ describe('findCatalogs, workspace', () => {
     });
 
     it('names a project.json project after its folder when it has no name', () => {
+        write(join(root, 'nx.json'), {});
         write(join(root, 'libs', 'ui', 'project.json'), { targets: { catalog: catalogTarget({ entryPoint: 'libs/ui/src', prismProject: 'ui-prism' }, 'executor') } });
 
         expect(findCatalogs(root).warnings).toEqual([expect.stringContaining('ui:catalog')]);
@@ -293,6 +311,7 @@ describe('findCatalogs, workspace', () => {
     });
 
     it('warns about an angular.json or project.json that is not valid JSON, and carries on', () => {
+        write(join(root, 'nx.json'), {});
         write(join(root, 'angular.json'), '{');
         write(join(root, 'libs', 'ui', 'project.json'), 'nope');
         write(join(root, 'libs', 'ok', 'project.json'), { name: 'ok', targets: { catalog: catalogTarget({ prismProject: 'ok-prism' }, 'executor') } });
@@ -326,9 +345,9 @@ describe('findCatalogs, workspace', () => {
     describe('search for project.json', () => {
         const target = catalogTarget({ prismProject: 'ui-prism' }, 'executor');
 
-        it('skips node_modules, dist, .git, .angular and ng-prism-cache', () => {
+        it('skips node_modules, dist, tmp, coverage, ng-prism-cache and every dot-folder', () => {
             write(join(root, 'nx.json'), {});
-            for (const skipped of ['node_modules', 'dist', '.git', '.angular', 'ng-prism-cache']) {
+            for (const skipped of ['node_modules', 'dist', 'tmp', 'coverage', 'ng-prism-cache', '.git', '.angular', '.nx', '.claude', '.cache']) {
                 write(join(root, 'libs', skipped, 'project.json'), { name: skipped, targets: { catalog: target } });
             }
 
@@ -336,11 +355,22 @@ describe('findCatalogs, workspace', () => {
         });
 
         it('finds a project.json at the root and six folders down, but not seven', () => {
+            write(join(root, 'nx.json'), {});
             write(join(root, 'project.json'), { name: 'root', targets: { catalog: target } });
             write(join(root, 'a', 'b', 'c', 'd', 'e', 'f', 'project.json'), { name: 'deep', targets: { catalog: target } });
             write(join(root, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'project.json'), { name: 'too-deep', targets: { catalog: target } });
 
             expect(findCatalogs(root).warnings).toEqual([expect.stringContaining('root:catalog'), expect.stringContaining('deep:catalog')]);
+        });
+
+        it('does not search for project.json without nx.json: an Angular CLI workspace lists its projects in angular.json', () => {
+            angularJson({ 'lib-a': { 'prism-catalog': catalogTarget({ entryPoint: 'projects/lib-a', prismProject: 'lib-a-prism' }) } });
+            write(join(root, 'projects', 'lib-b', 'project.json'), { name: 'lib-b', targets: { catalog: target } });
+
+            const dir = cacheCatalog('lib-a-prism', 'lib-a');
+
+            expect(findCatalogs(root)).toEqual({ catalogs: [expect.objectContaining({ source: 'workspace', dir })], warnings: [] });
+            expect(walkFiles).not.toHaveBeenCalled();
         });
     });
 });

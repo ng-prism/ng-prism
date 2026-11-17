@@ -32,7 +32,7 @@ What each tool takes and returns, and what `check_template` reports, is in [Agen
 ## Where it finds catalogs
 
 - **npm:** `node_modules/<package>/ng-prism/catalog.json` of every dependency and devDependency in the app's `package.json`.
-- **Workspace:** the catalog that a target with the builder `@ng-prism/core:catalog` writes for a library of the same workspace, to `ng-prism-cache/<prismProject>/catalog.json` (or the target's `cacheDir`). The server finds the targets in `angular.json` and in `project.json` files. If the library's sources changed since, the catalog is marked stale together with the command that writes it anew.
+- **Workspace:** the catalog that a target with the builder `@ng-prism/core:catalog` writes for a library of the same workspace, to `ng-prism-cache/<prismProject>/catalog.json` (or the target's `cacheDir`). The server finds the targets in `angular.json` and, in an Nx workspace, in `project.json` files. If the library's sources changed since, the catalog is marked stale together with the command that writes it anew.
 
 A library found in both places is taken from the workspace. A catalog that cannot be used (not JSON, no `formatVersion`) is skipped, and one written with a newer format than this version reads is read for the fields it knows; each case ends as a warning to the agent, never as a crash. How a library publishes its catalog is in [Agent Catalog](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog).
 
