@@ -33,6 +33,9 @@ This repo is an Nx monorepo on npm workspaces:
 - `packages/ng-prism/` is `@ng-prism/core`: decorator, builders, styleguide
   app, plugin API and schematics.
 - `packages/plugin-*/` are the six official plugins (`@ng-prism/plugin-*`).
+- `packages/mcp/` is `@ng-prism/mcp`, a stdio MCP server that hands a
+  library's catalog to coding agents in apps. It is no plugin (see
+  Architecture).
 - `test-workspace/` is a separate Angular workspace that consumes the local
   packages. Its `test-lib` is the demo styleguide and the scanner's real-world
   input (skill `prism-test-workspace`).
@@ -56,7 +59,10 @@ import:
   build-time hooks and write `ng-prism-cache/<prism-project>/prism-manifest.ts`,
   which imports the real component classes. They then hand over to the Angular
   build or dev server of the generated `<lib>-prism` app; `serve` re-scans on
-  file changes.
+  file changes. The opt-in `catalog` builder (target `prism-catalog`) runs the
+  same scan without plugin hooks and writes `ng-prism/catalog.json` into the
+  library's package, so a scanner change can change that published file;
+  `docs/api/catalog-format.md` says when its `formatVersion` goes up.
 - **Runtime, in the browser:** `src/app/`, the styleguide app that renders the
   manifest (shell, sidebar, canvas, controls, panels, services). Components
   render in the same document, without an iframe.
@@ -71,19 +77,26 @@ states). `src/schematics/` holds `ng add` and the `ng update` migrations;
 
 The package entry points follow the same split: `@ng-prism/core` (decorator,
 plugin API, styleguide app), `/config` (`defineConfig`), `/plugin`,
-`/transformer` and `/schematics/utils`. A plugin package maps its runtime half
-to the `browser` export condition (`index.browser.ts`), which keeps its Node-only
-build-time code out of the app bundle.
+`/transformer`, `/schematics/utils` and `/catalog` (the catalog's types, no
+values). A plugin package maps its runtime half to the `browser` export
+condition (`index.browser.ts`), which keeps its Node-only build-time code out
+of the app bundle.
+
+`@ng-prism/mcp` reads catalogs and uses the core only through `import type`, so
+an app runs it without ng-prism installed. Its template check in `src/check/`
+imports no Node built-ins (ESLint enforces that), so it can later run in a
+browser too.
 
 **Consumer plugin.** The repo doubles as a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`) with one
 plugin, `ng-prism`, in `.agents/plugins/claude/`. Its skills `showcase`, `setup` and `write-plugin` teach agents in
 projects that _use_ ng-prism; they describe the public API and behaviour, not this repo. `scripts/publish.sh` sets the
 plugin's `version` to the release version: Claude Code caches an installed plugin by that string, so existing installs
-get new skill content with the next release. Keep `package.json` and lockfiles out of the plugin folder, since Claude
-Code runs a dependency install in a plugin folder that has both. The `showcase` skill's `scripts/screenshot.mjs` is
-also the script the `prism-test-workspace` skill runs.
+get new skill content with the next release. Its `.mcp.json` starts `@ng-prism/mcp` in the app, pinned to the same
+release; `publish.sh` rewrites that pin too, so leave it alone. Keep `package.json` and lockfiles out of the plugin
+folder, since Claude Code runs a dependency install in a plugin folder that has both. The `showcase` skill's
+`scripts/screenshot.mjs` is also the script the `prism-test-workspace` skill runs.
 
-In depth: `docs/architecture/pipeline.md` (build pipeline and both builders),
+In depth: `docs/architecture/pipeline.md` (build pipeline and the builders),
 `scanner.md`, `plugin-hooks.md` and `canvas-state.md`.
 
 # Tech stack and commands
