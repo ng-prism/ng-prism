@@ -258,10 +258,14 @@ export default [
 
     // ──── @ng-prism/prototype, view ────
     //
-    // packages/prototype/src/view/ is the page that the chat shows, bundled for the browser. It has no Node: a built-in
-    // would only fail in the browser, and nothing but opening the page in Claude Desktop would show that. It takes what
-    // it shares with the server from ../shared/ and nothing else from outside its folder, so that no server code (which
-    // does import Node) is pulled into the bundle by a relative path. Specs run in Node and are left out.
+    // packages/prototype/src/view/ is the page that the chat shows, bundled for the browser. It imports from its own
+    // folder, from ../shared/ and from @modelcontextprotocol/ext-apps, and from nothing else:
+    //   - No Node: a built-in, or any other package that is not in the bundle, would only fail in the browser, and
+    //     nothing but opening the page in Claude Desktop would show that. ext-apps is the one package that is bundled in.
+    //   - No server code: the folder is flat and takes only ../shared/ from above it, so that no module that imports
+    //     Node is pulled into the bundle by a relative path. A `..` anywhere but at the start (`./../app/x`,
+    //     `../shared/../app/x`) is a way out of the folder as well.
+    // Specs run in Node and are left out.
     {
         files: ['packages/prototype/src/view/**/*.ts'],
         ignores: ['**/*.spec.ts'],
@@ -275,8 +279,19 @@ export default [
                             message: 'The view runs in the browser and takes no Node built-ins.'
                         },
                         {
-                            regex: '^\\.\\./(?!shared/)',
+                            // Not relative (`.`, `..`, `./x`, `../x`) and not ext-apps or a subpath of it: any other package, built-in or URL.
+                            regex: '^(?!\\.{1,2}(?:/|$))(?!@modelcontextprotocol/ext-apps(?:/|$))',
+                            message: 'The view imports only from its own folder, from ../shared/ and from @modelcontextprotocol/ext-apps.'
+                        },
+                        {
+                            // `..` and `../x` that is not `../shared/…`.
+                            regex: '^\\.\\.(?:/(?!shared/)|$)',
                             message: 'The view imports from its own folder and from ../shared/ only: the rest of the package is server code.'
+                        },
+                        {
+                            // A `..` segment after the first one: `./../x`, `./a/../../x`, `../shared/../x`.
+                            regex: '(?<=/)\\.\\.(?:/|$)',
+                            message: 'The view must not climb out of its folder by a path that goes up again: only ../shared/ is allowed above it.'
                         }
                     ]
                 }
