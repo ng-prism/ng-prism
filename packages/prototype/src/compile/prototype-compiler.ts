@@ -1,0 +1,300 @@
+import { realpathSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, parse } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import type { CompilerOptions, NgtscProgram, OptimizeFor } from '@angular/compiler-cli';
+import type { AppCatalog } from '@ng-prism/core/app-scan';
+import type { CompilerHost, Diagnostic, SourceFile } from 'typescript';
+import { type AngularProject, PrototypeSetupError } from '../app/angular-project.js';
+import type { Toolchain } from '../app/toolchain.js';
+import type { WorkDir } from '../app/work-dir.js';
+import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
+import { bundlePrototype } from './bundle-prototype.js';
+import { type CompilerMessage, compilerMessages, styleMessages, type StyleProblem } from './diagnostics.js';
+import { createResourceHost, fileVersion, type ResourceHost } from './resource-host.js';
+import type { Runtime } from './runtime.js';
+
+export type { CompilerMessage } from './diagnostics.js';
+
+/**
+ * The outcome of a compile: the bundle and the warnings, or the errors. `file` is the prototype's file in the work
+ * folder, `ms` the time the compile took.
+ */
+export type CompileResult =
+    { ok: true; js: string; warnings: CompilerMessage[]; ms: number; file: string } | { ok: false; errors: CompilerMessage[]; ms: number; file: string };
+
+export interface PrototypeCompiler {
+    /**
+     * Compiles a prototype, one TypeScript file with a standalone component as its default export, into a bundle for
+     * the runtime. `id` names its file: the same id compiles over the file before.
+     */
+    compile(request: { id: string; source: string }): Promise<CompileResult>;
+}
+
+export interface PrototypeCompilerInput {
+    project: AngularProject;
+    toolchain: Toolchain;
+    config: PrototypeConfigStatic;
+    workDir: WorkDir;
+    /** What a prototype takes from the runtime, and whether the app runs with zone.js. */
+    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone'>;
+    /** The app's catalog, which explains an app component that a prototype cannot use; `undefined` while it is scanned. */
+    appCatalog: () => AppCatalog | undefined;
+}
+
+/** What an id may be: it names a file in the work folder. */
+const ID = /^[\w-]+$/;
+
+/**
+ * The compiler of the prototypes: the app's own Angular compiler (`ngtsc`) with the options of the app's tsconfig plus
+ * `strictTemplates`, so that what compiles here compiles in the app.
+ *
+ * A prototype is written to `<work>/<id>.ts` and compiled together with `ng-prism.prototype.ts` when the app has one. One
+ * program carries over from one compile to the next, a failed one included, so that the compiler analyses and emits
+ * again only what changed: the first prototype in a large app takes its time, the next ones do not. Only the errors of
+ * the prototype and of `ng-prism.prototype.ts` count (see `compilerMessages`); the extended diagnostics are warnings
+ * unless the app makes them errors.
+ *
+ * What compiles is bundled with the code it reaches (see `bundlePrototype`). Compiles run one at a time, in the order
+ * they were asked for.
+ *
+ * @throws PrototypeSetupError when the tsconfig of the app's build target cannot be read.
+ */
+export function createPrototypeCompiler(input: PrototypeCompilerInput): PrototypeCompiler {
+    const { project, toolchain, config, workDir, runtime, appCatalog } = input;
+    const { ts, ngc } = toolchain;
+    // TypeScript names a file as it is given it, esbuild by its real path: in real folders, both use the same names, and
+    // the folders of the options (paths, rootDirs) match the files TypeScript is asked to resolve from.
+    const root = realpathSync(project.root);
+    const tsConfig = inRealFolder(project.tsConfig);
+    const configFile = config.file === undefined ? undefined : inRealFolder(config.file);
+    const work = realpathSync(workDir.work);
+    const options = compilerOptions(toolchain, tsConfig, root, workDir.cache);
+    const styleProblems: StyleProblem[] = [];
+    const { host, forget } = cachingHost(
+        ts,
+        options,
+        createResourceHost({ ...project, root }, (file, message) => styleProblems.push({ file, message }))
+    );
+    /** The JavaScript of each source file of the app, by its real path, as the last compile that changed it emitted it. */
+    const emitted = new Map<string, string>();
+    const linked = new Map<string, string>();
+    let previous: NgtscProgram | undefined;
+    let queue: Promise<unknown> = Promise.resolve();
+
+    async function run({ id, source }: { id: string; source: string }): Promise<CompileResult> {
+        const started = performance.now();
+        const name = `${checkedId(id)}.ts`;
+        const file = join(work, name);
+        const done = <T>(outcome: T): T & { ms: number; file: string } => ({ ...outcome, ms: Math.round(performance.now() - started), file: join(workDir.work, name) });
+
+        writeFileSync(file, source);
+        forget(file);
+        styleProblems.length = 0;
+
+        const rootNames = configFile === undefined ? [file] : [file, configFile];
+        const program = new ngc.NgtscProgram(rootNames, options, host, previous);
+
+        await program.compiler.analyzeAsync();
+        // The next compile builds on this one, whether it fails or not: it analyses again only what changed.
+        previous = program;
+
+        const context = { ts, prototypeFile: file, configFile, catalog: appCatalog() };
+        const messages = compilerMessages(diagnosticsOf(program, rootNames, ngc.OptimizeFor.SingleFile), context);
+        const styles = styleMessages(styleProblems, context, root);
+        const errors = [...messages.errors, ...styles.errors];
+
+        if (errors.length > 0) return done({ ok: false as const, errors });
+
+        emit(program, emitted);
+
+        const bundle = await bundlePrototype({
+            root,
+            tsconfig: tsConfig,
+            entries: { prototype: file, config: configFile },
+            emitted,
+            resolve: resolver(ts, options, host),
+            runtime,
+            toolchain,
+            linked
+        });
+
+        return bundle.ok ? done({ ok: true as const, js: bundle.js, warnings: [...messages.warnings, ...styles.warnings] }) : done(bundle);
+    }
+
+    return {
+        compile(request) {
+            const result = queue.then(() => run(request));
+
+            queue = result.catch(() => undefined);
+            return result;
+        }
+    };
+}
+
+/**
+ * The options of the app's tsconfig, with what a prototype needs: JavaScript in memory and nothing else (no
+ * declarations, source maps or build info), emitted whatever the errors, and Angular's full compilation with
+ * `strictTemplates`. The extended diagnostics keep the categories the app gives them, `warning` by default.
+ */
+function compilerOptions({ ts, ngc }: Toolchain, tsConfig: string, root: string, cache: string): CompilerOptions {
+    const { options, errors } = ngc.readConfiguration(tsConfig);
+    const failed = errors.filter(({ category }) => category === ts.DiagnosticCategory.Error);
+
+    if (failed.length > 0) {
+        throw new PrototypeSetupError(
+            `${tsConfig}, the tsConfig of the app's build target, cannot be read: ${failed.map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, ' ')).join(' ')}`
+        );
+    }
+
+    // fullTemplateTypeCheck: strictTemplates includes it, and the Angular before 22 refuses strictTemplates where an app
+    // turns it off (NG4002). Angular 22 has dropped the option.
+    const {
+        tsBuildInfoFile: _tsBuildInfoFile,
+        fullTemplateTypeCheck: _fullTemplateTypeCheck,
+        ...appOptions
+    } = options as CompilerOptions & { fullTemplateTypeCheck?: boolean };
+    const target = appOptions.target === undefined || appOptions.target < ts.ScriptTarget.ES2022 ? ts.ScriptTarget.ES2022 : appOptions.target;
+
+    return {
+        ...appOptions,
+        noEmit: false,
+        emitDeclarationOnly: false,
+        noEmitOnError: false,
+        outDir: join(cache, 'emit'),
+        // Nothing is written, so the layout of the output does not matter; TypeScript 6 takes the tsconfig's folder for
+        // the root otherwise, and fails on a prototype outside it, as in an app whose tsconfig is not at its root.
+        rootDir: parse(root).root,
+        // Angular names the files it imports from by their place in rootDirs, which have to hold the prototype and
+        // ng-prism.prototype.ts too: the app root does. Without rootDirs, the rootDir above holds everything.
+        ...(appOptions.rootDirs !== undefined && { rootDirs: [...appOptions.rootDirs, root] }),
+        declaration: false,
+        declarationMap: false,
+        sourceMap: false,
+        inlineSourceMap: false,
+        inlineSources: false,
+        composite: false,
+        incremental: false,
+        // As the Angular CLI compiles the app: ES2022 at least, and then class fields as the app had them.
+        target,
+        ...(target !== appOptions.target && { useDefineForClassFields: appOptions.useDefineForClassFields ?? false }),
+        strictTemplates: true,
+        compilationMode: 'full',
+        extendedDiagnostics: {
+            ...appOptions.extendedDiagnostics,
+            defaultCategory: appOptions.extendedDiagnostics?.defaultCategory ?? ('warning' as NonNullable<CompilerOptions['extendedDiagnostics']>['defaultCategory'])
+        }
+    };
+}
+
+/**
+ * The diagnostics of the options, and those of `files` (the prototype and the config): TypeScript's and Angular's,
+ * template checks and extended diagnostics included. Angular checks the templates of these files only
+ * (`OptimizeFor.SingleFile`): the rest of the app is not checked at all, which is faster, and none of its findings
+ * would count anyway.
+ */
+function diagnosticsOf(program: NgtscProgram, files: string[], singleFile: OptimizeFor): Diagnostic[] {
+    const tsProgram = program.getTsProgram();
+
+    return [
+        ...program.getTsOptionDiagnostics(),
+        ...program.getNgOptionDiagnostics(),
+        ...files.flatMap((name) => {
+            const sourceFile = tsProgram.getSourceFile(name);
+
+            return sourceFile === undefined
+                ? []
+                : [
+                      ...program.getTsSyntacticDiagnostics(sourceFile),
+                      ...program.getTsSemanticDiagnostics(sourceFile),
+                      ...program.compiler.getDiagnosticsForFile(sourceFile, singleFile)
+                  ];
+        })
+    ];
+}
+
+/**
+ * Emits the JavaScript of the program's source files into `emitted`, by real path, with Angular's transformers. A file
+ * that the compiler says it is safe to skip, and whose code `emitted` has from before, is skipped. Both calls to the
+ * incremental state are optional, so that a compiler without them emits everything.
+ */
+function emit(program: NgtscProgram, emitted: Map<string, string>): void {
+    const { compiler } = program;
+    const tsProgram = program.getTsProgram();
+    const { transformers } = compiler.prepareEmit();
+    const incremental = compiler.incrementalCompilation as Partial<NgtscProgram['compiler']['incrementalCompilation']> | undefined;
+
+    for (const sourceFile of tsProgram.getSourceFiles()) {
+        if (sourceFile.isDeclarationFile || compiler.ignoreForEmit.has(sourceFile) || tsProgram.isSourceFileFromExternalLibrary(sourceFile)) continue;
+
+        const key = realPath(sourceFile.fileName);
+
+        if (emitted.has(key) && incremental?.safeToSkipEmit?.(sourceFile) === true) continue;
+        tsProgram.emit(
+            sourceFile,
+            (fileName, text) => {
+                if (/\.[cm]?js$/.test(fileName)) emitted.set(key, text);
+            },
+            undefined,
+            false,
+            transformers
+        );
+        incremental?.recordSuccessfulEmit?.(sourceFile);
+    }
+}
+
+/** How TypeScript resolves an import with the app's options: the file, or `undefined`. One cache per compile. */
+function resolver(ts: Toolchain['ts'], options: CompilerOptions, host: CompilerHost): (specifier: string, importer: string) => string | undefined {
+    const cache = ts.createModuleResolutionCache(host.getCurrentDirectory(), (fileName) => host.getCanonicalFileName(fileName), options);
+
+    return (specifier, importer) => ts.resolveModuleName(specifier, importer, options, host, cache).resolvedModule?.resolvedFileName;
+}
+
+/**
+ * The compiler host: TypeScript's, with the resources of Angular (see `createResourceHost`), nothing written to disk,
+ * and each source file parsed again only when it changed. The same source file object is what tells TypeScript and
+ * Angular that a file is unchanged from the program before, so this is what makes a compile after the first fast.
+ * `forget` drops a file whose content changed within the resolution of its modification time.
+ */
+function cachingHost(ts: Toolchain['ts'], options: CompilerOptions, resources: ResourceHost): { host: CompilerHost & ResourceHost; forget(file: string): void } {
+    const host = ts.createCompilerHost(options, true);
+    const readSourceFile = host.getSourceFile.bind(host);
+    const parsed = new Map<string, { sourceFile: SourceFile; version: string | undefined }>();
+
+    host.getSourceFile = (fileName, languageVersion, onError, shouldCreateNewSourceFile) => {
+        const version = fileVersion(fileName);
+        const cached = parsed.get(fileName);
+
+        if (cached !== undefined && cached.version === version && shouldCreateNewSourceFile !== true) return cached.sourceFile;
+
+        const sourceFile = readSourceFile(fileName, languageVersion, onError, shouldCreateNewSourceFile);
+
+        if (sourceFile === undefined) parsed.delete(fileName);
+        else parsed.set(fileName, { sourceFile, version });
+        return sourceFile;
+    };
+    // The compile keeps the emitted code in memory (see emit).
+    host.writeFile = () => undefined;
+
+    return { host: Object.assign(host, resources), forget: (file) => parsed.delete(file) };
+}
+
+function checkedId(id: string): string {
+    if (!ID.test(id)) throw new Error(`The id of a prototype names its file: letters, digits, _ and -, not ${JSON.stringify(id)}.`);
+    return id;
+}
+
+/**
+ * A file's path with its folder's real path: a link to a file stays a link, so that what a tsconfig names relative to
+ * itself stays relative to where the app has it.
+ */
+function inRealFolder(file: string): string {
+    return join(realpathSync(dirname(file)), basename(file));
+}
+
+function realPath(path: string): string {
+    try {
+        return realpathSync(path);
+    } catch {
+        return path;
+    }
+}

@@ -3,8 +3,7 @@
     "compilerOptions": {
         "baseUrl": ".",
         "paths": {
-            "@shared/*": ["src/app/shared/*"],
-            "fixture-js": ["node_modules/fixture-js/dist/fixture.min.js"]
+            "@shared/*": ["src/app/shared/*"]
         },
         "ignoreDeprecations": "6.0",
         "strict": true,

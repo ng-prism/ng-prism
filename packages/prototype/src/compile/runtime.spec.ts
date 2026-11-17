@@ -1,15 +1,14 @@
 import { cpSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
-import { JSDOM, VirtualConsole } from 'jsdom';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
+import { openPage, type Page, rendered, runPrototype } from '../__test-utils__/page.js';
 import { PARTIAL_DECLARATION } from '../__test-utils__/partial-declarations.js';
 import { makeTempDir, write } from '../__test-utils__/tree.js';
 import { readAngularProject } from '../app/angular-project.js';
 import { readPrototypeConfig } from '../app/prototype-config.js';
 import { loadToolchain } from '../app/toolchain.js';
 import { prepareWorkDir } from '../app/work-dir.js';
-import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
 import { type ComponentSource, librarySources } from '../sources/component-source.js';
 import { globalsPlugin, linkerPlugin } from './esbuild-plugins.js';
 import { runtimeFileKey } from './runtime-file-key.js';
@@ -52,44 +51,6 @@ afterAll(() => {
 /** The input with a work folder of its own, so that a variant of the runtime does not take the place of the main one in the cache. */
 function variant(change: Partial<RuntimeInput>): RuntimeInput {
     return { ...input, workDir: prepareWorkDir(tempDir('runtime-variant')), ...change };
-}
-
-/** A page in jsdom with the runtime loaded, as the view loads it. */
-interface Page {
-    dom: JSDOM;
-    prism: PrismRuntimeGlobal;
-    host: HTMLElement;
-    /** What the page logged as an error; the rest of its console (Angular's dev mode notice) is dropped. */
-    errors: string[];
-}
-
-/**
- * Runs `code` as a classic script of the page, as the view runs the runtime and a prototype. Not by `eval`: a bundle
- * that starts with "use strict" would keep its top-level `var __prismPrototype` to itself there.
- */
-function runScript(dom: JSDOM, code: string): void {
-    const script = dom.window.document.createElement('script');
-
-    script.textContent = code;
-    dom.window.document.head.append(script);
-}
-
-function openPage(runtime: Runtime): Page {
-    const virtualConsole = new VirtualConsole();
-    const errors: string[] = [];
-
-    virtualConsole.on('error', (...args: unknown[]) => errors.push(args.map(String).join(' ')));
-    virtualConsole.on('jsdomError', (error: Error) => errors.push(error.message));
-
-    const dom = new JSDOM('<!doctype html><html><body><main></main></body></html>', { runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole });
-
-    runScript(dom, runtime.js);
-    return {
-        dom,
-        prism: (dom.window as unknown as { __prism: PrismRuntimeGlobal }).__prism,
-        host: dom.window.document.querySelector('main') as unknown as HTMLElement,
-        errors
-    };
 }
 
 /**
@@ -171,13 +132,7 @@ async function bundlePrototype(runtime: Runtime, source: string): Promise<{ js: 
 }
 
 async function loadPrototype(page: Page, runtime: Runtime, source: string): Promise<Record<string, unknown>> {
-    runScript(page.dom, (await bundlePrototype(runtime, source)).js);
-    return (page.dom.window as unknown as { __prismPrototype: Record<string, unknown> }).__prismPrototype;
-}
-
-/** Lets the change detection render. */
-function rendered(page: Page): Promise<void> {
-    return new Promise((resolve) => page.dom.window.setTimeout(resolve, 20));
+    return runPrototype(page, (await bundlePrototype(runtime, source)).js);
 }
 
 describe('buildRuntime', () => {
