@@ -81,7 +81,7 @@ describe('globalsPlugin', () => {
         write(join(dir, 'node_modules/other/index.js'), "export const other = 'bundled';\n");
         write(join(dir, 'entry.js'), "import { Component } from '@angular/core';\nimport { other } from 'other';\nexport { Component, other };\n");
 
-        const code = await bundle('entry.js', [globalsPlugin(new Set(['@angular/core']))]);
+        const code = await bundle('entry.js', [globalsPlugin({ modules: ['@angular/core'], files: [], commonjs: [] })]);
 
         expect(code).toContain('window.__prism.modules["@angular/core"]');
         expect(code).toContain('var other = "bundled"');
@@ -97,7 +97,7 @@ describe('globalsPlugin', () => {
             "import value, { named } from 'lib';\nimport * as all from 'lib';\nexport const read = () => [value, named, all.named];\n"
         );
 
-        const code = await bundle(`entry.${extension}`, [globalsPlugin(new Set(['lib']))]);
+        const code = await bundle(`entry.${extension}`, [globalsPlugin({ modules: ['lib'], files: [], commonjs: [] })]);
         const { read } = await runWith({ modules: { lib }, files: {} }, code);
 
         named = 'second';
@@ -110,7 +110,7 @@ describe('globalsPlugin', () => {
         write(join(dir, 'node_modules/shared/chunk.js'), "export const chunk = 'bundled chunk';\n");
         write(join(dir, 'entry.js'), "import { chunk, own } from 'shared';\nexport const read = () => [chunk, own];\n");
 
-        const code = await bundle('entry.js', [globalsPlugin(new Set(), new Set(['shared/chunk.js']))]);
+        const code = await bundle('entry.js', [globalsPlugin({ modules: [], files: ['shared/chunk.js'], commonjs: [] })]);
         const { read } = await runWith({ modules: {}, files: { 'shared/chunk.js': { chunk: 'from the runtime' } } }, code);
 
         expect(code).toContain('window.__prism.files["shared/chunk.js"]');
@@ -192,7 +192,7 @@ async function againstRuntime(entry: string, held: string[]): Promise<{ code: st
         write: false,
         logLevel: 'silent'
     });
-    const code = await iife(entry, [globalsPlugin(new Set(), new Set(held), commonjs)]);
+    const code = await iife(entry, [globalsPlugin({ modules: [], files: held, commonjs: [...commonjs] })]);
     const context = vm.createContext({});
 
     context['window'] = context;
@@ -262,9 +262,9 @@ describe('linkerPlugin', () => {
                 ''
             ].join('\n')
         );
-        const plugins = [globalsPlugin(new Set(['@angular/core'])), linkerPlugin(counting, cache)];
+        const plugins = [globalsPlugin({ modules: ['@angular/core'], files: [], commonjs: [] }), linkerPlugin(counting, cache)];
 
-        const unlinked = await bundle('example.mjs', [globalsPlugin(new Set(['@angular/core']))]);
+        const unlinked = await bundle('example.mjs', [globalsPlugin({ modules: ['@angular/core'], files: [], commonjs: [] })]);
         const first = await bundle('example.mjs', plugins);
 
         await bundle('example.mjs', plugins);

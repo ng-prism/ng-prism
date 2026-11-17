@@ -161,7 +161,7 @@ async function bundlePrototype(runtime: Runtime, source: string): Promise<{ js: 
         write: false,
         metafile: true,
         logLevel: 'silent',
-        plugins: [globalsPlugin(new Set(runtime.modules), new Set(runtime.files)), linkerPlugin(input.toolchain, new Map())]
+        plugins: [globalsPlugin(runtime), linkerPlugin(input.toolchain, new Map())]
     });
 
     // Without the made-up modules of the plugins, such as `ng-prism-runtime:modules:@angular/core`.
@@ -223,6 +223,34 @@ describe('buildRuntime', () => {
                 expect(counter()).toBe('counted');
                 expect(counter.helper).toBe('helped');
                 expect(page.prism.files['cjs-counter/helper.js']).toBe('helped');
+            } finally {
+                page.dom.window.close();
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('holds a JSON file as its value, so that a CommonJS file of a prototype that requires it gets the value', async () => {
+        const dir = join(fixture.root, 'node_modules/cjs-list');
+
+        write(join(dir, 'package.json'), { name: 'cjs-list', version: '1.0.0', main: 'index.js' });
+        write(join(dir, 'index.js'), "module.exports = require('./list.json');\n");
+        // Not in the runtime: the prototype bundles it, and it requires the JSON file that the runtime holds. Indexes
+        // and `length` would also work on a namespace object that only copies the array's properties.
+        write(join(dir, 'joined.js'), "var list = require('./list.json');\nmodule.exports = Array.isArray(list) ? list.join() : 'no array';\n");
+        write(join(dir, 'list.json'), '["a", "b", "c"]\n');
+        try {
+            const other: ComponentSource = { kind: 'library', name: 'other-lib', runtimeModules: ['cjs-list'], setup: [], styles: [] };
+            const runtime = await buildRuntime(variant({ sources: [...input.sources, other] }));
+            const page = openPage(runtime);
+
+            try {
+                const prototype = await loadPrototype(page, runtime, "import joined from 'cjs-list/joined.js';\nexport { joined };\n");
+
+                expect(runtime.files).toContain('cjs-list/list.json');
+                expect(runtime.commonjs).toContain('cjs-list/list.json');
+                expect(prototype['joined']).toBe('a,b,c');
             } finally {
                 page.dom.window.close();
             }

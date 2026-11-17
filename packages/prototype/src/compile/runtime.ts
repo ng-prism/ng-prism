@@ -29,9 +29,10 @@ export interface Runtime {
      */
     files: string[];
     /**
-     * The specifiers of `modules` and the keys of `files` whose module is CommonJS, sorted. The runtime holds those as
-     * their `module.exports` and the others as their namespace, and a prototype has to take each in the same form
-     * (`globalsPlugin`), so that a `require()` gets `module.exports` and an `import` follows esbuild's usual rules.
+     * The specifiers of `modules` and the keys of `files` whose module is CommonJS or JSON, sorted. The runtime holds
+     * those as their `module.exports` (a JSON file as its value) and the others as their namespace, and a prototype has
+     * to take each in the same form (`globalsPlugin`), so that a `require()` gets `module.exports` and an `import`
+     * follows esbuild's usual rules.
      */
     commonjs: string[];
     /** Whether the runtime has zone.js and the prototypes run with zone-based change detection. */
@@ -225,7 +226,8 @@ function shareableFiles(held: string[]): { files: Map<string, string>; warnings:
 
 /**
  * The modules (by specifier, resolved to `moduleFiles`) and files (by key) whose file esbuild took for CommonJS in the
- * bundle of `metafile`.
+ * bundle of `metafile`, and the JSON files: the metafile gives those no format, and the runtime holds each as its value,
+ * which is what a `require()` of it returns, and what a default import of it is.
  */
 function commonjsEntries(
     metafile: esbuild.Metafile,
@@ -236,7 +238,7 @@ function commonjsEntries(
 ): Set<string> {
     const commonjs = new Set(
         Object.entries(metafile.inputs)
-            .filter(([input, { format }]) => format === 'cjs' && !/^[\w-]+:/.test(input))
+            .filter(([input, { format }]) => (format === 'cjs' || input.endsWith('.json')) && !/^[\w-]+:/.test(input))
             .map(([input]) => resolve(root, input))
     );
 

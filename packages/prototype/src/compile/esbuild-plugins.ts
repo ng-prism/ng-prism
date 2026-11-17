@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs';
 import type { Plugin } from 'esbuild';
 import type { Toolchain } from '../app/toolchain.js';
 import { runtimeFileKey } from './runtime-file-key.js';
+import type { Runtime } from './runtime.js';
 
 /**
  * The decorators that `@ng-prism/core` exports at runtime. A library built without ng-prism-strip still calls them, and
@@ -89,8 +90,14 @@ export const showcaseStubPlugin: Plugin = {
  * gets it and an `import` follows esbuild's rules for the importer; any other, an ES module namespace, as an ES module
  * with its default export and its named ones (live), so that a default import works from an `.mjs` file too, which
  * esbuild would otherwise hand a CommonJS stand-in as a whole.
+ *
+ * Takes the three lists together, as the runtime names them, so that none can be left out by mistake: without
+ * `commonjs`, a default import of a CommonJS file of the runtime would be `undefined`.
  */
-export function globalsPlugin(modules: ReadonlySet<string>, files: ReadonlySet<string> = new Set(), commonjs: ReadonlySet<string> = new Set()): Plugin {
+export function globalsPlugin(runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs'>): Plugin {
+    const modules = new Set(runtime.modules);
+    const files = new Set(runtime.files);
+    const commonjs = new Set(runtime.commonjs);
     const resolving = Symbol('resolving');
     const standIn = (table: RuntimeTable, key: string): { path: string; namespace: string } => ({
         path: runtimePath(table, key),

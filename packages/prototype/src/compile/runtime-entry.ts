@@ -2,8 +2,8 @@ import type { CatalogSetup } from '@ng-prism/core/catalog';
 
 /**
  * The part of the runtime's entry that declares `modules` and `files`: an ES module by its namespace (`import * as`), a
- * CommonJS module by its `module.exports` itself (`require`). A prototype takes each in the same form (see
- * `globalsPlugin`), so that esbuild hands an importer what bundling the module would: a `require()` gets
+ * CommonJS module or a JSON file by its `module.exports` itself (`require`). A prototype takes each in the same form
+ * (see `globalsPlugin`), so that esbuild hands an importer what bundling the module would: a `require()` gets
  * `module.exports`, and an `import` of CommonJS follows esbuild's rules for the importer, `.mjs` ones included.
  */
 export function exposeEntries({ modules, files, commonjs }: Pick<RuntimeEntryInput, 'modules' | 'files' | 'commonjs'>): string {
