@@ -56,6 +56,10 @@ Both add the target to the library and an npm script of the same name, each only
 }
 ```
 
+When the library already has a `prism-build` or `prism` target, the new target takes over the `libraryImportPath`, `libraryProject` and `configFile` that one of them sets, `prism-build` first.
+
+The import path matters most: the catalog names it in every `importPath`, in the `entry-points` rule and in the import line of a `missing-import` fix, so it has to be the name apps import the package by. Without a `libraryImportPath`, the builder takes the `name` in the `package.json` at the library's root, the name the package is published under, and only without that file `libraryProject`, see [`libraryImportPath`](api/builders.md#libraryimportpath).
+
 The target scans the library as `prism-build` does, without building the styleguide, see [Builders › catalog](api/builders.md#catalog) for what it does and every option.
 
 ## Publish it with the package
@@ -68,7 +72,31 @@ ng build my-lib && npm run prism-catalog && npm run strip-showcase
 
 It has to come after the build, since ng-packagr empties the package folder when it builds. `ng-prism-strip` only rewrites `.js` and `.mjs` files, so it may run before or after the catalog, see [Publishing Libraries](guide/library-publishing.md).
 
-The builder writes into the folder `ng-prism/` of the package folder, the `dest` of the `ng-package.json` at the library's root or the target's [`outputPath`](api/builders.md#outputpath):
+In an Nx workspace, `dependsOn` puts the targets in that order. The schematic adds `prism-catalog` to the library's `project.json`; give it `"dependsOn": ["build"]`, and the [`strip-showcase` target](guide/library-publishing.md#nx-workspace) `"dependsOn": ["prism-catalog"]`:
+
+```json
+{
+    "targets": {
+        "prism-catalog": {
+            "executor": "@ng-prism/core:catalog",
+            "options": {
+                "entryPoint": "libs/my-lib",
+                "prismProject": "my-lib-prism",
+                "libraryProject": "my-lib"
+            },
+            "dependsOn": ["build"]
+        },
+        "strip-showcase": {
+            "command": "npx ng-prism-strip dist/libs/my-lib",
+            "dependsOn": ["prism-catalog"]
+        }
+    }
+}
+```
+
+`npx nx run my-lib:strip-showcase` then builds the library, writes the catalog and strips the package, in that order and in one run.
+
+The builder writes into the folder `ng-prism/` of the package folder, the target's [`outputPath`](api/builders.md#outputpath) or, without one, the `dest` of the `ng-package.json` at the library's root:
 
 ```
 dist/my-lib/
@@ -103,7 +131,7 @@ export default defineConfig({
 });
 ```
 
-The builder copies each one to `ng-prism/guides/<id>.md` and lists it in the catalog. Its id is the file name without `.md`, its title its first `#` heading. The paths, the id rules and the errors are under [`catalog`](api/ng-prism-config.md#catalog). An agent reads a guide with [`get_guide`](#tools).
+The builder copies each one into `ng-prism/guides/` and lists it in the catalog with an id and a title. Where the id and the title come from, how the paths resolve and what stops the builder are under [`catalog`](api/ng-prism-config.md#catalog). An agent reads a guide by its id with [`get_guide`](#tools).
 
 Libraries that share one `ng-prism.config.ts` share its guides too. For separate guides, give each library a config of its own through the target's [`configFile`](api/builders.md#configfile).
 
@@ -131,19 +159,23 @@ An app in the same workspace as the library imports it through a path mapping, n
 
 ## Set up the MCP server
 
-In the app, the agent's client starts `@ng-prism/mcp` and talks to it over stdio. It needs Node.js 22.22 or later (in Node 24, 24.15 or later), which the `@angular/compiler` it checks templates with requires, and nothing else of ng-prism: the app needs no `@ng-prism/core`.
+In the app, the agent's client starts `@ng-prism/mcp` and talks to it over stdio. It needs Node.js ^22.22.3, ^24.15.0 or >= 26, the range of the `@angular/compiler` it checks templates with, and nothing else of ng-prism: the app needs no `@ng-prism/core`.
 
-The server looks for catalogs in the folder it starts in, which has to be the root of the app or workspace, the folder of its `package.json`. `--root` names another one:
+The server looks for catalogs in the root of the app or workspace, which it finds from the folder it starts in, going up: the nearest folder with an `angular.json` or `nx.json`, else the nearest with a `package.json`, else the start folder itself. So a client may start it in any folder of the app, and in a library of an Nx workspace it finds the workspace, not the library's own `package.json`. `--root` names the folder instead and is taken as given, for an app it cannot find that way:
 
 ```bash
 npx -y @ng-prism/mcp --root path/to/app
 ```
+
+A root without `package.json`, `angular.json` and `nx.json` has no catalogs. The server's instructions and the first warning of `list_libraries` then name the folder and ask the agent to have the client started in the app, or the server given `--root`.
 
 The setups below start it with `npx`, which runs the version in the app's `node_modules` when there is one and fetches the package from npm otherwise. To keep the whole team on one version, add it to the app with `npm i -D @ng-prism/mcp`.
 
 ### Claude Code
 
 The [ng-prism plugin](guide/ai-agents.md#install) starts the server: its `.mcp.json` runs `npx -y @ng-prism/mcp@<version>`, with the version of the plugin, which follows the ng-prism releases. There is nothing else to set up.
+
+Claude Code starts the server in the folder you start `claude` in, which may be a subfolder of the app: the server goes up from there to the app or workspace, as above. For an app it cannot find that way, set the server up without the plugin and add `--root`.
 
 Without the plugin, add the server to the project:
 
@@ -155,11 +187,11 @@ It goes into the `.mcp.json` at the project root, which you commit. Use one of t
 
 ### GitHub Copilot in VS Code
 
-`.vscode/mcp.json` in the workspace:
+`.mcp.json` at the root of the workspace:
 
 ```json
 {
-    "servers": {
+    "mcpServers": {
         "ng-prism": {
             "type": "stdio",
             "command": "npx",
@@ -169,7 +201,30 @@ It goes into the `.mcp.json` at the project root, which you commit. Use one of t
 }
 ```
 
-VS Code starts the server in the workspace folder. Copilot can also read a `.mcp.json` at the workspace root, which lists the servers under `mcpServers`; [VS Code's MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) says which of the two files your setup reads.
+VS Code starts the server in the workspace folder, and the server finds the app from there, so it needs no `--root`. `.vscode/mcp.json`, which lists the same entry under `servers` instead of `mcpServers`, works as well; VS Code calls it the older form, see [VS Code's MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+
+### GitHub Copilot CLI
+
+The Copilot CLI reads the servers of a `.mcp.json` or `.github/mcp.json` in the workspace and of `~/.copilot/mcp-config.json`, and starts them in the folder of the session. For one session only, `--additional-mcp-config` adds servers from JSON, inline or from a file named with `@`, such as `ng-prism-mcp.json` in the CLI's own form:
+
+```json
+{
+    "mcpServers": {
+        "ng-prism": {
+            "type": "local",
+            "command": "npx",
+            "args": ["-y", "@ng-prism/mcp"],
+            "tools": ["*"]
+        }
+    }
+}
+```
+
+```bash
+copilot --additional-mcp-config @ng-prism-mcp.json --allow-all-mcp-server-instructions
+```
+
+The Copilot CLI hands the instructions of a server to the agent only when that server is allowlisted, or with `--allow-all-mcp-server-instructions`. Without them, the agent gets the tools and their descriptions, which say what to call when, but not the libraries found and the order of the steps.
 
 ### Cursor
 
@@ -204,7 +259,7 @@ startup_timeout_sec = 30
 
 ### Other clients
 
-Any client that starts an MCP server over stdio works: the command is `npx`, the arguments `-y @ng-prism/mcp`, and the server starts in the app's root or gets it through `--root`.
+Any client that starts an MCP server over stdio works: the command is `npx`, the arguments `-y @ng-prism/mcp`, and the server starts in the app or a folder inside it, or gets the app's folder through `--root`.
 
 ## Where the server finds catalogs
 
@@ -222,17 +277,17 @@ The server looks again on every tool call, so a catalog written or installed lat
 
 ## Tools
 
-When a client connects, the server's instructions name the libraries it found, with their guides and a stale catalog's command, and ask the agent to look up what it uses before it writes a template, to write it the way the examples do, and to check it with `check_template`. Without catalogs, they say how a library gets one and point to this page.
+When a client connects, the server's instructions name the libraries it found, with their guides and a stale catalog's command, and ask the agent to look up what it uses before it writes a template, to write it the way the examples do, and to check it with `check_template`. Without catalogs, they say how a library gets one and point to this page, and, when the root is no app or workspace, say that too.
 
-| Tool             | Takes                                                                                                                                                                         | Returns                                                                                                                                                                                                                                                                                                                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `list_libraries` | Nothing                                                                                                                                                                       | Each library with `name`, `version`, `source` (`npm` or `workspace`), the number of its components, services and pipes, its `guides` (`id`, `title`), the texts of its `rules`, and `stale` with the command when its catalog is stale. Then the `warnings` of the discovery                                                                                                               |
-| `search`         | `query`; optionally `library`, and `limit` (1 to 50, default 20)                                                                                                              | `{ hits, total }`: the entries in which every word of the query is found, ignoring case, in the class name, selector, pipe name, title, a tag, the category, a value of a union input or the description. A match on a name ranks first. Each hit has `library`, `kind`, `className`, `selector`, `title`, `importPath` and `match`, where it matched, such as `input icon: value check_m` |
-| `get_component`  | `name`: a class name, a selector, one entry of a selector list (an attribute selector also without its brackets), a pipe name or a title, ignoring case; optionally `library` | The entry from the catalog, with `library` and `kind` added, see [`CatalogComponent`](api/catalog-format.md#catalogcomponent). A union input with more than 30 values lists the first 30, with `valuesTotal` and `valuesNote`; `search` finds the rest. `types` holds the types its type references link to, and those they link to in turn                                                |
-| `get_guide`      | `library` and the `id` of one of its guides                                                                                                                                   | The guide as Markdown                                                                                                                                                                                                                                                                                                                                                                      |
-| `check_template` | `template`, the HTML of a component; optionally `imports`, the names in the `imports` of its standalone component                                                             | `{ findings }`, see [Checking templates](#checking-templates)                                                                                                                                                                                                                                                                                                                              |
+| Tool             | Takes                                                                                                                                                                                                                                   | Returns                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_libraries` | Nothing                                                                                                                                                                                                                                 | Each library with `name`, `version`, `source` (`npm` or `workspace`), the number of its components, services and pipes, its `guides` (`id`, `title`), the texts of its `rules`, and `stale` with the command when its catalog is stale. Then the `warnings` of the discovery                                                                                                               |
+| `search`         | `query`; optionally `library`, and `limit` (1 to 50, default 20)                                                                                                                                                                        | `{ hits, total }`: the entries in which every word of the query is found, ignoring case, in the class name, selector, pipe name, title, a tag, the category, a value of a union input or the description. A match on a name ranks first. Each hit has `library`, `kind`, `className`, `selector`, `title`, `importPath` and `match`, where it matched, such as `input icon: value check_m` |
+| `get_component`  | `name`: a class name, a selector, one entry of a selector list, an attribute an entry requires without its brackets (`libInput` for `input[libInput], textarea[libInput]`), a pipe name or a title, ignoring case; optionally `library` | The entry from the catalog, with `library` and `kind` added, see [`CatalogComponent`](api/catalog-format.md#catalogcomponent). A union input with more than 30 values lists the first 30, with `valuesTotal` and `valuesNote`; `search` finds the rest. `types` holds the types its type references link to, and those they link to in turn                                                |
+| `get_guide`      | `library` and the `id` of one of its guides                                                                                                                                                                                             | The guide as Markdown                                                                                                                                                                                                                                                                                                                                                                      |
+| `check_template` | `template`, the HTML of a component; optionally `imports`, the names in the `imports` of its standalone component                                                                                                                       | `{ findings }`, see [Checking templates](#checking-templates). Without catalogs, `findings` is empty and `note` says that nothing was checked                                                                                                                                                                                                                                              |
 
-Every tool only reads. A call it cannot answer, such as an unknown name, library or guide id, returns a result marked as an error, with `error` and what to call it with instead: `candidates`, the closest entries; `libraries`, the ones found; or `guides`, the ids the library has.
+Every tool only reads. A call it cannot answer, such as an unknown name, library or guide id, returns a result marked as an error, with `error` and what to call it with instead: `candidates`, the closest entries to an unknown name, or the entries that share an ambiguous one; `libraries`, the ones found; or `guides`, the ids the library has.
 
 ## Checking templates
 
@@ -303,7 +358,7 @@ A finding has `rule`, `severity`, `line` and `column` (both counted from 1), `me
 
 `imports` are the names in the `imports` array of the standalone component that holds the template. They are resolvable when each name is a component or directive of a catalog, or a building block of `@angular/common`, `@angular/forms` (Signal Forms included) or `@angular/router`, such as `NgClass`, `ReactiveFormsModule`, `FormField` or `RouterLink`. Then nothing else can bring a directive into the template, which is what turns an unknown input, a missing import and a forms binding into errors. A library class that only static attributes match and the imports do not name is then left out of the check.
 
-Any other name makes them unresolvable, such as an NgModule or a component of the app, an array constant or a pipe of a library: the findings that depend on the imports stay hints, and their message names it. Without `imports`, an unknown input and a forms binding are hints, and a missing import is not reported at all.
+Any other name makes them unresolvable, such as an NgModule of another library or a component of the app, an array constant or a pipe of a library: the findings that depend on the imports stay hints, and their message names it. Without `imports`, an unknown input and a forms binding are hints, and a missing import is not reported at all.
 
 ### When a finding stays a hint
 

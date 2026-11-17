@@ -77,7 +77,7 @@ A library that publishes a [catalog](guide/agent-catalog.md) for coding agents w
 ng build my-lib && npm run prism-catalog && npm run strip-showcase
 ```
 
-The catalog goes into `dist/my-lib/ng-prism/`, which `ng-prism-strip` leaves alone. How to set it up and what goes into it is under [Agent Catalog › Publish it with the package](guide/agent-catalog.md#publish-it-with-the-package).
+The catalog goes into `dist/my-lib/ng-prism/`, which `ng-prism-strip` leaves alone. In an Nx workspace, `strip-showcase` then depends on `prism-catalog` instead of `build`, and `prism-catalog` on `build`. How to set it up and what goes into it is under [Agent Catalog › Publish it with the package](guide/agent-catalog.md#publish-it-with-the-package).
 
 ## Programmatic Usage
 

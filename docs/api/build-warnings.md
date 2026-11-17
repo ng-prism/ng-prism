@@ -422,7 +422,7 @@ Diagnostic · `builder/scanner/resolve-parts.ts`
 
 Diagnostic · `builder/scanner/showcase-diagnostics.ts`
 
-- **Cause:** a service or a pipe declares `partOf`. Reported only when a plugin shows services or pipes, like their other messages.
+- **Cause:** a service or a pipe declares `partOf`. Reported only when a plugin shows services or pipes, like their other messages, and always by the `catalog` builder, which reads them in any case.
 - **Fix:** delete `partOf`.
 
 ### A field without effect on a part

@@ -1,6 +1,6 @@
 # Installation
 
-ng-prism runs in your workspace as two builders and a small styleguide app next to the library it shows. `ng add` sets up all of it.
+ng-prism runs in your workspace as two builders and a small styleguide app next to the library it shows, plus a third builder that writes the optional [catalog](guide/agent-catalog.md) for coding agents. `ng add` sets up all of it.
 
 ## Prerequisites
 

@@ -68,7 +68,9 @@ It loads the config, scans the library and writes the manifest once, then runs t
 }
 ```
 
-It loads the config and scans the library as `build` does, then writes the library's [catalog](guide/agent-catalog.md) instead of building the styleguide:
+The [`catalog` schematic](guide/agent-catalog.md#in-an-existing-workspace) writes the target with these options and takes `libraryImportPath`, `libraryProject` and `configFile` over from the library's `prism-build` or `prism` target, where one of them sets it.
+
+The builder loads the config and scans the library as `build` does, then writes the library's [catalog](guide/agent-catalog.md) instead of building the styleguide:
 
 - It reads the API of every component and directive, and every service and pipe, whatever the plugins in the config use. The messages about services and pipes therefore appear in its run, see [Services and pipes](api/build-warnings.md#services-and-pipes).
 - It runs no plugin hooks and does not write the manifest, so a running `prism` does not rebuild.
@@ -110,9 +112,11 @@ The Angular project of the library. Only used as the fallback for [`libraryImpor
 
 ### `libraryImportPath`
 
-**Type** `string` · **Default** `libraryProject`, then `prismProject` · `serve`, `build` and `catalog`
+**Type** `string` · **Default** `libraryProject`, then `prismProject`; for `catalog` first the `name` in the library's `package.json` · `serve`, `build` and `catalog`
 
-The module specifier the manifest imports the library's components from, such as `@acme/ui`. A secondary entry point adds its directory to it. The styleguide app has to resolve it, through a path mapping in `tsconfig.json` (which `ng add` adds for the library) or an installed package. In the catalog it is the `importPath` of the primary entry point, and the library's `name` when the library's root has no `package.json`.
+The module specifier the manifest imports the library's components from, such as `@acme/ui`. A secondary entry point adds its directory to it. The styleguide app has to resolve it, through a path mapping in `tsconfig.json` (which `ng add` adds for the library) or an installed package.
+
+In the catalog it is the `importPath` of the primary entry point, the name apps import the package by. Without the option, `catalog` takes the `name` in the `package.json` at the library's root, then `libraryProject`, then `prismProject`. When the library's root has no `package.json`, the import path is also the library's `name`. It only labels the entry points: the scan reads the entry files themselves, whatever the import path.
 
 ### `configFile`
 

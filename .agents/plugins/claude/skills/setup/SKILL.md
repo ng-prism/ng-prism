@@ -202,17 +202,27 @@ ng generate @ng-prism/core:catalog --project <lib>   # Nx: npx nx g @ng-prism/co
 ```
 
 It adds the target `prism-catalog` (`@ng-prism/core:catalog`, with `entryPoint`, `prismProject: <lib>-prism` and
-`libraryProject`) and the root script `prism-catalog` (`ng run <lib>:prism-catalog`). `ng add @ng-prism/core --catalog`
-does the same in a new setup; no `ng update` migration adds it. The target takes the options of `prism-build`, except
-that `prismProject` only names the folder of the copy in the cache, and `outputPath` is the library's package folder
-(default: the `dest` of the `ng-package.json` at the library's root). It scans without building the styleguide, always
-reads the component APIs, services and pipes, runs no plugin hooks, leaves the manifest alone and has no watch mode.
+`libraryProject`) and the root script `prism-catalog` (`ng run <lib>:prism-catalog`), and leaves the formatting of
+`package.json` as it is. It copies `libraryImportPath`, `libraryProject` and `configFile` from the library's
+`prism-build` or `prism` target where one sets them. `ng add @ng-prism/core --catalog` does the same in a new setup; no
+`ng update` migration adds it. The target takes the options of `prism-build`, except that `prismProject` only names the
+folder of the copy in the cache, and `outputPath` is the library's package folder (default: the `dest` of the
+`ng-package.json` at the library's root). It scans without building the styleguide, always reads the component APIs,
+services and pipes, runs no plugin hooks, leaves the manifest alone and has no watch mode.
+
+**Import path.** Every `importPath` in the catalog, the `entry-points` rule and the import line of a `missing-import`
+fix use `libraryImportPath`, so it has to be the name apps import the package by. Without it, the catalog builder takes
+the `name` in the `package.json` at the library's root, then `libraryProject`. Check the `importPath`s of the first
+catalog you write.
 
 **Publish order.** ng-packagr empties the package folder when it builds, so the catalog comes after the build:
 
 ```bash
 ng build <lib> && npm run prism-catalog && npm run strip-showcase
 ```
+
+In Nx, chain the targets in the library's `project.json` instead: `prism-catalog` gets `"dependsOn": ["build"]` and
+`strip-showcase` `"dependsOn": ["prism-catalog"]`, so `npx nx run <lib>:strip-showcase` runs all three in order.
 
 It writes `dist/<lib>/ng-prism/catalog.json` and `guides/`, and a copy with `catalog.local.json` to
 `ng-prism-cache/<prismProject>/`, where the MCP server finds it for apps in the same workspace. The log has one line per
@@ -238,9 +248,12 @@ config share its guides; give each its own config through `configFile` for separ
 `strictShowcase` fails `prism-catalog` too, and counts the diagnostics of services and pipes there even when no plugin
 shows them, since the catalog always reads them.
 
-**In apps.** The ng-prism Claude Code plugin starts `@ng-prism/mcp` itself. For Copilot, Cursor, Codex and the other
-clients, the setup per tool is in `guide/agent-catalog.md#set-up-the-mcp-server`; the server needs Node.js 22.22 or
-later and no `@ng-prism/core` in the app.
+**In apps.** The ng-prism Claude Code plugin starts `@ng-prism/mcp` itself. For Copilot (VS Code and CLI), Cursor,
+Codex and the other clients, the setup per tool is in `guide/agent-catalog.md#set-up-the-mcp-server`; the server needs
+Node.js ^22.22.3, ^24.15.0 or >= 26 and no `@ng-prism/core` in the app. It finds the app from the folder it starts in,
+going up to the nearest `angular.json` or `nx.json`, else the nearest `package.json`, so a client started in a subfolder
+works; `--root <dir>` sets the folder as given. When `list_libraries` warns that the root has no `package.json`,
+`angular.json` or `nx.json`, the client was started outside the app: start it in the app, or pass `--root`.
 
 ## Upgrading
 

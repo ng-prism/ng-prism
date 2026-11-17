@@ -6,24 +6,26 @@ MCP server for AI coding agents that work in an Angular app. It tells the agent 
 
 ## Start
 
-Any MCP client that starts a server over stdio can run it, from the root of the app or workspace:
+Any MCP client that starts a server over stdio can run it, from the app or any folder inside it:
 
 ```bash
-npx -y @ng-prism/mcp              # looks for catalogs in the current directory
-npx -y @ng-prism/mcp --root <dir> # or in <dir>
+npx -y @ng-prism/mcp              # looks for catalogs in the app or workspace around the current directory
+npx -y @ng-prism/mcp --root <dir> # or in <dir>, as given
 ```
 
-It needs Node.js 22.22 or later (in Node 24, 24.15 or later), and no `@ng-prism/core` in the app. The ng-prism plugin for Claude Code starts it on its own. The setup for Claude Code, GitHub Copilot in VS Code, Cursor and Codex is in [Agent Catalog › Set up the MCP server](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog?id=set-up-the-mcp-server).
+Without `--root`, it goes up from the current directory to the nearest folder with an `angular.json` or `nx.json`, else to the nearest with a `package.json`, else it stays where it is. A root with none of these files is no app, and `list_libraries` says so.
+
+It needs Node.js ^22.22.3, ^24.15.0 or >= 26, and no `@ng-prism/core` in the app. The ng-prism plugin for Claude Code starts it on its own. The setup for Claude Code, GitHub Copilot in VS Code, the Copilot CLI, Cursor and Codex is in [Agent Catalog › Set up the MCP server](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog?id=set-up-the-mcp-server).
 
 ## Tools
 
-| Tool             | What it does                                                                                                          |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `list_libraries` | The libraries found, with their guides, usage rules and whether a catalog is stale                                    |
-| `search`         | Finds components, directives, services and pipes by name, selector, tag, description or the value of an input         |
-| `get_component`  | The catalog entry of one class: import path, inputs, outputs, content slots, parts, examples and the types it reaches |
-| `get_guide`      | A guide of a library, as Markdown                                                                                     |
-| `check_template` | Checks an Angular template: errors where they are provable, hints with a reason where they are not                    |
+| Tool             | What it does                                                                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_libraries` | The libraries found, with their guides, usage rules and whether a catalog is stale                                                                                                    |
+| `search`         | Finds components, directives, services and pipes by name, selector, tag, description or the value of an input                                                                         |
+| `get_component`  | The catalog entry of one class, by class name, selector, an attribute of its selector or title: import path, inputs, outputs, content slots, parts, examples and the types it reaches |
+| `get_guide`      | A guide of a library, as Markdown                                                                                                                                                     |
+| `check_template` | Checks an Angular template: errors where they are provable, hints with a reason where they are not                                                                                    |
 
 What each tool takes and returns, and what `check_template` reports, is in [Agent Catalog › Tools](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog?id=tools).
 
