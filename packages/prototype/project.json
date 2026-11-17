@@ -16,7 +16,13 @@
             "outputs": ["{projectRoot}/dist"]
         },
         "test": {
-            "dependsOn": ["ng-prism:build", "mcp:build"]
+            "dependsOn": ["ng-prism:build", "mcp:build"],
+            "options": {
+                "env": {
+                    "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node10\",\"module\":\"commonjs\",\"customConditions\":null}",
+                    "NODE_OPTIONS": "--experimental-vm-modules --disable-warning=ExperimentalWarning"
+                }
+            }
         }
     }
 }

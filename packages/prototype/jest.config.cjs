@@ -6,6 +6,11 @@ const swcJestConfig = JSON.parse(readFileSync(`${__dirname}/.spec.swcrc`, 'utf-8
 // Disable .swcrc look-up by SWC core because we're passing in swcJestConfig ourselves
 swcJestConfig.swcrc = false;
 
+// The specs run the app's real toolchain: @angular/compiler-cli, its linker and Babel 8 are ES modules, which Jest's
+// CommonJS module system cannot require. So `import()` stays as it is (`ignoreDynamic` in .spec.swcrc) and Jest loads
+// what it imports as native ES modules, which needs NODE_OPTIONS=--experimental-vm-modules: project.json › test sets
+// it, and src/__test-utils__/native-import.ts says so when it is missing. The specs themselves stay CommonJS.
+
 module.exports = {
     displayName: 'prototype',
     preset: '../../jest.preset.js',

@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { assertNativeImport } from '../__test-utils__/native-import.js';
 import { makeTempDir, write } from '../__test-utils__/tree.js';
 import { PrototypeSetupError } from './angular-project.js';
 import { loadToolchain } from './toolchain.js';
@@ -119,5 +120,22 @@ describe('loadToolchain', () => {
 
         await expect(loadToolchain(app)).rejects.toThrow(new RegExp(`${missing}.*not installed`, 's'));
         await expect(loadToolchain(app)).rejects.toThrow(PrototypeSetupError);
+    });
+});
+
+describe('loadToolchain with a real Angular', () => {
+    it("loads the repository's compiler, whose linker links a partial declaration with the Babel it found", async () => {
+        assertNativeImport();
+
+        const toolchain = await loadToolchain(resolve(__dirname, '../../../..'));
+        const partial = [
+            "import * as i0 from '@angular/core';",
+            'export class Example {}',
+            `Example.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: '12.0.0', version: '${toolchain.angularVersion}', ngImport: i0, type: Example, deps: [], target: i0.ɵɵFactoryTarget.Injectable });`
+        ].join('\n');
+        const linked = await toolchain.babel.transformAsync(partial, { filename: 'example.mjs', plugins: [toolchain.linkerPlugin], configFile: false, babelrc: false });
+
+        expect(linked?.code).toContain('function Example_Factory');
+        expect(linked?.code).not.toContain('ɵɵngDeclare');
     });
 });

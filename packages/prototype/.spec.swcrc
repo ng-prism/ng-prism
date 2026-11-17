@@ -15,7 +15,8 @@
     "loose": true
   },
   "module": {
-    "type": "es6"
+    "type": "es6",
+    "ignoreDynamic": true
   },
   "sourceMaps": true,
   "exclude": []
