@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import ts from 'typescript';
 import { assertNativeImport } from '../__test-utils__/native-import.js';
+import { PARTIAL_DECLARATION } from '../__test-utils__/partial-declarations.js';
 import { makeTempDir, write } from '../__test-utils__/tree.js';
 import { loadToolchain, type Toolchain } from '../app/toolchain.js';
 import { globalsPlugin, linkerPlugin, SHOWCASE_DECORATORS, showcaseStubPlugin } from './esbuild-plugins.js';
@@ -121,14 +122,17 @@ describe('linkerPlugin', () => {
         );
         const plugins = [globalsPlugin(new Set(['@angular/core'])), linkerPlugin(counting, cache)];
 
+        const unlinked = await bundle('example.mjs', [globalsPlugin(new Set(['@angular/core']))]);
         const first = await bundle('example.mjs', plugins);
 
         await bundle('example.mjs', plugins);
         utimesSync(file, new Date(2020, 0, 1), new Date(2020, 0, 1));
         await bundle('example.mjs', plugins);
 
+        // The pattern finds the declaration where the linker has not run, so its absence below means something.
+        expect(unlinked).toMatch(PARTIAL_DECLARATION);
         expect(first).toContain('Example_Factory');
-        expect(first).not.toContain('ɵɵngDeclare');
+        expect(first).not.toMatch(PARTIAL_DECLARATION);
         // plain.mjs has nothing to link; example.mjs is linked once, then once more after it changed.
         expect(calls).toHaveLength(2);
     });

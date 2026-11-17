@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
+import { PARTIAL_DECLARATION } from '../__test-utils__/partial-declarations.js';
 import { makeTempDir, write } from '../__test-utils__/tree.js';
 import { readAngularProject } from '../app/angular-project.js';
 import { readPrototypeConfig } from '../app/prototype-config.js';
@@ -131,7 +132,7 @@ describe('buildRuntime', () => {
 
         expect(runtime.modules).toEqual(expect.arrayContaining(['@angular/core', '@angular/forms', 'fixture-lib', 'fixture-lib/icons']));
         expect(runtime.bundledPackages.filter((dir) => dir.endsWith('/@angular/core'))).toHaveLength(1);
-        expect(runtime.js).not.toContain('ɵɵngDeclare');
+        expect(runtime.js).not.toMatch(PARTIAL_DECLARATION);
     });
 
     it('exposes a package that a library imports, so that the app shares it', async () => {
@@ -170,10 +171,15 @@ describe('buildRuntime', () => {
         const tsconfig = join(fixture.root, 'tsconfig.json');
         const original = readFileSync(tsconfig, 'utf-8');
 
-        write(tsconfig, { compilerOptions: { baseUrl: '.', ignoreDeprecations: '6.0', paths: { 'fixture-lib': ['src/nowhere.ts'] } } });
+        // A file that exists: esbuild would take it for the package if it followed the paths.
+        write(join(fixture.root, 'src/not-the-library.ts'), "export const ButtonComponent = 'not-the-library';\n");
+        write(tsconfig, { compilerOptions: { baseUrl: '.', ignoreDeprecations: '6.0', paths: { 'fixture-lib': ['src/not-the-library.ts'] } } });
 
         try {
-            expect((await buildRuntime(variant({}))).modules).toContain('fixture-lib');
+            const { js } = await buildRuntime(variant({}));
+
+            expect(js).not.toContain('not-the-library');
+            expect(js).toContain('lib-button');
         } finally {
             writeFileSync(tsconfig, original);
         }
