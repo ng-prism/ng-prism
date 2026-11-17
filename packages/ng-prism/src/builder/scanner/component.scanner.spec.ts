@@ -3,6 +3,7 @@ import ts from 'typescript';
 import type { ScannedComponent } from '../../plugin/plugin.types.js';
 import { extractComponentApi } from './api/component-api.extractor.js';
 import { buildExportIndex } from './api/export-index.js';
+import { readFormsSupport } from './api/forms-support.js';
 import { createReporters, findShowcasedClasses, scanComponents, type ScanComponentsOptions } from './component.scanner.js';
 import { buildDeclarableIndex } from './composition/declarables.js';
 import { createCompositionContext } from './composition/read-composition.js';
@@ -13,6 +14,13 @@ jest.mock('./api/component-api.extractor.js', () => {
     const actual = jest.requireActual('./api/component-api.extractor.js');
 
     return { ...actual, extractComponentApi: jest.fn(actual.extractComponentApi) };
+});
+
+// The same for a reader that runs after the extractor.
+jest.mock('./api/forms-support.js', () => {
+    const actual = jest.requireActual('./api/forms-support.js');
+
+    return { ...actual, readFormsSupport: jest.fn(actual.readFormsSupport) };
 });
 
 const FIXTURES_DIR = path.join(__dirname, '__fixtures__');
@@ -1188,6 +1196,26 @@ describe('scanComponents when the API of a component cannot be read', () => {
 
         expect(messages).toEqual(['⚠ ng-prism: FixtureTabsComponent: could not read its API for the API page (boom); the page falls back to its inputs and outputs.']);
         expect(diagnostics).toEqual([]);
+    });
+
+    it('leaves the component without an API when a reader after the extractor throws', () => {
+        const readForms = jest.mocked(readFormsSupport);
+        const realReadForms = readForms.getMockImplementation()!;
+
+        extract.mockImplementation(realExtract);
+        readForms.mockImplementation((hierarchy) => {
+            if (hierarchy.classes[0].classDecl.name?.text === 'FixtureTabsComponent') throw new Error('boom');
+            return realReadForms(hierarchy);
+        });
+
+        try {
+            const components = scanComponents(findShowcasedClasses(exports, checker), checker);
+
+            expect(components.find((c) => c.className === 'FixtureTabsComponent')!.api).toBeUndefined();
+            expect(components.filter((c) => c.className !== 'FixtureTabsComponent').every((c) => c.api !== undefined)).toBe(true);
+        } finally {
+            readForms.mockImplementation(realReadForms);
+        }
     });
 });
 
