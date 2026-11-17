@@ -55,6 +55,16 @@ function isTemplateBlock(tag: ts.JSDocTag, inSwitch: boolean): boolean {
     return /^\s*[({]/.test(rest);
 }
 
+/**
+ * Whether a tag starts or continues an `@switch`: it is an `@switch` or `@case` itself, or its text holds one that
+ * TypeScript left in the text, because an `@` right after another character starts no tag (`<span>@switch (x) {`).
+ */
+function opensSwitch(tag: ts.JSDocTag): boolean {
+    const name = tag.tagName.text;
+
+    return name === 'switch' || name === 'case' || /@(?:switch|case)\b/.test(tag.getSourceFile().text.slice(tag.tagName.end, tag.end));
+}
+
 /** The text from after the name of `from` to the end of `to`, as written: each line without the ` * ` in front of it. */
 function sourceText(from: ts.JSDocTag, to: ts.JSDocTag): string | undefined {
     const lines = from.getSourceFile().text.slice(from.tagName.end, to.end).split('\n');
@@ -81,11 +91,11 @@ function readTags(block: ts.JSDoc | undefined): { tag: ts.JSDocTag; comment: str
         let last = index;
 
         if (tag.tagName.text === 'example') {
-            let inSwitch = false;
+            let inSwitch = opensSwitch(tag);
 
             while (last + 1 < tags.length && isTemplateBlock(tags[last + 1], inSwitch)) {
                 last++;
-                inSwitch ||= tags[last].tagName.text === 'switch' || tags[last].tagName.text === 'case';
+                inSwitch ||= opensSwitch(tags[last]);
             }
         }
         result.push({ tag, comment: last === index ? commentText(tag.comment) : sourceText(tag, tags[last]) });

@@ -111,6 +111,14 @@ describe('doc tags', () => {
                 expect(exampleOf('@example', ...template)).toEqual([template.join('\n')]);
             });
 
+            it('keeps @case and @default in the example after an @switch that TypeScript left in the text', () => {
+                const inline = '<span>@switch (size) { @case (1) { a } @default { b } }</span>';
+                const nested = ['@if (open) {@switch (size) {', "  @case ('sm') { <lib-icon small /> }", '  @default { <lib-icon /> }', '}}'];
+
+                expect(exampleOf('@example', inline)).toEqual([inline]);
+                expect(exampleOf('@example', ...nested)).toEqual([nested.join('\n')]);
+            });
+
             it('leaves a block-like tag alone that follows no example', () => {
                 const decl = parseClass(['/**', ' * @since 1.0.0', ' * @default { a: 1 }', ' */', 'class Subject {}'].join('\n'));
 
