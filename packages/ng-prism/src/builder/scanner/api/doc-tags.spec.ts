@@ -42,6 +42,60 @@ describe('doc tags', () => {
             expect(readDocTags(decl).example).toEqual(['```typescript\nconst x = 1;\n```']);
         });
 
+        describe('Angular control flow in an @example', () => {
+            /** The examples of a doc block with `lines` after its ` * `. */
+            function exampleOf(...lines: string[]): string[] | undefined {
+                return readDocTags(parseClass(['/**', ...lines.map((line) => ` * ${line}`.trimEnd()), ' */', 'class Subject {}'].join('\n'))).example;
+            }
+
+            it('keeps @for and @empty in the example, as written', () => {
+                const template = [
+                    '<lib-select>',
+                    '  @for (item of items; track item.id) {',
+                    '    <lib-option [value]="item">{{ item.label }}</lib-option>',
+                    '  } @empty {',
+                    '    <p>None</p>',
+                    '  }',
+                    '</lib-select>'
+                ];
+
+                expect(exampleOf('@example', '```html', ...template, '```')).toEqual([['```html', ...template, '```'].join('\n')]);
+            });
+
+            it('keeps @if, @else if and @else in the example', () => {
+                const template = ['@if (user) {', '  <p>{{ user.name }}</p>', '} @else if (loading) {', '  <lib-spinner />', '} @else {', '  <p>Nobody</p>', '}'];
+
+                expect(exampleOf('@example', ...template)).toEqual([template.join('\n')]);
+            });
+
+            it('keeps @switch, @case and @default in the example, and @let and @defer with its blocks', () => {
+                const template = [
+                    '@let size = sizes[0];',
+                    '@switch (size) {',
+                    "  @case ('sm') { <lib-icon small /> }",
+                    '  @default { <lib-icon /> }',
+                    '}',
+                    '@defer (on viewport) { <lib-chart /> } @placeholder { <p>Chart</p> } @loading (minimum 1s) { <lib-spinner /> } @error { <p>Failed</p> }'
+                ];
+
+                expect(exampleOf('@example', ...template)).toEqual([template.join('\n')]);
+            });
+
+            it('keeps a JSDoc @default after an example as a tag of its own', () => {
+                const decl = parseClass(
+                    ['/**', ' * @example', ' * @if (open) {', ' *   <p>Open</p>', ' * }', ' * @default 5', ' * @since 1.0.0', ' */', 'class Subject {}'].join('\n')
+                );
+
+                expect(readDocTags(decl)).toEqual({ example: ['@if (open) {\n  <p>Open</p>\n}'], default: '5', since: '1.0.0' });
+            });
+
+            it('leaves a block-like tag alone that follows no example', () => {
+                const decl = parseClass(['/**', ' * @since 1.0.0', ' * @default { a: 1 }', ' */', 'class Subject {}'].join('\n'));
+
+                expect(readDocTags(decl)).toEqual({ since: '1.0.0', default: '{ a: 1 }' });
+            });
+        });
+
         it('reads @deprecated with and without a reason', () => {
             expect(readDocTags(parseClass(`/** @deprecated Use other(). */ class Subject {}`)).deprecated).toBe('Use other().');
             expect(readDocTags(parseClass(`/** @deprecated */ class Subject {}`)).deprecated).toBe(true);

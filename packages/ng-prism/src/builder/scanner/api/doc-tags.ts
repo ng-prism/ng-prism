@@ -36,13 +36,62 @@ export function readDescription(node: ts.Node): string | undefined {
     return commentText(readDocBlock(node)?.comment);
 }
 
+/** Angular's template blocks, whose `@` TypeScript takes for the start of a tag. */
+const TEMPLATE_BLOCKS = new Set(['if', 'else', 'for', 'empty', 'switch', 'case', 'default', 'defer', 'placeholder', 'loading', 'error', 'let']);
+
+/**
+ * Whether a tag is an Angular template block: it has a block's name and goes on like a block, with `(` or `{`; `@else`
+ * with `{` or `if (`, `@let` with a name and `=`. A JSDoc `@default 5` stays a tag.
+ */
+function isTemplateBlock(tag: ts.JSDocTag): boolean {
+    const name = tag.tagName.text;
+    const rest = tag.getSourceFile().text.slice(tag.tagName.end, tag.end);
+
+    if (!TEMPLATE_BLOCKS.has(name)) return false;
+    if (name === 'let') return /^\s+[\w$]+\s*=/.test(rest);
+    if (name === 'else') return /^\s*(?:\{|if\s*\()/.test(rest);
+    return /^\s*[({]/.test(rest);
+}
+
+/** The text from after the name of `from` to the end of `to`, as written: each line without the ` * ` in front of it. */
+function sourceText(from: ts.JSDocTag, to: ts.JSDocTag): string | undefined {
+    const lines = from.getSourceFile().text.slice(from.tagName.end, to.end).split('\n');
+
+    return (
+        lines
+            .map((line, index) => (index === 0 ? line : line.replace(/^\s*\*? ?/, '')))
+            .join('\n')
+            .trim() || undefined
+    );
+}
+
+/**
+ * The tags of a block with their text. TypeScript starts a tag at any `@` after a space or at the start of a line, so
+ * the line `@for (item of items; track item) {` of an `@example` ends the example and starts a tag `@for`. Template
+ * blocks right after an `@example` go back into it, which then reads as written in the source, `@` and all.
+ */
+function readTags(block: ts.JSDoc | undefined): { tag: ts.JSDocTag; comment: string | undefined }[] {
+    const tags = block?.tags ?? [];
+    const result: { tag: ts.JSDocTag; comment: string | undefined }[] = [];
+
+    for (let index = 0; index < tags.length; index++) {
+        const tag = tags[index];
+        let last = index;
+
+        if (tag.tagName.text === 'example') {
+            while (last + 1 < tags.length && isTemplateBlock(tags[last + 1])) last++;
+        }
+        result.push({ tag, comment: last === index ? commentText(tag.comment) : sourceText(tag, tags[last]) });
+        index = last;
+    }
+    return result;
+}
+
 /** The tags of a node. Tags without a place in {@link ApiDocTags} are not read. */
 export function readDocTags(node: ts.Node): ApiDocTags {
     const result: ApiDocTags = {};
 
-    for (const tag of readDocBlock(node)?.tags ?? []) {
-        const comment = commentText(tag.comment);
-
+    for (const { tag, comment } of readTags(readDocBlock(node))) {
         switch (tag.tagName.text) {
             case 'deprecated':
                 result.deprecated = comment ?? true;
