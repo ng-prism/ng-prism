@@ -3,10 +3,10 @@ import { addCatalogTarget, publishOrder } from '../utils/catalog-target.js';
 import type { CatalogSchemaOptions } from './schema.js';
 
 function logSummary(options: CatalogSchemaOptions): Rule {
-    return (_tree: Tree, context: SchematicContext) => {
+    return (tree: Tree, context: SchematicContext) => {
         context.logger.info('');
         context.logger.info(`ng-prism catalog set up: ng run ${options.project}:prism-catalog`);
-        context.logger.info(publishOrder(options.project));
+        context.logger.info(publishOrder(tree, options.project));
         context.logger.info('');
     };
 }

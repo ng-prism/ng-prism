@@ -3,7 +3,7 @@ import { chain, type Rule, type SchematicContext, type Tree } from '@angular-dev
 // a file. Node's ESM resolver does not honour the legacy `tasks/package.json`
 // `main` field the way CommonJS `require()` does. See issue #32.
 import { NodePackageInstallTask } from '@angular-devkit/schematics/tasks/index.js';
-import { addCatalogTarget, publishOrder } from '../utils/catalog-target.js';
+import { addCatalogTarget, catalogCommand, publishOrder } from '../utils/catalog-target.js';
 import { addTsConfigPath } from '../utils/tsconfig-paths.js';
 import { getProject, readWorkspace, resolveEntryPoint, type WorkspaceProject, writeWorkspace } from '../utils/workspace.js';
 import type { NgAddSchemaOptions } from './schema.js';
@@ -378,7 +378,7 @@ function addRuntimePeerDeps(): Rule {
 }
 
 function logSetupSummary(options: NgAddSchemaOptions): Rule {
-    return (_tree: Tree, context: SchematicContext) => {
+    return (tree: Tree, context: SchematicContext) => {
         const prismProjectName = `${options.project}-prism`;
 
         context.logger.info('');
@@ -390,8 +390,8 @@ function logSetupSummary(options: NgAddSchemaOptions): Rule {
         context.logger.info(`  Strip decorators:  npm run strip-showcase`);
 
         if (options.catalog) {
-            context.logger.info(`  Catalog:           npm run prism-catalog`);
-            context.logger.info(`  ${publishOrder(options.project)}`);
+            context.logger.info(`  Catalog:           ${catalogCommand(tree, options.project)}`);
+            context.logger.info(`  ${publishOrder(tree, options.project)}`);
         }
 
         context.logger.info('');

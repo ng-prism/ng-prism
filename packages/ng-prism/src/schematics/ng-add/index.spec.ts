@@ -622,6 +622,18 @@ describe('ng-add schematic', () => {
                 expect(logs.some((l) => l.includes(publishOrder))).toBe(catalog);
             }
         });
+
+        it('should log ng run for the catalog of a library whose catalog the workspace script does not write', async () => {
+            const logs: string[] = [];
+            const loggingContext = { ...mockContext, logger: { ...mockContext.logger, info: (msg: string) => logs.push(msg) } } as unknown as SchematicContext;
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'host', scripts: { 'prism-catalog': 'ng run other-lib:prism-catalog' } }) + '\n');
+            await firstValueFrom(callRule(ngAdd({ project: 'my-lib', catalog: true }), tree, loggingContext));
+
+            expect(logs).toContain('  Catalog:           ng run my-lib:prism-catalog');
+            expect(logs).toContain('  Publish order: ng build my-lib && ng run my-lib:prism-catalog && npm run strip-showcase');
+        });
     });
 
     it('adds runtime peer deps to devDependencies', async () => {

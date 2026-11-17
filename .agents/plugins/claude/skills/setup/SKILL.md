@@ -221,6 +221,8 @@ catalog you write.
 ng build <lib> && npm run prism-catalog && npm run strip-showcase
 ```
 
+The script is the first library's: for a second library, use `ng run <lib>:prism-catalog` in its place.
+
 In Nx, chain the targets in the library's `project.json` instead: `prism-catalog` gets `"dependsOn": ["build"]` and
 `strip-showcase` `"dependsOn": ["prism-catalog"]`, so `npx nx run <lib>:strip-showcase` runs all three in order.
 

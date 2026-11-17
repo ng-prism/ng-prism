@@ -10,9 +10,26 @@ const PRISM_TARGETS = ['prism-build', 'prism'];
 /** The options the catalog target shares with the prism targets: how the library is imported and configured. */
 const SHARED_OPTIONS = ['libraryImportPath', 'libraryProject', 'configFile'];
 
+/** The `ng run` command of the library's catalog target, which is also what the workspace script runs. */
+function runTarget(project: string): string {
+    return `ng run ${project}:${TARGET_NAME}`;
+}
+
+/**
+ * The command that writes the library's catalog: the workspace script, unless it runs another target. The script is
+ * added once per workspace, so for a second library it runs the first one's, and the library's own takes `ng run`.
+ */
+export function catalogCommand(tree: Tree, project: string): string {
+    const buffer = tree.read('package.json');
+    const pkg = buffer ? (parseJsonc(buffer.toString('utf-8')) as { scripts?: Record<string, unknown> } | null) : undefined;
+    const script = pkg?.scripts?.[TARGET_NAME];
+
+    return script === undefined || script === runTarget(project) ? `npm run ${TARGET_NAME}` : runTarget(project);
+}
+
 /** The order a library publishes in: the catalog goes into the built package, and `ng-prism-strip` runs last. */
-export function publishOrder(project: string): string {
-    return `Publish order: ng build ${project} && npm run ${TARGET_NAME} && npm run strip-showcase`;
+export function publishOrder(tree: Tree, project: string): string {
+    return `Publish order: ng build ${project} && ${catalogCommand(tree, project)} && npm run strip-showcase`;
 }
 
 /** The shared options that the library's prism targets set, each from the first target that sets it. */
@@ -63,7 +80,7 @@ function addScript(tree: Tree, projectName: string): void {
     if (pkg.scripts?.[TARGET_NAME]) return;
 
     const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? '  ';
-    const edits = modifyJsonc(text, ['scripts', TARGET_NAME], `ng run ${projectName}:${TARGET_NAME}`, {
+    const edits = modifyJsonc(text, ['scripts', TARGET_NAME], runTarget(projectName), {
         formattingOptions: { insertSpaces: indent.startsWith(' '), tabSize: indent.length }
     });
 

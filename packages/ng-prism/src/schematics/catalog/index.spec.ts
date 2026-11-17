@@ -232,6 +232,16 @@ describe('catalog schematic', () => {
         expect(logs).toContain('Publish order: ng build my-lib && npm run prism-catalog && npm run strip-showcase');
     });
 
+    it('should log ng run in the publish order of a library whose catalog the workspace script does not write', async () => {
+        const { context, logs } = createContext();
+        const tree = createTree(libProject());
+
+        tree.overwrite('package.json', JSON.stringify({ name: 'my-workspace', scripts: { 'prism-catalog': 'ng run other-lib:prism-catalog' } }, null, 2));
+        await run('my-lib', tree, context);
+
+        expect(logs).toContain('Publish order: ng build my-lib && ng run my-lib:prism-catalog && npm run strip-showcase');
+    });
+
     it('should throw if the project does not exist in angular.json', async () => {
         await expect(run('nonexistent', createTree(libProject()))).rejects.toThrow('Project "nonexistent" does not exist in angular.json');
     });

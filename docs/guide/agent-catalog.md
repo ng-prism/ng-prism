@@ -56,6 +56,8 @@ Both add the target to the library and an npm script of the same name, each only
 }
 ```
 
+A workspace has one such script, the first library's. For a second library, run `ng run <library>:prism-catalog` instead, which is what the schematic's log names in its publish order.
+
 When the library already has a `prism-build` or `prism` target, the new target takes over the `libraryImportPath`, `libraryProject` and `configFile` that one of them sets, `prism-build` first.
 
 The import path matters most: the catalog names it in every `importPath`, in the `entry-points` rule and in the import line of a `missing-import` fix, so it has to be the name apps import the package by. Without a `libraryImportPath`, the builder takes the `name` in the `package.json` at the library's root, the name the package is published under, and only without that file `libraryProject`, see [`libraryImportPath`](api/builders.md#libraryimportpath).
