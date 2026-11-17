@@ -1,6 +1,5 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { CatalogSetup } from '@ng-prism/core/catalog';
 import * as esbuild from 'esbuild';
 import { type AngularProject, PrototypeSetupError } from '../app/angular-project.js';
 import type { Toolchain } from '../app/toolchain.js';
@@ -10,6 +9,8 @@ import type { ComponentSource } from '../sources/component-source.js';
 import { linkerPlugin, showcaseStubPlugin } from './esbuild-plugins.js';
 import { compileGlobalStyles } from './global-styles.js';
 import { readCachedRuntime, runtimeCacheKey, writeCachedRuntime } from './runtime-cache.js';
+import { runtimeEntry, type RuntimeEntryInput } from './runtime-entry.js';
+import { runtimeFileKey } from './runtime-file-key.js';
 
 /**
  * The shared runtime of the prototypes: Angular and the libraries, bundled and linked once, and the global styles. The
@@ -22,11 +23,16 @@ export interface Runtime {
     css: string;
     /** The specifiers of `window.__prism.modules`: what a prototype takes from the runtime rather than bundling it. */
     modules: string[];
+    /**
+     * The keys of `window.__prism.files` (see `runtimeFileKey`), sorted: every file of `node_modules` in `js`, which a
+     * prototype takes from the runtime when an import of it resolves to one of them.
+     */
+    files: string[];
     /** Whether the runtime has zone.js and the prototypes run with zone-based change detection. */
     zone: boolean;
     /** The folder of every package whose code is in `js`, absolute, sorted. */
     bundledPackages: string[];
-    /** What the user should know: styles that did not compile, assets that were left out. */
+    /** What the user should know: styles that did not compile, assets that were left out, packages that are in it twice. */
     warnings: string[];
     /** Whether the runtime was read from the cache of the work folder rather than built. */
     fromCache: boolean;
@@ -74,10 +80,12 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
  *
  * The bundle holds Angular (`@angular/core`, `common`, `common/http`, `forms`, `platform-browser`, and `router`,
  * `animations` and `platform-browser/animations` when installed), RxJS, every entry point of the libraries and the
- * modules their setup names; zone.js first when the app has it among its polyfills. It is built twice: the second time
- * it also exposes every entry point of a package that the first bundle contains, so that a package the library and the
- * app both use (as `@angular/cdk`) exists once, here. Partial declarations are linked, `@ng-prism/core` gives
- * decorators that do nothing, and the app's tsconfig `paths` are not followed: the libraries come from `node_modules`.
+ * modules their setup names; zone.js first when the app has it among its polyfills. It is built twice: the first build
+ * tells which files of `node_modules` it holds, the second exposes each of them by its key (`files`), and every entry
+ * point of a package whose file it holds by its specifier (`modules`). So a package that a library and the app both use
+ * (as `@angular/cdk`), and a chunk that an entry point of the app shares with one of the runtime, exist once, here.
+ * Partial declarations are linked, `@ng-prism/core` gives decorators that do nothing, and the app's tsconfig `paths`
+ * are not followed: the libraries come from `node_modules`.
  *
  * @throws PrototypeSetupError when the bundle does not build, as when a library imports a package that is not installed.
  */
@@ -93,7 +101,7 @@ export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
         bundleRuntime(project, toolchain, sources),
         compileGlobalStyles(styleFiles, { root: project.root, includePaths: project.includePaths })
     ]);
-    const runtime = { ...bundle, css: styles.css, zone: project.zone, warnings: styles.warnings };
+    const runtime = { ...bundle, css: styles.css, zone: project.zone, warnings: [...bundle.warnings, ...styles.warnings] };
 
     writeCachedRuntime(workDir.cache, key, runtime);
     return { ...runtime, fromCache: false };
@@ -103,7 +111,7 @@ async function bundleRuntime(
     project: AngularProject,
     toolchain: Toolchain,
     sources: ComponentSource[]
-): Promise<{ js: string; modules: string[]; bundledPackages: string[] }> {
+): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'bundledPackages' | 'warnings'>> {
     // esbuild resolves symlinks and names the files of a bundle relative to the real path of its working folder (on
     // macOS, the temp folder in /var is /private/var): working from the real path, both compare.
     const root = realpathSync(project.root);
@@ -118,20 +126,26 @@ async function bundleRuntime(
     ]);
     // One cache for both builds: the second one links nothing again.
     const plugins = [showcaseStubPlugin, linkerPlugin(toolchain, new Map())];
-    const first = await bundle(root, modules, project.zone, setup, plugins);
-    const shared = await entryPointsInBundle(first.metafile, root);
-    const exposed = unique([...modules, ...shared.sort()]);
-    const result = exposed.length === modules.length ? first : await bundle(root, exposed, project.zone, setup, plugins);
+    const held = nodeModulesFiles((await bundle(root, { modules, files: new Map(), zone: project.zone, setup }, plugins)).metafile, root);
+    const exposed = unique([...modules, ...(await entryPointsIn(held, root)).sort()]);
+    const { files, warnings } = shareableFiles(held);
+    const result = await bundle(root, { modules: exposed, files, zone: project.zone, setup }, plugins);
 
-    return { js: result.outputFiles[0].text, modules: exposed, bundledPackages: [...packagesOf(result.metafile, root).keys()].sort() };
+    return {
+        js: result.outputFiles[0].text,
+        modules: exposed,
+        files: [...files.keys()].sort(),
+        bundledPackages: unique(nodeModulesFiles(result.metafile, root).map(packageDirOf)).sort(),
+        warnings
+    };
 }
 
 type Bundle = esbuild.BuildResult<{ write: false; metafile: true }>;
 
-async function bundle(root: string, modules: string[], zone: boolean, setup: CatalogSetup[], plugins: esbuild.Plugin[]): Promise<Bundle> {
+async function bundle(root: string, entry: RuntimeEntryInput, plugins: esbuild.Plugin[]): Promise<Bundle> {
     try {
         return await esbuild.build({
-            stdin: { contents: runtimeEntry(modules, zone, setup), resolveDir: root, sourcefile: 'ng-prism-runtime.js', loader: 'js' },
+            stdin: { contents: runtimeEntry(entry), resolveDir: root, sourcefile: 'ng-prism-runtime.js', loader: 'js' },
             ...BROWSER_RESOLUTION,
             absWorkingDir: root,
             bundle: true,
@@ -152,62 +166,34 @@ async function bundle(root: string, modules: string[], zone: boolean, setup: Cat
 }
 
 /**
- * The script of the runtime. `mount` bootstraps the prototype as an application of its own on an element in `host`,
- * with the providers in this order: the global error listeners, change detection as in the app, the setup of the
- * libraries (in the order of their catalogs), the providers of `ng-prism.prototype.ts` and those of the prototype.
+ * The files a prototype can take from the runtime, by key. A key that two files of the runtime have, as when a library
+ * brings a copy of a package of its own (`node_modules/lib/node_modules/dep`), is left out with a warning: an import
+ * that resolves to it could mean either copy.
  */
-function runtimeEntry(modules: string[], zone: boolean, setup: CatalogSetup[]): string {
-    const name = (specifier: string): string => `m${modules.indexOf(specifier)}`;
+function shareableFiles(held: string[]): { files: Map<string, string>; warnings: string[] } {
+    const byKey = new Map<string, string[]>();
 
-    return `${zone ? "import 'zone.js';\n" : ''}${modules.map((specifier) => `import * as ${name(specifier)} from ${JSON.stringify(specifier)};`).join('\n')}
-const modules = { ${modules.map((specifier) => `${JSON.stringify(specifier)}: ${name(specifier)}`).join(', ')} };
-const core = ${name('@angular/core')};
-const browser = ${name('@angular/platform-browser')};
-const ZONE = ${zone};
-const SETUP = ${JSON.stringify(setup)};
+    for (const file of held) {
+        const key = runtimeFileKey(file);
 
-function exported(from, name) {
-    const module = modules[from];
-    if (module === undefined || !(name in module)) {
-        throw new Error('The setup of a library names ' + name + ' from ' + from + ', which the runtime of the prototypes does not have.');
+        if (key !== undefined) byKey.set(key, [...(byKey.get(key) ?? []), file]);
     }
-    return module[name];
-}
 
-let current;
-let mounts = 0;
+    const files = new Map<string, string>();
+    const twice = new Map<string, Set<string>>();
 
-window.__prism = {
-    modules,
-    zone: ZONE,
-    async mount(prototype, config, host) {
-        const component = prototype && prototype.default;
-        if (typeof component !== 'function' || !component.ɵcmp) {
-            throw new Error('The prototype has no component as its default export.');
-        }
-        const providers = [
-            ...(typeof core.provideBrowserGlobalErrorListeners === 'function' ? [core.provideBrowserGlobalErrorListeners()] : []),
-            ZONE ? core.provideZoneChangeDetection({ eventCoalescing: true }) : core.provideZonelessChangeDetection(),
-            ...SETUP.map(({ provider, from, args = [] }) => exported(from, provider)(...args.map((arg) => exported(arg.from, arg.name)))),
-            ...((config && config.default && config.default.providers) || []),
-            ...(prototype.providers || [])
-        ];
-        const mount = ++mounts;
-        current?.destroy();
-        current = undefined;
-        const element = document.createElement(component.ɵcmp.selectors?.[0]?.[0] || 'ng-prism-prototype');
-        host.replaceChildren(element);
-        const app = await browser.createApplication({ providers });
-        // A later call has taken the host meanwhile.
-        if (mount !== mounts) {
-            app.destroy();
-            return;
-        }
-        current = app;
-        app.bootstrap(component, element);
+    for (const [key, paths] of byKey) {
+        if (paths.length === 1) files.set(key, paths[0]);
+        else twice.set(packageName(key), new Set([...(twice.get(packageName(key)) ?? []), ...paths.map(packageDirOf)]));
     }
-};
-`;
+
+    const warnings = [...twice].map(
+        ([name, dirs]) =>
+            `${name} is in the runtime of the prototypes twice (${[...dirs].sort().join(', ')}), as a library brings a copy of its own: a prototype takes` +
+            ` none of its files from the runtime, and the code of one copy does not see the services of the other. Install one version for all (npm dedupe).`
+    );
+
+    return { files, warnings };
 }
 
 /** Where esbuild finds each of `specifiers` from the app root, as the runtime build would. Unresolvable ones are left out. */
@@ -242,30 +228,36 @@ async function resolveSpecifiers(specifiers: string[], root: string): Promise<Ma
     return found;
 }
 
-/** The entry points of the bundled packages (as their `exports` name them) whose file is in the bundle. */
-async function entryPointsInBundle(metafile: esbuild.Metafile, root: string): Promise<string[]> {
-    const packages = packagesOf(metafile, root);
-    const files = new Set([...packages.values()].flat());
-    const candidates = [...packages.keys()].flatMap(entryPointsOf);
+/** The entry points of the packages of `held` (as their `exports` name them) whose file is one of `held`. */
+async function entryPointsIn(held: string[], root: string): Promise<string[]> {
+    const files = new Set(held);
+    const candidates = unique(held.map(packageDirOf)).flatMap(entryPointsOf);
     const resolved = await resolveSpecifiers(candidates, root);
 
     return candidates.filter((specifier) => files.has(resolved.get(specifier) ?? ''));
 }
 
-/** The files of the bundle by the folder of their package, for every file below `node_modules`. */
-function packagesOf(metafile: esbuild.Metafile, root: string): Map<string, string[]> {
-    const packages = new Map<string, string[]>();
+/** The files of the bundle below `node_modules`, absolute. */
+function nodeModulesFiles(metafile: esbuild.Metafile, root: string): string[] {
+    return (
+        Object.keys(metafile.inputs)
+            // `<stdin>`, and `namespace:path` of a module that a plugin made up, as the stub of @ng-prism/core.
+            .filter((input) => !input.startsWith('<') && !/^[\w-]+:/.test(input))
+            .map((input) => resolve(root, input))
+            .filter((file) => PACKAGE_DIR.test(file))
+    );
+}
 
-    for (const input of Object.keys(metafile.inputs)) {
-        // `<stdin>`, and `namespace:path` of a module that a plugin made up, as the stub of @ng-prism/core.
-        if (input.startsWith('<') || /^[\w-]+:/.test(input)) continue;
+function packageDirOf(file: string): string {
+    return PACKAGE_DIR.exec(file)?.[1] ?? file;
+}
 
-        const file = resolve(root, input);
-        const dir = PACKAGE_DIR.exec(file)?.[1];
-
-        if (dir !== undefined) packages.set(dir, [...(packages.get(dir) ?? []), file]);
-    }
-    return packages;
+/** The package of a file key: `@scope/name` or `name`. */
+function packageName(key: string): string {
+    return key
+        .split('/')
+        .slice(0, key.startsWith('@') ? 2 : 1)
+        .join('/');
 }
 
 /** The import specifiers of a package's entry points: each subpath of its `exports` without a wildcard, else its name. */

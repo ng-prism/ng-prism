@@ -1,5 +1,5 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
@@ -10,14 +10,17 @@ import { readPrototypeConfig } from '../app/prototype-config.js';
 import { loadToolchain } from '../app/toolchain.js';
 import { prepareWorkDir } from '../app/work-dir.js';
 import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
-import { librarySources } from '../sources/component-source.js';
+import { type ComponentSource, librarySources } from '../sources/component-source.js';
 import { globalsPlugin, linkerPlugin } from './esbuild-plugins.js';
+import { runtimeFileKey } from './runtime-file-key.js';
 import { buildRuntime, type Runtime, type RuntimeInput } from './runtime.js';
 
 let fixture: FixtureWorkspace;
 let input: RuntimeInput;
 /** Temp folders besides the fixture, removed at the end. */
 const temps: string[] = [];
+/** How many prototype files the specs wrote. */
+let prototypes = 0;
 
 function tempDir(prefix: string): string {
     const dir = makeTempDir(prefix);
@@ -60,6 +63,17 @@ interface Page {
     errors: string[];
 }
 
+/**
+ * Runs `code` as a classic script of the page, as the view runs the runtime and a prototype. Not by `eval`: a bundle
+ * that starts with "use strict" would keep its top-level `var __prismPrototype` to itself there.
+ */
+function runScript(dom: JSDOM, code: string): void {
+    const script = dom.window.document.createElement('script');
+
+    script.textContent = code;
+    dom.window.document.head.append(script);
+}
+
 function openPage(runtime: Runtime): Page {
     const virtualConsole = new VirtualConsole();
     const errors: string[] = [];
@@ -67,9 +81,9 @@ function openPage(runtime: Runtime): Page {
     virtualConsole.on('error', (...args: unknown[]) => errors.push(args.map(String).join(' ')));
     virtualConsole.on('jsdomError', (error: Error) => errors.push(error.message));
 
-    const dom = new JSDOM('<!doctype html><html><body><main></main></body></html>', { runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole });
+    const dom = new JSDOM('<!doctype html><html><body><main></main></body></html>', { runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole });
 
-    dom.window.eval(runtime.js);
+    runScript(dom, runtime.js);
     return {
         dom,
         prism: (dom.window as unknown as { __prism: PrismRuntimeGlobal }).__prism,
@@ -79,45 +93,84 @@ function openPage(runtime: Runtime): Page {
 }
 
 /**
- * A prototype as the compiler hands it to the view: a bundle that reads Angular and the libraries from the runtime.
- * Written here as a partial declaration, which the linker compiles, so that the test needs no compiler. Its component
- * shows the token `TITLE`, which its `providers` set to `title`, and the icon of fixture-lib.
+ * The source of a prototype module whose default export is the class `Prototype`, written as a partial declaration,
+ * which the linker compiles, so that the test needs no compiler. `body` comes first: imports, and the class.
  */
-async function loadPrototype(page: Page, runtime: Runtime, title: string): Promise<Record<string, unknown>> {
-    const dir = tempDir('runtime-prototype');
+function prototypeSource(body: string[], component: { selector: string; template: string; dependencies?: string }, rest: string[] = []): string {
     const version = input.toolchain.angularVersion;
 
-    write(
-        join(dir, 'prototype.mjs'),
+    return [
+        "import * as i0 from '@angular/core';",
+        ...body,
+        `Prototype.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: '12.0.0', version: '${version}', ngImport: i0, type: Prototype, deps: [], target: i0.ɵɵFactoryTarget.Component });`,
+        `Prototype.ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: '14.0.0', version: '${version}', type: Prototype, isStandalone: true,`,
+        `    selector: ${JSON.stringify(component.selector)}, ngImport: i0, template: ${JSON.stringify(component.template)}, dependencies: ${component.dependencies ?? '[]'} });`,
+        'export default Prototype;',
+        ...rest,
+        ''
+    ].join('\n');
+}
+
+/** A prototype that shows the token `TITLE`, which its `providers` set to `title`, and the icon of fixture-lib. */
+function titlePrototype(title: string): string {
+    return prototypeSource(
         [
-            "import * as i0 from '@angular/core';",
             "import { IconComponent } from 'fixture-lib/icons';",
             "export const TITLE = new i0.InjectionToken('TITLE');",
             'export class Prototype {',
             '    title = i0.inject(TITLE);',
             '    constructor() { i0.inject(i0.DestroyRef).onDestroy(() => { globalThis.destroyed = (globalThis.destroyed ?? 0) + 1; }); }',
-            '}',
-            `Prototype.ɵfac = i0.ɵɵngDeclareFactory({ minVersion: '12.0.0', version: '${version}', ngImport: i0, type: Prototype, deps: [], target: i0.ɵɵFactoryTarget.Component });`,
-            `Prototype.ɵcmp = i0.ɵɵngDeclareComponent({ minVersion: '14.0.0', version: '${version}', type: Prototype, isStandalone: true, selector: 'proto-root', ngImport: i0,`,
-            '    template: \'<h1>{{ title }}</h1><lib-icon name="heart" />\',',
-            "    dependencies: [{ kind: 'component', type: IconComponent, selector: 'lib-icon', inputs: ['name'] }] });",
-            'export default Prototype;',
-            `export const providers = [{ provide: TITLE, useValue: ${JSON.stringify(title)} }];`,
-            ''
-        ].join('\n')
+            '}'
+        ],
+        {
+            selector: 'proto-root',
+            template: '<h1>{{ title }}</h1><lib-icon name="heart" />',
+            dependencies: "[{ kind: 'component', type: IconComponent, selector: 'lib-icon', inputs: ['name'] }]"
+        },
+        [`export const providers = [{ provide: TITLE, useValue: ${JSON.stringify(title)} }];`]
     );
+}
+
+/** A prototype that takes a value from RxJS through `toSignal` of `@angular/core/rxjs-interop`, which the runtime does not hold. */
+const SIGNAL_PROTOTYPE_BODY = [
+    "import { toSignal } from '@angular/core/rxjs-interop';",
+    "import { of } from 'rxjs';",
+    'export class Prototype {',
+    "    value = toSignal(of('from RxJS'), { requireSync: true });",
+    '}'
+];
+
+/**
+ * A prototype as the compiler hands it to the view: a bundle that takes every module and every file the runtime holds
+ * from it, and bundles the rest. `inputs` are the files it bundled, absolute.
+ */
+async function bundlePrototype(runtime: Runtime, source: string): Promise<{ js: string; inputs: string[] }> {
+    // In the work folder of the app, as the compiler writes a prototype, so that imports resolve through its node_modules.
+    const dir = realpathSync(input.workDir.work);
+    const file = join(dir, `prototype-${(prototypes += 1)}.mjs`);
+
+    write(file, source);
 
     const result = await esbuild.build({
-        entryPoints: [join(dir, 'prototype.mjs')],
+        entryPoints: [file],
+        absWorkingDir: dir,
         bundle: true,
         format: 'iife',
         globalName: '__prismPrototype',
         write: false,
+        metafile: true,
         logLevel: 'silent',
-        plugins: [globalsPlugin(new Set(runtime.modules)), linkerPlugin(input.toolchain, new Map())]
+        plugins: [globalsPlugin(new Set(runtime.modules), new Set(runtime.files)), linkerPlugin(input.toolchain, new Map())]
     });
 
-    page.dom.window.eval(result.outputFiles[0].text);
+    // Without the made-up modules of the plugins, such as `ng-prism-runtime:modules:@angular/core`.
+    const inputs = Object.keys(result.metafile.inputs).filter((path) => !/^[\w-]+:/.test(path));
+
+    return { js: result.outputFiles[0].text, inputs: inputs.map((path) => resolve(dir, path)) };
+}
+
+async function loadPrototype(page: Page, runtime: Runtime, source: string): Promise<Record<string, unknown>> {
+    runScript(page.dom, (await bundlePrototype(runtime, source)).js);
     return (page.dom.window as unknown as { __prismPrototype: Record<string, unknown> }).__prismPrototype;
 }
 
@@ -141,6 +194,31 @@ describe('buildRuntime', () => {
 
     it('replaces @ng-prism/core with decorators that do nothing', async () => {
         expect((await buildRuntime(input)).bundledPackages.some((dir) => dir.includes('@ng-prism/core'))).toBe(false);
+    });
+
+    it('exposes every file of node_modules it bundles by its key, the chunks of Angular included', async () => {
+        const { files } = await buildRuntime(input);
+
+        expect(files).toEqual(expect.arrayContaining(['@angular/core/fesm2022/core.mjs', 'fixture-lib/icons/index.js', 'fixture-shared/index.js']));
+        expect(files.filter((key) => /^@angular\/core\/fesm2022\/_[^/]+-chunk\.mjs$/.test(key)).length).toBeGreaterThan(0);
+        expect(files).toEqual([...files].sort());
+    });
+
+    it('shares no file of a package that is in it twice, and says so', async () => {
+        const nested = join(fixture.root, 'node_modules/fixture-lib/node_modules/fixture-shared');
+
+        // fixture-lib brings a copy of its own, and another library uses the one of the app.
+        cpSync(join(fixture.root, 'node_modules/fixture-shared'), nested, { recursive: true });
+        try {
+            const other: ComponentSource = { kind: 'library', name: 'other-lib', runtimeModules: ['fixture-shared'], setup: [], styles: [] };
+            const { files, warnings } = await buildRuntime(variant({ sources: [...input.sources, other] }));
+
+            expect(files).not.toContain('fixture-shared/index.js');
+            expect(files).toContain('fixture-lib/icons/index.js');
+            expect(warnings).toEqual(expect.arrayContaining([expect.stringMatching(/fixture-shared is in the runtime of the prototypes twice/)]));
+        } finally {
+            rmSync(join(fixture.root, 'node_modules/fixture-lib/node_modules'), { recursive: true, force: true });
+        }
     });
 
     it('reuses the cached runtime when nothing changed', async () => {
@@ -200,8 +278,28 @@ describe('the runtime in the page', () => {
 
     afterEach(() => page.dom.window.close());
 
+    it('leaves nothing of @angular/core to a prototype that the runtime holds, such as the chunks of rxjs-interop', async () => {
+        const { js, inputs } = await bundlePrototype(runtime, prototypeSource(SIGNAL_PROTOTYPE_BODY, { selector: 'proto-signal', template: '<p>{{ value() }}</p>' }));
+        const core = inputs.map((path) => runtimeFileKey(path)).filter((key) => key?.startsWith('@angular/core/'));
+
+        // rxjs-interop.mjs itself is in no part of the runtime, so the prototype bundles it, and only it.
+        expect(core).toEqual(['@angular/core/fesm2022/rxjs-interop.mjs']);
+        expect(js).toMatch(/window\.__prism\.files\["@angular\/core\/fesm2022\/_[^"]+-chunk\.mjs"\]/);
+    });
+
+    it('runs a prototype whose toSignal shares the injection context with the runtime', async () => {
+        const prototype = await loadPrototype(page, runtime, prototypeSource(SIGNAL_PROTOTYPE_BODY, { selector: 'proto-signal', template: '<p>{{ value() }}</p>' }));
+
+        await page.prism.mount(prototype, undefined, page.host);
+        await rendered(page);
+
+        // A second copy of inject() and DestroyRef would fail with NG0203 here.
+        expect(page.host.querySelector('p')?.textContent).toBe('from RxJS');
+        expect(page.errors).toEqual([]);
+    });
+
     it('bootstraps the default export with the setup of the libraries, then the providers of the config and of the prototype', async () => {
-        const prototype = await loadPrototype(page, runtime, 'From the prototype');
+        const prototype = await loadPrototype(page, runtime, titlePrototype('From the prototype'));
 
         await page.prism.mount(prototype, { default: { providers: [{ provide: prototype['TITLE'], useValue: 'From the config' }] } }, page.host);
         await rendered(page);
@@ -216,7 +314,7 @@ describe('the runtime in the page', () => {
     });
 
     it('takes the providers of the config when the prototype has none for the token', async () => {
-        const prototype = await loadPrototype(page, runtime, 'unused');
+        const prototype = await loadPrototype(page, runtime, titlePrototype('unused'));
 
         await page.prism.mount({ ...prototype, providers: [] }, { default: { providers: [{ provide: prototype['TITLE'], useValue: 'From the config' }] } }, page.host);
         await rendered(page);
@@ -225,8 +323,8 @@ describe('the runtime in the page', () => {
     });
 
     it('replaces the prototype it mounted before', async () => {
-        await page.prism.mount(await loadPrototype(page, runtime, 'First'), undefined, page.host);
-        await page.prism.mount(await loadPrototype(page, runtime, 'Second'), undefined, page.host);
+        await page.prism.mount(await loadPrototype(page, runtime, titlePrototype('First')), undefined, page.host);
+        await page.prism.mount(await loadPrototype(page, runtime, titlePrototype('Second')), undefined, page.host);
         await rendered(page);
 
         expect(page.host.querySelectorAll('proto-root')).toHaveLength(1);
@@ -256,7 +354,7 @@ describe('the runtime with zone.js', () => {
         const page = openPage(runtime);
 
         try {
-            await page.prism.mount(await loadPrototype(page, runtime, 'With zone.js'), undefined, page.host);
+            await page.prism.mount(await loadPrototype(page, runtime, titlePrototype('With zone.js')), undefined, page.host);
             await rendered(page);
 
             expect('Zone' in page.dom.window).toBe(true);

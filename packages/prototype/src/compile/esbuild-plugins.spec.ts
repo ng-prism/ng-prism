@@ -84,7 +84,50 @@ describe('globalsPlugin', () => {
         expect(code).toContain('window.__prism.modules["@angular/core"]');
         expect(code).toContain('var other = "bundled"');
     });
+
+    // An .mjs file is what esbuild treats as Node's ES modules, which take the whole CommonJS object as the default.
+    it.each(['js', 'mjs'])('hands a .%s file the default and the named exports of a runtime module, the named ones live', async (extension) => {
+        let named = 'first';
+        const lib = Object.defineProperties({}, { default: { value: 'the default', enumerable: true }, named: { get: () => named, enumerable: true } });
+
+        write(
+            join(dir, `entry.${extension}`),
+            "import value, { named } from 'lib';\nimport * as all from 'lib';\nexport const read = () => [value, named, all.named];\n"
+        );
+
+        const code = await bundle(`entry.${extension}`, [globalsPlugin(new Set(['lib']))]);
+        const { read } = await runWith({ modules: { lib }, files: {} }, code);
+
+        named = 'second';
+        expect(read()).toEqual(['the default', 'second', 'second']);
+    });
+
+    it('takes a file that the runtime holds from window.__prism.files, as the import resolves', async () => {
+        write(join(dir, 'node_modules/shared/package.json'), { name: 'shared', version: '1.0.0', type: 'module', exports: './index.js' });
+        write(join(dir, 'node_modules/shared/index.js'), "export { chunk } from './chunk.js';\nexport const own = 'bundled own';\n");
+        write(join(dir, 'node_modules/shared/chunk.js'), "export const chunk = 'bundled chunk';\n");
+        write(join(dir, 'entry.js'), "import { chunk, own } from 'shared';\nexport const read = () => [chunk, own];\n");
+
+        const code = await bundle('entry.js', [globalsPlugin(new Set(), new Set(['shared/chunk.js']))]);
+        const { read } = await runWith({ modules: {}, files: { 'shared/chunk.js': { chunk: 'from the runtime' } } }, code);
+
+        expect(code).toContain('window.__prism.files["shared/chunk.js"]');
+        expect(code).not.toContain('bundled chunk');
+        expect(read()).toEqual(['from the runtime', 'bundled own']);
+    });
 });
+
+/** Runs an ES module bundle with `prism` as `window.__prism`, as the runtime in the page provides it, and returns its exports. */
+async function runWith(prism: { modules: Record<string, unknown>; files: Record<string, unknown> }, code: string): Promise<{ read: () => unknown[] }> {
+    const scope = globalThis as { window?: unknown };
+
+    scope.window = { __prism: prism };
+    try {
+        return await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+    } finally {
+        delete scope.window;
+    }
+}
 
 describe('linkerPlugin', () => {
     let toolchain: Toolchain;

@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import type { Plugin } from 'esbuild';
 import type { Toolchain } from '../app/toolchain.js';
+import { runtimeFileKey } from './runtime-file-key.js';
 
 /**
  * The decorators that `@ng-prism/core` exports at runtime. A library built without ng-prism-strip still calls them, and
@@ -10,7 +11,10 @@ import type { Toolchain } from '../app/toolchain.js';
 export const SHOWCASE_DECORATORS = ['Showcase'] as const;
 
 const STUB_NAMESPACE = 'ng-prism-showcase-stub';
-const GLOBALS_NAMESPACE = 'ng-prism-runtime-module';
+/** An ES module that stands for a module or file of the runtime, at a path of {@link runtimePath}. */
+const RUNTIME_NAMESPACE = 'ng-prism-runtime';
+/** The object of the runtime behind it, at the same path. */
+const RUNTIME_OBJECT_NAMESPACE = 'ng-prism-runtime-object';
 
 /** A file that a library compiled partially carries: the linker turns these declarations into Angular's definitions. */
 const PARTIAL_DECLARATION = 'ɵɵngDeclare';
@@ -72,18 +76,65 @@ export const showcaseStubPlugin: Plugin = {
 };
 
 /**
- * Takes each bare import whose specifier is in `modules` from the runtime in the page (`window.__prism.modules`)
- * instead of bundling it, so that a prototype uses the one Angular and the one copy of each library there.
+ * Takes what the runtime in the page holds from it instead of bundling it, so that a prototype uses the one Angular
+ * and the one copy of each library there: a bare import whose specifier is in `modules` from `window.__prism.modules`,
+ * and any other import whose file, resolved as usual, has a key in `files` (see {@link runtimeFileKey}) from
+ * `window.__prism.files`. That covers a file the runtime reached by another way, such as a chunk that an entry point of
+ * a package shares with one in the runtime.
+ *
+ * The importer gets an ES module with the default export and the named ones (live) of the runtime's module, so that a
+ * default import works from an `.mjs` file too, which esbuild would otherwise hand a CommonJS module as a whole.
  */
-export function globalsPlugin(modules: ReadonlySet<string>): Plugin {
+export function globalsPlugin(modules: ReadonlySet<string>, files: ReadonlySet<string> = new Set()): Plugin {
+    const resolving = Symbol('resolving');
+
     return {
         name: 'ng-prism-runtime-globals',
         setup(build) {
-            build.onResolve({ filter: /^[^./]/ }, ({ path }) => (modules.has(path) ? { path, namespace: GLOBALS_NAMESPACE } : undefined));
-            build.onLoad({ filter: /.*/, namespace: GLOBALS_NAMESPACE }, ({ path }) => ({
-                contents: `module.exports = window.__prism.modules[${JSON.stringify(path)}];`,
+            build.onResolve({ filter: /.*/ }, async ({ path, kind, importer, namespace, resolveDir, pluginData }) => {
+                // The import of the module's object in the ES module that stands for a runtime module.
+                if (namespace === RUNTIME_NAMESPACE) return { path, namespace: RUNTIME_OBJECT_NAMESPACE };
+                if (pluginData === resolving || kind === 'entry-point') return undefined;
+                if (modules.has(path)) return { path: runtimePath('modules', path), namespace: RUNTIME_NAMESPACE };
+                if (files.size === 0) return undefined;
+
+                const resolved = await build.resolve(path, { kind, importer, namespace, resolveDir, pluginData: resolving });
+                const key = resolved.errors.length === 0 && resolved.namespace === 'file' ? runtimeFileKey(resolved.path) : undefined;
+
+                return key !== undefined && files.has(key) ? { path: runtimePath('files', key), namespace: RUNTIME_NAMESPACE } : undefined;
+            });
+            build.onLoad({ filter: /.*/, namespace: RUNTIME_NAMESPACE }, ({ path }) => ({
+                contents: `import * as source from ${JSON.stringify(path)};\nexport * from ${JSON.stringify(path)};\nexport default source.default;\n`,
                 loader: 'js'
             }));
+            build.onLoad({ filter: /.*/, namespace: RUNTIME_OBJECT_NAMESPACE }, ({ path }) => ({ contents: runtimeObject(path), loader: 'js' }));
         }
     };
+}
+
+type RuntimeTable = 'modules' | 'files';
+
+/** What follows the key in the path of a stand-in: no stand-in may end in `.mjs` (or `.js`), which esbuild reads as its kind of module. */
+const STAND_IN_SUFFIX = ' (runtime)';
+
+/** The path of the stand-in for an entry of `window.__prism.modules` or `.files`: `modules:<specifier> (runtime)`. */
+function runtimePath(table: RuntimeTable, key: string): string {
+    return `${table}:${key}${STAND_IN_SUFFIX}`;
+}
+
+/**
+ * The module of the runtime at a path of {@link runtimePath}, as a CommonJS module that says it is an ES module
+ * (`__esModule`), with the property descriptors of the namespace, so that its getters stay live bindings.
+ */
+function runtimeObject(path: string): string {
+    const separator = path.indexOf(':');
+    const table = path.slice(0, separator);
+    const key = JSON.stringify(path.slice(separator + 1, path.length - STAND_IN_SUFFIX.length));
+
+    return [
+        `var source = window.__prism.${table}[${key}];`,
+        `if (source === undefined) throw new Error("The runtime of the prototypes has no " + ${JSON.stringify(table === 'modules' ? 'module' : 'file')} + " " + ${key} + ".");`,
+        'module.exports = Object.defineProperties({ __esModule: true }, Object.getOwnPropertyDescriptors(source));',
+        ''
+    ].join('\n');
 }
