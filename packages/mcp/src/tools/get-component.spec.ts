@@ -1,7 +1,9 @@
-import type { CatalogComponent } from '@ng-prism/core/catalog';
+import type { CatalogComponent, CatalogInput, PrismCatalog } from '@ng-prism/core/catalog';
 import { component, discovered, emptyCatalog, testLibCatalog, unionInput } from '../__test-utils__/catalogs.js';
 import { isToolError } from './entries.js';
 import { getComponent, MAX_UNION_VALUES } from './get-component.js';
+
+type CatalogType = PrismCatalog['types'][number];
 
 const testLib = [discovered(testLibCatalog())];
 
@@ -147,6 +149,125 @@ describe('getComponent', () => {
             getComponent([discovered(catalog)], { name: 'ic-icon' });
 
             expect(catalog.components[0].inputs[0].values).toHaveLength(40);
+        });
+    });
+
+    describe('linked types', () => {
+        /** A type of the catalog `lib` whose properties have the types that `links` name. */
+        function typeDoc(name: string, links: string[] = [], extra: Partial<CatalogType> = {}): CatalogType {
+            return {
+                id: `${name}@lib`,
+                name,
+                kind: 'interface',
+                importPath: 'lib',
+                tags: {},
+                properties: links.map((link, i) => ({ name: `p${i}`, type: { text: link, links: [link] }, readonly: false, tags: {} })),
+                ...extra
+            };
+        }
+
+        function typedInput(name: string, ...links: string[]): CatalogInput {
+            return { name, type: 'object', required: false, typeRef: { text: 'T', links } };
+        }
+
+        function typesOf(components: CatalogComponent[], types: CatalogType[], name: string): string[] {
+            const result = entryOf(getComponent([discovered(emptyCatalog('lib', { components, types }))], { name }));
+
+            return (result as unknown as { types: CatalogType[] }).types.map(({ id }) => id);
+        }
+
+        it('returns the type an input links to and the type that one links to', () => {
+            const types = [typeDoc('Options', ['Position@lib']), typeDoc('Position'), typeDoc('Unrelated')];
+
+            expect(typesOf([component('BoxComponent', 'lib-box', { inputs: [typedInput('options', 'Options@lib')] })], types, 'lib-box')).toEqual([
+                'Options@lib',
+                'Position@lib'
+            ]);
+        });
+
+        it('returns the types themselves, as the catalog has them', () => {
+            const types = [typeDoc('Options', [], { description: 'What the box takes.', union: ['a', 'b'] })];
+            const result = getComponent(
+                [discovered(emptyCatalog('lib', { types, components: [component('BoxComponent', 'lib-box', { inputs: [typedInput('options', 'Options@lib')] })] }))],
+                {
+                    name: 'lib-box'
+                }
+            );
+
+            expect((result as unknown as { types: CatalogType[] }).types).toEqual(types);
+        });
+
+        it('reaches the types of outputs, methods and parts, each once, the entry first and then what those types link to', () => {
+            const box = component('BoxComponent', 'lib-box', {
+                inputs: [typedInput('a', 'A@lib', 'C@lib')],
+                outputs: [{ name: 'changed', payload: { text: 'D', links: ['D@lib', 'A@lib'] } }],
+                methods: [
+                    {
+                        name: 'open',
+                        params: [{ name: 'x', type: { text: 'E', links: ['E@lib'] }, optional: false }],
+                        returnType: { text: 'F', links: ['F@lib'] },
+                        tags: {}
+                    }
+                ],
+                parts: [component('ItemComponent', 'lib-item', { partOf: 'lib-box', inputs: [typedInput('g', 'G@lib')] })]
+            });
+            const types = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((name) => typeDoc(name, name === 'A' ? ['B@lib'] : []));
+
+            expect(typesOf([box], types, 'lib-box')).toEqual(['A@lib', 'C@lib', 'D@lib', 'E@lib', 'F@lib', 'G@lib', 'B@lib']);
+        });
+
+        it('returns the types of a part when the part is asked for', () => {
+            const box = component('BoxComponent', 'lib-box', {
+                parts: [component('ItemComponent', 'lib-item', { partOf: 'lib-box', inputs: [typedInput('g', 'G@lib')] })]
+            });
+
+            expect(typesOf([box], [typeDoc('G'), typeDoc('H')], 'lib-item')).toEqual(['G@lib']);
+        });
+
+        it('stops at a cycle and skips an id the catalog has no type for', () => {
+            const types = [typeDoc('A', ['B@lib']), typeDoc('B', ['A@lib', 'Missing@lib'])];
+
+            expect(typesOf([component('BoxComponent', 'lib-box', { inputs: [typedInput('a', 'A@lib', 'Missing@lib')] })], types, 'lib-box')).toEqual(['A@lib', 'B@lib']);
+        });
+
+        it('does not cut the unions of a type', () => {
+            const union = Array.from({ length: 40 }, (_, i) => `'v${i}'`);
+            const result = getComponent(
+                [
+                    discovered(
+                        emptyCatalog('lib', {
+                            types: [typeDoc('Big', [], { union })],
+                            components: [component('BoxComponent', 'lib-box', { inputs: [typedInput('a', 'Big@lib')] })]
+                        })
+                    )
+                ],
+                {
+                    name: 'lib-box'
+                }
+            );
+
+            expect((result as unknown as { types: CatalogType[] }).types[0].union).toEqual(union);
+        });
+
+        it('returns no types for an entry without links', () => {
+            const result = getComponent([discovered(emptyCatalog('lib', { types: [typeDoc('A')], components: [component('BoxComponent', 'lib-box')] }))], {
+                name: 'lib-box'
+            });
+
+            expect(result).toMatchObject({ className: 'BoxComponent', types: [] });
+        });
+
+        it('returns the types of a service and a component of the demo library', () => {
+            expect((entryOf(getComponent(testLib, { name: 'ButtonComponent' })) as unknown as { types: CatalogType[] }).types.map(({ id }) => id)).toEqual([
+                'ButtonVariantType@test-lib'
+            ]);
+
+            const ids = (entryOf(getComponent(testLib, { name: 'NotificationService' })) as unknown as { types: CatalogType[] }).types.map(({ id }) => id);
+
+            expect(ids).toEqual(
+                expect.arrayContaining(['NotificationOptions@test-lib', 'NotificationRef@test-lib', 'NotificationConfig@test-lib', 'NotificationPosition@test-lib'])
+            );
+            expect(new Set(ids).size).toBe(ids.length);
         });
     });
 

@@ -3,6 +3,7 @@ import * as z from 'zod/v4';
 import { findCatalogs } from './discovery/find-catalogs.js';
 import { buildInstructions } from './instructions.js';
 import { checkTemplateTool } from './tools/check-template.js';
+import { isToolError } from './tools/entries.js';
 import { getComponent, MAX_UNION_VALUES } from './tools/get-component.js';
 import { getGuide } from './tools/get-guide.js';
 import { listLibraries } from './tools/list-libraries.js';
@@ -18,9 +19,13 @@ export interface ServerOptions {
 /** Every tool only reads: catalogs and guide files, never anything else. */
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 
-/** A tool's answer: one text content, with compact JSON, or with the Markdown of a guide. */
-function text(answer: string | object): { content: [{ type: 'text'; text: string }] } {
-    return { content: [{ type: 'text', text: typeof answer === 'string' ? answer : JSON.stringify(answer) }] };
+/**
+ * A tool's answer: one text content, with compact JSON, or with the Markdown of a guide. An answer that is an error
+ * (`{ error, ... }`, with what the agent needs to ask again) is flagged with `isError`, and is still a result, not an
+ * exception.
+ */
+function text(answer: string | object): { content: [{ type: 'text'; text: string }]; isError?: true } {
+    return { content: [{ type: 'text', text: typeof answer === 'string' ? answer : JSON.stringify(answer) }], ...(isToolError(answer) && { isError: true as const }) };
 }
 
 /**
@@ -61,7 +66,7 @@ export function createServer({ root, version }: ServerOptions): McpServer {
     server.registerTool(
         'get_component',
         {
-            description: `Get the catalog entry of a component, directive, service or pipe: import path, inputs with their types and values, outputs, content slots, parts, usage examples with the classes they import, status. Name it by class (\`ButtonComponent\`), selector (\`lib-button\`) or title, ignoring case; pass \`library\` when several libraries have the same name. A union input with more than ${MAX_UNION_VALUES} values lists the first ${MAX_UNION_VALUES} and gives \`valuesTotal\`: use search to find out whether a value exists.`,
+            description: `Get the catalog entry of a component, directive, service or pipe: import path, inputs with their types and values, outputs, content slots, parts, usage examples with the classes they import, status. Name it by class (\`ButtonComponent\`), selector (\`lib-button\`) or title, ignoring case; pass \`library\` when several libraries have the same name. A union input with more than ${MAX_UNION_VALUES} values lists the first ${MAX_UNION_VALUES} and gives \`valuesTotal\`: use search to find out whether a value exists. \`types\` holds the exported types the entry reaches through the \`links\` of its type references (an input, an output's payload, the parameters and results of methods), those types' own links followed in turn; it is \`[]\` when the entry reaches none.`,
             inputSchema: z.object({
                 name: z.string().describe('The class name, a selector or the title.'),
                 library: z.string().optional().describe('The library, by the name list_libraries gives. Needed only when the name is ambiguous.')

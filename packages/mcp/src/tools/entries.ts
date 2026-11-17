@@ -1,4 +1,4 @@
-import type { CatalogComponent, CatalogInput, CatalogPipe, CatalogService } from '@ng-prism/core/catalog';
+import type { CatalogComponent, CatalogInput, CatalogPipe, CatalogService, PrismCatalog } from '@ng-prism/core/catalog';
 import type { DiscoveredCatalog } from '../discovery/find-catalogs.js';
 
 /** What a tool answers with when it cannot do what it was asked: a normal result, with what the agent needs to ask again. */
@@ -32,6 +32,8 @@ export interface Entry extends Candidate {
     inputs: CatalogInput[];
     /** The name a pipe has in templates. */
     pipeName?: string;
+    /** The catalog the entry is from, whose `types` its type references link to. */
+    catalog: PrismCatalog;
     /** The catalog's own object, which a tool must not change. */
     source: CatalogComponent | CatalogService | CatalogPipe;
 }
@@ -42,19 +44,17 @@ export interface Entry extends Candidate {
  */
 export function entriesOf(catalogs: DiscoveredCatalog[]): Entry[] {
     return catalogs.flatMap(({ catalog }) => {
-        const library = catalog.library.name;
-
         return [
-            ...(catalog.components ?? []).flatMap((component) => [component, ...(component.parts ?? [])]).map((component) => componentEntry(library, component)),
-            ...(catalog.services ?? []).map((service) => serviceEntry(library, service)),
-            ...(catalog.pipes ?? []).map((pipe) => pipeEntry(library, pipe))
+            ...(catalog.components ?? []).flatMap((component) => [component, ...(component.parts ?? [])]).map((component) => componentEntry(catalog, component)),
+            ...(catalog.services ?? []).map((service) => serviceEntry(catalog, service)),
+            ...(catalog.pipes ?? []).map((pipe) => pipeEntry(catalog, pipe))
         ];
     });
 }
 
-function componentEntry(library: string, component: CatalogComponent): Entry {
+function componentEntry(catalog: PrismCatalog, component: CatalogComponent): Entry {
     return {
-        library,
+        library: catalog.library.name,
         kind: component.kind ?? 'component',
         className: component.className,
         selector: component.selector,
@@ -64,13 +64,14 @@ function componentEntry(library: string, component: CatalogComponent): Entry {
         ...(component.category !== undefined && { category: component.category }),
         tags: component.tags ?? [],
         inputs: component.inputs ?? [],
+        catalog,
         source: component
     };
 }
 
-function serviceEntry(library: string, service: CatalogService): Entry {
+function serviceEntry(catalog: PrismCatalog, service: CatalogService): Entry {
     return {
-        library,
+        library: catalog.library.name,
         kind: 'service',
         className: service.className,
         title: service.title ?? service.className,
@@ -78,13 +79,14 @@ function serviceEntry(library: string, service: CatalogService): Entry {
         ...(service.description !== undefined && { description: service.description }),
         tags: service.tags ?? [],
         inputs: [],
+        catalog,
         source: service
     };
 }
 
-function pipeEntry(library: string, pipe: CatalogPipe): Entry {
+function pipeEntry(catalog: PrismCatalog, pipe: CatalogPipe): Entry {
     return {
-        library,
+        library: catalog.library.name,
         kind: 'pipe',
         className: pipe.className,
         title: pipe.title ?? pipe.className,
@@ -93,6 +95,7 @@ function pipeEntry(library: string, pipe: CatalogPipe): Entry {
         tags: pipe.tags ?? [],
         inputs: [],
         pipeName: pipe.pipeName,
+        catalog,
         source: pipe
     };
 }

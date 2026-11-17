@@ -1,4 +1,4 @@
-import type { CatalogComponent, CatalogInput } from '@ng-prism/core/catalog';
+import type { CatalogComponent, CatalogInput, PrismCatalog } from '@ng-prism/core/catalog';
 import type { DiscoveredCatalog } from '../discovery/find-catalogs.js';
 import { candidateOf, catalogsOfLibrary, entriesOf, type Entry, type EntryKind, isToolError, type ToolError } from './entries.js';
 import { search } from './search.js';
@@ -9,8 +9,14 @@ export const MAX_UNION_VALUES = 30;
 /** How many close entries an unknown name is answered with. */
 const MAX_SUGGESTIONS = 5;
 
-/** The catalog entry of a component, directive, service or pipe, with its library and kind added and long unions cut. */
-export type ComponentResult = { library: string; kind: EntryKind } & Record<string, unknown>;
+/**
+ * The catalog entry of a component, directive, service or pipe, with its library and kind added and long unions cut,
+ * and the `types` it reaches (empty when it reaches none).
+ */
+export type ComponentResult = { library: string; kind: EntryKind; types: CatalogType[] } & Record<string, unknown>;
+
+/** An exported type of the catalog, which the `links` of a type reference name by id. */
+type CatalogType = PrismCatalog['types'][number];
 
 /** An input whose union was cut: `values` holds the first {@link MAX_UNION_VALUES} of `valuesTotal`. */
 type CutInput = CatalogInput & { valuesTotal?: number; valuesNote?: string };
@@ -70,8 +76,43 @@ function titleNames({ title }: Entry): string[] {
     return [title];
 }
 
-function resultOf({ library, kind, source }: Entry): ComponentResult {
-    return { library, kind, ...(kind === 'component' || kind === 'directive' ? cutUnions(source as CatalogComponent) : source) };
+function resultOf({ library, kind, source, catalog }: Entry): ComponentResult {
+    return { library, kind, ...(kind === 'component' || kind === 'directive' ? cutUnions(source as CatalogComponent) : source), types: linkedTypes(catalog, source) };
+}
+
+/**
+ * The types of the catalog that `source` reaches: those named in the `links` of any type reference in it (an input's
+ * type, an output's payload, the parameters and return types of methods, the setup of a service or pipe, the parts),
+ * then those that these types link to in turn, each once, in the order they are first reached. An id the catalog has
+ * no type for is skipped.
+ */
+function linkedTypes(catalog: PrismCatalog, source: object): CatalogType[] {
+    const byId = new Map((catalog.types ?? []).map((type) => [type.id, type]));
+    const queue = linksIn(source);
+    const reached = new Map<string, CatalogType>();
+
+    for (let i = 0; i < queue.length; i++) {
+        const type = byId.get(queue[i]);
+
+        if (type === undefined || reached.has(type.id)) continue;
+
+        reached.set(type.id, type);
+        queue.push(...linksIn(type));
+    }
+    return [...reached.values()];
+}
+
+/** The ids in every `links` array inside `value`, in the order they are met. */
+function linksIn(value: unknown, ids: string[] = []): string[] {
+    if (Array.isArray(value)) {
+        for (const item of value) linksIn(item, ids);
+    } else if (typeof value === 'object' && value !== null) {
+        for (const [key, child] of Object.entries(value)) {
+            if (key === 'links' && Array.isArray(child)) ids.push(...child.filter((id): id is string => typeof id === 'string'));
+            else linksIn(child, ids);
+        }
+    }
+    return ids;
 }
 
 /** The component with the unions of its inputs, and of its parts' inputs, cut to {@link MAX_UNION_VALUES}. The catalog's own objects stay as they are. */

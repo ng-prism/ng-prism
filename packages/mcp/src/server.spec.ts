@@ -113,6 +113,24 @@ describe('createServer', () => {
         expect(button.examples.length).toBeGreaterThan(0);
     });
 
+    it('returns the types an entry reaches with get_component', async () => {
+        installCatalog(root, testLibCatalog());
+
+        const service = await call('get_component', { name: 'NotificationService' });
+        const button = await call('get_component', { name: 'lib-button' });
+
+        expect(service.types.map((type: { id: string }) => type.id)).toEqual(expect.arrayContaining(['NotificationOptions@test-lib', 'NotificationRef@test-lib']));
+        expect(button.types.map((type: { id: string }) => type.id)).toEqual(['ButtonVariantType@test-lib']);
+    });
+
+    it('describes the types of get_component in its description', async () => {
+        const { tools } = await (await connect()).listTools();
+        const description = tools.find(({ name }) => name === 'get_component')?.description ?? '';
+
+        expect(description).toMatch(/`types`/);
+        expect(description).toMatch(/`\[\]`/);
+    });
+
     it('cuts a union of 40 values to 30 and says how many there are', async () => {
         const values = Array.from({ length: 40 }, (_, i) => `icon_${i}`);
 
@@ -148,19 +166,82 @@ describe('createServer', () => {
         expect(findings).toEqual([expect.objectContaining({ rule: 'missing-import', severity: 'error' })]);
     });
 
-    it('answers an unknown component, library and guide with a message, not a failure', async () => {
-        installCatalog(root, testLibCatalog());
-
-        const results = [
-            await callRaw('get_component', { name: 'zzzzzz' }),
-            await callRaw('get_component', { name: 'lib-button', library: 'nope' }),
-            await callRaw('get_guide', { library: 'test-lib', id: 'nope' })
-        ];
-
-        for (const result of results) {
-            expect(result.isError).toBeFalsy();
-            expect(JSON.parse(textOf(result))).toEqual(expect.objectContaining({ error: expect.any(String) }));
+    describe('errors', () => {
+        function twinCatalogs(): void {
+            installCatalog(root, emptyCatalog('lib-a', { components: [component('ButtonComponent', 'a-button')] }));
+            installCatalog(root, emptyCatalog('lib-b', { components: [component('ButtonComponent', 'b-button')] }));
         }
+
+        it('flags an unknown component, library and guide with isError, and still answers with a message and what to ask next', async () => {
+            installCatalog(root, testLibCatalog());
+
+            const unknownComponent = await callRaw('get_component', { name: 'zzzzzz' });
+            const unknownLibrary = await callRaw('get_component', { name: 'lib-button', library: 'nope' });
+            const unknownGuide = await callRaw('get_guide', { library: 'test-lib', id: 'nope' });
+
+            for (const result of [unknownComponent, unknownLibrary, unknownGuide]) {
+                expect(result.isError).toBe(true);
+                expect(JSON.parse(textOf(result))).toEqual(expect.objectContaining({ error: expect.any(String) }));
+            }
+            expect(JSON.parse(textOf(unknownLibrary)).libraries).toEqual(['test-lib']);
+            expect(JSON.parse(textOf(unknownGuide)).guides).toEqual([{ id: 'conventions', title: 'Conventions of test-lib' }]);
+        });
+
+        it('flags an ambiguous name with isError and lists the candidates', async () => {
+            twinCatalogs();
+
+            const result = await callRaw('get_component', { name: 'ButtonComponent' });
+
+            expect(result.isError).toBe(true);
+            expect(JSON.parse(textOf(result)).candidates.map((candidate: { library: string }) => candidate.library)).toEqual(['lib-a', 'lib-b']);
+        });
+
+        it('flags a rejected guide, an id the catalog does not list and a file outside its folder, with isError', async () => {
+            const catalog = testLibCatalog();
+
+            catalog.guides = [{ id: 'escape', title: 'Escape', file: '../../package.json' }];
+            installCatalog(root, catalog);
+
+            expect((await callRaw('get_guide', { library: 'test-lib', id: '../../package' })).isError).toBe(true);
+
+            const escape = await callRaw('get_guide', { library: 'test-lib', id: 'escape' });
+
+            expect(escape.isError).toBe(true);
+            expect(JSON.parse(textOf(escape)).error).toContain('outside');
+        });
+
+        it('flags a search that cannot be made with isError', async () => {
+            installCatalog(root, testLibCatalog());
+
+            expect((await callRaw('search', { query: 'tooltip', library: 'nope' })).isError).toBe(true);
+            expect((await callRaw('search', { query: '   ' })).isError).toBe(true);
+        });
+
+        it('flags a lookup without any catalog with isError', async () => {
+            expect((await callRaw('get_component', { name: 'lib-button' })).isError).toBe(true);
+        });
+
+        it('does not flag an answer that is not an error', async () => {
+            installCatalog(root, testLibCatalog(), { 'guides/conventions.md': '# Conventions\n' });
+
+            const results = [
+                await callRaw('list_libraries'),
+                await callRaw('search', { query: 'tooltip' }),
+                await callRaw('search', { query: 'zzzzzz' }),
+                await callRaw('get_component', { name: 'lib-button' }),
+                await callRaw('get_guide', { library: 'test-lib', id: 'conventions' }),
+                await callRaw('check_template', { template: '<lib-button variant="nope" />' })
+            ];
+
+            for (const result of results) expect(result.isError).toBeUndefined();
+        });
+
+        it('does not flag a check without catalogs, which answers with a note', async () => {
+            const result = await callRaw('check_template', { template: '<lib-button />' });
+
+            expect(result.isError).toBeUndefined();
+            expect(JSON.parse(textOf(result)).note).toContain('No catalogs');
+        });
     });
 
     it('refuses a guide id the catalog does not list', async () => {
