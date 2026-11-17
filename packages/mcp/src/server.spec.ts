@@ -86,11 +86,10 @@ describe('createServer', () => {
         expect(instructions).toContain('npm');
     });
 
-    it('tells how to get a catalog when there is none', async () => {
+    it('says in its instructions that there are no catalogs, and where to read how a library gets one', async () => {
         const instructions = (await connect()).getInstructions() ?? '';
 
-        expect(instructions).toContain('No ng-prism catalogs');
-        expect(instructions).toContain('@ng-prism/core:catalog');
+        expect(instructions).toContain('no catalogs of Angular libraries were found');
         expect(instructions).toContain('https://ng-prism.github.io/ng-prism/#/guide/agent-catalog');
     });
 
@@ -253,12 +252,12 @@ describe('createServer', () => {
         expect(answer.error).toContain('no guide with the id');
     });
 
-    it('warns in list_libraries and in its instructions when the root is no app or workspace', async () => {
+    it('warns in list_libraries, and not in its instructions, when the root is no app or workspace', async () => {
         const instructions = (await connect()).getInstructions() ?? '';
         const { warnings } = await call('list_libraries');
 
         expect(warnings).toEqual([expect.stringContaining(`${root} has no package.json, angular.json or nx.json`)]);
-        expect(instructions).toContain(warnings[0]);
+        expect(instructions).not.toContain(warnings[0]);
     });
 
     it('sees a catalog that appears after the start, and lists it', async () => {
@@ -278,7 +277,7 @@ describe('createServer', () => {
         const instructions = (await connect()).getInstructions();
 
         installCatalog(root, testLibCatalog());
-        expect(instructions).toContain('No ng-prism catalogs');
+        expect(instructions).toContain('no catalogs of Angular libraries were found');
         expect(instructions).not.toContain('test-lib');
     });
 

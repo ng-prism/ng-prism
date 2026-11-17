@@ -169,13 +169,13 @@ The server looks for catalogs in the root of the app or workspace, which it find
 npx -y @ng-prism/mcp --root path/to/app
 ```
 
-A root without `package.json`, `angular.json` and `nx.json` has no catalogs. The server's instructions and the first warning of `list_libraries` then name the folder and ask the agent to have the client started in the app, or the server given `--root`.
+A root without `package.json`, `angular.json` and `nx.json` has no catalogs, and the server looks no further there. The first warning of `list_libraries` names the folder and says to start the client in the app, or to give the server `--root`.
 
 The setups below start it with `npx`, which runs the version in the app's `node_modules` when there is one and fetches the package from npm otherwise. To keep the whole team on one version, add it to the app with `npm i -D @ng-prism/mcp`.
 
 ### Claude Code
 
-The [ng-prism plugin](guide/ai-agents.md#install) starts the server: its `.mcp.json` runs `npx -y @ng-prism/mcp@<version>`, with the version of the plugin, which follows the ng-prism releases. There is nothing else to set up.
+The [ng-prism plugin](guide/ai-agents.md#install) starts the server: its `.mcp.json` runs `npx -y @ng-prism/mcp@<version>`, with the version of the plugin, which follows the ng-prism releases. There is nothing else to set up. It starts in every session, in projects without catalogs too: what that costs and how to turn the server off is under [AI Coding Agents › What it covers](guide/ai-agents.md#what-it-covers).
 
 Claude Code starts the server in the folder you start `claude` in, which may be a subfolder of the app: the server goes up from there to the app or workspace, as above. For an app it cannot find that way, set the server up without the plugin and add `--root`.
 
@@ -280,7 +280,7 @@ The server looks again on every tool call, so a catalog written or installed lat
 
 ## Tools
 
-When a client connects, the server's instructions name the libraries it found, with their guides and a stale catalog's command, and ask the agent to look up what it uses before it writes a template, to write it the way the examples do, and to check it with `check_template`. Without catalogs, they say how a library gets one and point to this page, and, when the root is no app or workspace, say that too.
+When a client connects, the server's instructions name the libraries it found, with their guides and a stale catalog's command, and ask the agent to look up what it uses before it writes a template, to write it the way the examples do, and to check it with `check_template`. Without catalogs, they are one passive line that names the folder it looked in and points to this page, and ask nothing of the agent: `list_libraries` says why there are none.
 
 | Tool             | Takes                                                                                                                                                                                                                                   | Returns                                                                                                                                                                                                                                                                                                                                                                                    |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

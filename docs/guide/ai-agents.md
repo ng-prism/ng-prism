@@ -72,8 +72,14 @@ running an update.
 
 Claude Code loads a skill when your request matches it. You can also call one directly, e.g. `/ng-prism:showcase`.
 
-In an app, the plugin also starts the MCP server `@ng-prism/mcp`, which answers from the catalogs of the app's
-libraries, see [Agent Catalog › Claude Code](guide/agent-catalog.md#claude-code).
+The plugin also starts the MCP server `@ng-prism/mcp`, which answers from the catalogs of an app's libraries, see
+[Agent Catalog › Claude Code](guide/agent-catalog.md#claude-code). Claude Code starts it at the start of every session
+in which the plugin is enabled, in any project, with `npx`, which fetches the package the first time. In a project
+without catalogs it costs a Node process and adds one passive line to the prompt, that no catalogs were found there,
+and nothing else.
+
+To turn the server off without the skills, toggle it off in `/mcp`: Claude Code then no longer connects to it in that
+project and keeps the plugin. Disabling or uninstalling the plugin stops the server as well.
 
 ## Checking in the browser
 

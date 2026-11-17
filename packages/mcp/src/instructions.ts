@@ -8,7 +8,7 @@ const INTRO =
 
 /**
  * The instructions the server hands to the agent when it connects: which libraries it found and how to use the tools,
- * or, when it found none, how a library gets a catalog. Built once, from the discovery at the start.
+ * or, when it found none, one line that says so. Built once, from the discovery at the start.
  */
 export function buildInstructions(found: FoundCatalogs, root: string): string {
     return (found.catalogs.length === 0 ? withoutCatalogs(found, root) : withCatalogs(found)).join('\n');
@@ -40,20 +40,18 @@ function libraryLine({ catalog, source, stale }: DiscoveredCatalog): string {
     return `- ${catalog.library.name}${catalog.library.version === undefined ? '' : ` ${catalog.library.version}`} (${source})${details.map((detail) => `, ${detail}`).join('')}`;
 }
 
-function withoutCatalogs({ warnings, rootWarning }: FoundCatalogs, root: string): string[] {
+/**
+ * One passive line: the Claude Code plugin starts the server in every project, most of which use no library with a
+ * catalog, so the instructions ask nothing of the agent there. Why the root has none is for `list_libraries` to say.
+ */
+function withoutCatalogs({ warnings }: FoundCatalogs, root: string): string[] {
+    const warned =
+        warnings.length === 0
+            ? ''
+            : ` \`list_libraries\` has ${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'} about catalogs that were skipped or not written yet.`;
+
     return [
-        INTRO,
-        '',
-        `No ng-prism catalogs were found in ${root}, so the tools have nothing to answer from yet.`,
-        ...(rootWarning === undefined ? [] : [rootWarning]),
-        ...warningLine(warnings),
-        '',
-        'A catalog is a JSON file in which a library describes its components, directives, services and pipes. This server reads:',
-        "- `node_modules/<package>/ng-prism/catalog.json`, for every dependency and devDependency in the app's package.json. A library ships it when it is built with a catalog target, a target with the builder `@ng-prism/core:catalog`.",
-        '- `ng-prism-cache/<prismProject>/catalog.json`, for a library of this workspace that has such a target.',
-        '',
-        `To get one, the library needs that target: \`ng generate @ng-prism/core:catalog --project <library>\` adds it as \`prism-catalog\`, and \`ng run <library>:prism-catalog\` writes the catalog (after the library's build, for the copy that ships with the package). Ask the user to set it up; ${CATALOG_GUIDE_URL} says how.`,
-        'The server looks for catalogs on every call, so a catalog written later is found without a restart.'
+        `ng-prism catalog server: no catalogs of Angular libraries were found under ${root}. If the user asks about the components of an Angular library, ${CATALOG_GUIDE_URL} says how a library publishes one.${warned}`
     ];
 }
 

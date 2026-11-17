@@ -41,20 +41,27 @@ describe('buildInstructions', () => {
         expect(buildInstructions({ catalogs: [discovered(testLibCatalog())], warnings: [] }, '/app')).not.toMatch(/\d warning/);
     });
 
-    it('tells how to get a catalog when there is none, with the root it looked in and the documentation', () => {
+    it('says in one passive line that there are none, with the root it looked in and the documentation', () => {
         const text = buildInstructions({ catalogs: [], warnings: [] }, '/app');
 
-        expect(text).toContain('No ng-prism catalogs were found in /app');
-        expect(text).toContain('node_modules/<package>/ng-prism/catalog.json');
-        expect(text).toContain('@ng-prism/core:catalog');
-        expect(text).toContain('ng generate @ng-prism/core:catalog --project <library>');
-        expect(text).toContain('https://ng-prism.github.io/ng-prism/#/guide/agent-catalog');
+        expect(text).toBe(
+            'ng-prism catalog server: no catalogs of Angular libraries were found under /app. If the user asks about the components of an Angular library, https://ng-prism.github.io/ng-prism/#/guide/agent-catalog says how a library publishes one.'
+        );
     });
 
-    it('says when there is none because the root is no app or workspace', () => {
-        const rootWarning = '/tmp has no package.json, angular.json or nx.json.';
+    it('asks nothing of the agent without catalogs, and leaves the warning about the root to list_libraries', () => {
+        const rootWarning = '/tmp has no package.json, angular.json or nx.json. Ask the user to start the client in the app.';
+        const text = buildInstructions({ catalogs: [], warnings: [], rootWarning }, '/tmp');
 
-        expect(buildInstructions({ catalogs: [], warnings: [], rootWarning }, '/tmp')).toContain(rootWarning);
-        expect(buildInstructions({ catalogs: [], warnings: [] }, '/app')).not.toContain('has no package.json');
+        expect(text).not.toContain(rootWarning);
+        expect(text).not.toMatch(/\bask\b|\brun\b|set it up/i);
+        expect(text.split('\n')).toHaveLength(1);
+    });
+
+    it('mentions the warnings of list_libraries in the same line without catalogs', () => {
+        const text = buildInstructions({ catalogs: [], warnings: ['a', 'b'] }, '/app');
+
+        expect(text.split('\n')).toHaveLength(1);
+        expect(text).toContain('`list_libraries` has 2 warnings about catalogs that were skipped or not written yet.');
     });
 });
