@@ -205,10 +205,11 @@ It adds the target `prism-catalog` (`@ng-prism/core:catalog`, with `entryPoint`,
 `libraryProject`) and the root script `prism-catalog` (`ng run <lib>:prism-catalog`), and leaves the formatting of
 `package.json` as it is. It copies `libraryImportPath`, `libraryProject` and `configFile` from the library's
 `prism-build` or `prism` target where one sets them. `ng add @ng-prism/core --catalog` adds the same in a new setup, but
-writes `package.json` anew, as it does for its other changes; no `ng update` migration adds it. The target takes the options of `prism-build`, except that `prismProject` only names the
-folder of the copy in the cache, and `outputPath` is the library's package folder (default: the `dest` of the
-`ng-package.json` at the library's root). It scans without building the styleguide, always reads the component APIs,
-services and pipes, runs no plugin hooks, leaves the manifest alone and has no watch mode.
+writes `package.json` anew, as it does for its other changes; no `ng update` migration adds it. The target takes the
+options of `prism-build`, except that `prismProject` only names the folder of the copy in the cache, and `outputPath` is
+the library's package folder (default: the `dest` of the `ng-package.json` at the library's root). It scans without
+building the styleguide, always reads the component APIs, services and pipes, runs no plugin hooks, leaves the manifest
+alone and has no watch mode.
 
 **Import path.** Every `importPath` in the catalog, the `entry-points` rule and the import line of a `missing-import`
 fix use `libraryImportPath`, so it has to be the name apps import the package by. Without it, the catalog builder takes
