@@ -1,11 +1,30 @@
 import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
-import { getProject, readWorkspace, resolveEntryPoint, writeWorkspace } from './workspace.js';
+import { getProject, readWorkspace, resolveEntryPoint, type WorkspaceProject, writeWorkspace } from './workspace.js';
 
 const TARGET_NAME = 'prism-catalog';
+
+/** The targets `ng add` sets up for the library, in the order their options count for the catalog. */
+const PRISM_TARGETS = ['prism-build', 'prism'];
+
+/** The options the catalog target shares with the prism targets: how the library is imported and configured. */
+const SHARED_OPTIONS = ['libraryImportPath', 'libraryProject', 'configFile'];
 
 /** The order a library publishes in: the catalog goes into the built package, and `ng-prism-strip` runs last. */
 export function publishOrder(project: string): string {
     return `Publish order: ng build ${project} && npm run ${TARGET_NAME} && npm run strip-showcase`;
+}
+
+/** The shared options that the library's prism targets set, each from the first target that sets it. */
+function sharedOptions(project: WorkspaceProject): Record<string, unknown> {
+    const targets = PRISM_TARGETS.map((name) => (project.architect?.[name] as { options?: Record<string, unknown> } | undefined)?.options ?? {});
+    const options: Record<string, unknown> = {};
+
+    for (const key of SHARED_OPTIONS) {
+        const value = targets.find((target) => target[key] !== undefined)?.[key];
+
+        if (value !== undefined) options[key] = value;
+    }
+    return options;
 }
 
 function addTarget(tree: Tree, projectName: string): void {
@@ -21,7 +40,8 @@ function addTarget(tree: Tree, projectName: string): void {
         options: {
             entryPoint: resolveEntryPoint(project, projectName),
             prismProject: `${projectName}-prism`,
-            libraryProject: projectName
+            libraryProject: projectName,
+            ...sharedOptions(project)
         }
     };
     writeWorkspace(tree, workspace);
@@ -44,7 +64,8 @@ function addScript(tree: Tree, projectName: string): void {
 
 /**
  * Adds the `prism-catalog` target to the library project and the `prism-catalog` script to the root `package.json`,
- * each only when it is not there yet.
+ * each only when it is not there yet. The target takes `libraryImportPath`, `libraryProject` and `configFile` over from
+ * the library's `prism-build` or `prism` target, where one of them sets it.
  */
 export function addCatalogTarget(project: string): Rule {
     return (tree: Tree, _context: SchematicContext) => {

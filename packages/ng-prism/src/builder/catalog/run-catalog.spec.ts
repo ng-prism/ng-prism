@@ -214,6 +214,35 @@ describe('runCatalog', () => {
         expect(readJson(join(cacheDir, 'catalog.local.json'))).toMatchObject({ project: 'my-lib-prism', target: 'prism-catalog' });
     });
 
+    it('takes the import path from the name of the package.json when libraryImportPath is not set: apps import the library by it', async () => {
+        writeFileSync(join(tmp, 'lib', 'package.json'), JSON.stringify({ name: '@acme/ui', version: '1.2.3' }), 'utf-8');
+
+        const { catalog } = await runCatalog({ ...options, libraryImportPath: undefined }, context);
+
+        expect(catalog.entryPoints.map(({ importPath, primary }) => [importPath, primary])).toEqual([
+            ['@acme/ui/toast', false],
+            ['@acme/ui', true]
+        ]);
+        expect(catalog.components[0].importPath).toBe('@acme/ui');
+    });
+
+    it('keeps an explicit libraryImportPath over the name of the package.json', async () => {
+        writeFileSync(join(tmp, 'lib', 'package.json'), JSON.stringify({ name: '@acme/ui', version: '1.2.3' }), 'utf-8');
+
+        const { catalog } = await runCatalog({ ...options, libraryImportPath: 'my-lib' }, context);
+
+        expect(catalog.entryPoints.map(({ importPath }) => importPath)).toEqual(['my-lib/toast', 'my-lib']);
+    });
+
+    it('falls back to libraryProject for the import path when the library has no package.json', async () => {
+        rmSync(join(tmp, 'lib', 'package.json'));
+
+        const { catalog } = await runCatalog({ ...options, libraryImportPath: undefined, libraryProject: 'lib-project' }, context);
+
+        expect(catalog.entryPoints.map(({ importPath }) => importPath)).toEqual(['lib-project/toast', 'lib-project']);
+        expect(catalog.library).toEqual({ name: 'lib-project' });
+    });
+
     it('names the library after the library import path when there is no package.json', async () => {
         rmSync(join(tmp, 'lib', 'package.json'));
 

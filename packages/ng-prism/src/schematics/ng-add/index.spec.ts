@@ -546,6 +546,20 @@ describe('ng-add schematic', () => {
             expect((readJson(result, '/package.json') as { scripts: Record<string, string> }).scripts['prism-catalog']).toBe('ng run my-lib:prism-catalog');
         });
 
+        it('should give the prism-catalog target the import path, library project and config file of the prism target', async () => {
+            const tree = createTree(defaultLibProject());
+
+            tree.create('package.json', JSON.stringify({ name: 'my-workspace', scripts: {} }, null, 2));
+
+            const result = await runSchematic({ project: 'my-lib', catalog: true }, tree);
+            const workspace = readJson(result, '/angular.json') as { projects: Record<string, { architect: Record<string, { options: Record<string, unknown> }> }> };
+            const { prism, 'prism-catalog': catalog } = workspace.projects['my-lib'].architect;
+
+            for (const option of ['libraryImportPath', 'libraryProject', 'configFile']) {
+                expect([option, catalog.options[option]]).toEqual([option, prism.options[option]]);
+            }
+        });
+
         it('should add neither target nor script without catalog', async () => {
             const tree = createTree(defaultLibProject());
 

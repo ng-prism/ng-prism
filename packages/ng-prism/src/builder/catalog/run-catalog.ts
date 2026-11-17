@@ -28,7 +28,11 @@ export interface CatalogResult {
 export async function runCatalog(options: CatalogBuilderSchema, context: BuilderContext): Promise<CatalogResult> {
     const { workspaceRoot } = context;
     const configFile = options.configFile ?? 'ng-prism.config.ts';
-    const libraryImportPath = options.libraryImportPath ?? options.libraryProject ?? options.prismProject;
+    const absoluteEntryPoint = join(workspaceRoot, options.entryPoint);
+    const libraryRoot = isDirectory(absoluteEntryPoint) ? absoluteEntryPoint : findLibraryRoot(absoluteEntryPoint);
+    const packageJson = libraryRoot === undefined ? undefined : readJsonIfPresent(join(libraryRoot, 'package.json'));
+    // Apps import the library by the name of its package. The import path only labels the entry points: the scan resolves the entry files.
+    const libraryImportPath = options.libraryImportPath ?? text(packageJson?.['name']) ?? options.libraryProject ?? options.prismProject;
     const pipelineOptions: PrismPipelineOptions = { entryPoint: options.entryPoint, libraryImportPath, prismProject: options.prismProject, configFile };
 
     context.reportStatus('Loading ng-prism config...');
@@ -51,13 +55,11 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
         throw new Error(`ng-prism: strictShowcase is enabled and ${diagnostics.length} @Showcase value(s) were dropped; see the warnings above.`);
     }
 
-    const absoluteEntryPoint = join(workspaceRoot, options.entryPoint);
-    const libraryRoot = isDirectory(absoluteEntryPoint) ? absoluteEntryPoint : findLibraryRoot(absoluteEntryPoint);
     const { guides, files: guideFiles } = readGuides(config.catalog?.guides ?? [], dirname(resolve(workspaceRoot, configFile)));
 
     const catalog = buildCatalog({
         manifest: { components: nestParts(components), services, pipes },
-        library: readLibrary(libraryRoot, libraryImportPath),
+        library: readLibrary(packageJson, libraryImportPath),
         // The entry point of the package's `.` comes with `primary`, unless it is the one a root ng-package.json without a `dest` names.
         entryPoints: entryPoints.map(({ importPath, primary }) => ({ importPath, primary: primary === true || importPath === libraryImportPath })),
         guides,
@@ -101,9 +103,7 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
 }
 
 /** The name, version and description of the library's package, which is `libraryImportPath` itself when it has no package.json. */
-function readLibrary(libraryRoot: string | undefined, libraryImportPath: string): PrismCatalog['library'] {
-    const packageJson = libraryRoot === undefined ? undefined : readJsonIfPresent(join(libraryRoot, 'package.json'));
-    const text = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
+function readLibrary(packageJson: Record<string, unknown> | undefined, libraryImportPath: string): PrismCatalog['library'] {
     const version = text(packageJson?.['version']);
     const description = text(packageJson?.['description']);
 
@@ -122,6 +122,10 @@ function resolvePackageDir(options: CatalogBuilderSchema, workspaceRoot: string,
     const dest = readJsonIfPresent(join(libraryRoot, 'ng-package.json'))?.['dest'];
 
     return typeof dest === 'string' ? resolve(libraryRoot, dest) : undefined;
+}
+
+function text(value: unknown): string | undefined {
+    return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 function readJsonIfPresent(path: string): Record<string, unknown> | undefined {

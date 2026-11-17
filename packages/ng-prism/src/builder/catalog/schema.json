@@ -18,7 +18,7 @@
         },
         "libraryImportPath": {
             "type": "string",
-            "description": "Package name the library is imported by: the import path of its primary entry point (defaults to libraryProject, then prismProject)"
+            "description": "Package name the library is imported by: the import path of its primary entry point (defaults to the name in the package.json at the library's root, then libraryProject, then prismProject)"
         },
         "configFile": {
             "type": "string",

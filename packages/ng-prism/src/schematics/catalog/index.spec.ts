@@ -70,6 +70,45 @@ describe('catalog schematic', () => {
         });
     });
 
+    it('should take libraryImportPath, libraryProject and configFile over from the prism targets, prism-build first', async () => {
+        const projects = libProject() as Record<string, { architect: Record<string, unknown> }>;
+
+        projects['my-lib'].architect['prism-build'] = {
+            builder: '@ng-prism/core:build',
+            options: {
+                entryPoint: 'projects/my-lib',
+                prismProject: 'my-lib-prism',
+                libraryProject: 'lib-project',
+                libraryImportPath: '@acme/my-lib',
+                outputPath: 'dist/my-lib-prism'
+            }
+        };
+        projects['my-lib'].architect['prism'] = {
+            builder: '@ng-prism/core:serve',
+            options: { entryPoint: 'projects/my-lib', prismProject: 'my-lib-prism', libraryImportPath: 'ignored', configFile: 'config/ng-prism.config.ts', port: 4400 }
+        };
+
+        const result = await run('my-lib', createTree(projects));
+
+        expect(catalogTarget(result)?.['options']).toEqual({
+            entryPoint: 'projects/my-lib',
+            prismProject: 'my-lib-prism',
+            libraryProject: 'lib-project',
+            libraryImportPath: '@acme/my-lib',
+            configFile: 'config/ng-prism.config.ts'
+        });
+    });
+
+    it('should not invent a libraryImportPath or configFile the prism targets do not set', async () => {
+        const tree = createTree(libProject());
+
+        await firstValueFrom(callRule(ngAdd({ project: 'my-lib' }), tree, createContext().context));
+
+        const result = await run('my-lib', tree);
+
+        expect(catalogTarget(result)?.['options']).toEqual({ entryPoint: 'projects/my-lib', prismProject: 'my-lib-prism', libraryProject: 'my-lib' });
+    });
+
     it('should add the prism-catalog script to package.json', async () => {
         const result = await run('my-lib', createTree(libProject()));
 
