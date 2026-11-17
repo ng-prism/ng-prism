@@ -18,6 +18,13 @@
     "bin": {
         "ng-prism-mcp": "./dist/bin.js"
     },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
     "files": [
         "dist",
         "!**/*.tsbuildinfo"
