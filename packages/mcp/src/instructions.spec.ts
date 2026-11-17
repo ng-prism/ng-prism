@@ -20,7 +20,7 @@ describe('buildInstructions', () => {
 
         expect(text).toMatch(/`imports`.*`imports` array of the standalone component/s);
         expect(text).toContain('only applies to the template of a standalone component');
-        expect(text).toMatch(/without it, .*only hints/);
+        expect(text).toContain('without `imports`, the check reports no missing imports at all, and an unknown input or a forms binding only as a hint');
         expect(text).toMatch(/severity `error` is provable/);
         expect(text).toMatch(/`hint` needs your judgement/);
     });

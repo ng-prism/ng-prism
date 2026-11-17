@@ -60,6 +60,7 @@ describe('createServer', () => {
 
         expect(description).toMatch(/imports/);
         expect(description).toMatch(/standalone/);
+        expect(description).toContain('without `imports`, the check reports no missing imports at all, and an unknown input or a forms binding only as a hint');
         expect(description).toMatch(/`error`.*provable/s);
         expect(description).toMatch(/`hint`/);
     });

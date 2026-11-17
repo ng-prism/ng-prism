@@ -25,7 +25,7 @@ function withCatalogs({ catalogs, warnings }: FoundCatalogs): string[] {
         'Before you write a template that uses them:',
         '1. Look up what you use. `search` finds components, directives, services and pipes by name, selector, description, tag or the value of an input. `get_component` returns the inputs, outputs, content slots, parts and usage examples with their imports. `get_guide` reads a guide of a library.',
         '2. Write the template the way the examples do, and import the classes the examples import.',
-        '3. Call `check_template` with the template and `imports`: the names from the `imports` array of the standalone component that holds it. `imports` only applies to the template of a standalone component; without it, the findings that depend on imports (a missing import, an unknown input, a forms binding) are only hints.',
+        '3. Call `check_template` with the template and `imports`: the names from the `imports` array of the standalone component that holds it. `imports` only applies to the template of a standalone component; without `imports`, the check reports no missing imports at all, and an unknown input or a forms binding only as a hint.',
         '   A finding with severity `error` is provable from the template and the catalog: fix it. A `hint` needs your judgement: its message says what may speak against it, so weigh that before you change the code. A `warning` marks a deprecated class or input.'
     ];
 }
