@@ -9,9 +9,11 @@ import unusedImports from 'eslint-plugin-unused-imports';
 import importPlugin from 'eslint-plugin-import';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
 
-// Every Node built-in, with and without `node:`. Depending on the Node version, `builtinModules` leaves out the ones that
-// only exist with the prefix, such as `node:test`, or lists them with it: `node:*` covers them either way.
-const NODE_BUILTINS = ['node:*', ...new Set(builtinModules.map((name) => name.replace(/^node:/, '')))];
+// Every Node built-in, with and without `node:`, and its subpaths (`fs/promises`). Depending on the Node version,
+// `builtinModules` leaves out the ones that only exist with the prefix, such as `node:test`, or lists them with it:
+// `node:` covers them either way. Anchored, because a gitignore-style pattern `util` would also match `./util/x.js`.
+const NODE_BUILTIN_NAMES = [...new Set(builtinModules.map((name) => name.replace(/^node:/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))];
+const NODE_BUILTINS = `^(?:node:.+|(?:${NODE_BUILTIN_NAMES.join('|')})(?:/.+)?)$`;
 
 export default [
     {
@@ -233,7 +235,7 @@ export default [
                 {
                     patterns: [
                         {
-                            group: NODE_BUILTINS,
+                            regex: NODE_BUILTINS,
                             message: 'The template checker takes no Node built-ins: it gets what it needs as arguments, so that it does not depend on where it runs.'
                         }
                     ]
