@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { JSDOM, VirtualConsole } from 'jsdom';
@@ -226,6 +226,27 @@ describe('buildRuntime', () => {
         await buildRuntime(input);
 
         expect((await buildRuntime(input)).fromCache).toBe(true);
+    });
+
+    it('builds anew when a partial of the global styles changes, though the stylesheet that loads it did not', async () => {
+        const partial = join(fixture.root, 'src/styles/_theme.scss');
+        const original = readFileSync(partial, 'utf-8');
+        const own = variant({});
+
+        await buildRuntime(own);
+        expect((await buildRuntime(own)).fromCache).toBe(true);
+
+        writeFileSync(partial, '$app-text: #2b2b2b;\n');
+        // A time of its own, so that the change shows on a file system with coarse modification times as well.
+        utimesSync(partial, new Date(2030, 0, 1), new Date(2030, 0, 1));
+        try {
+            const rebuilt = await buildRuntime(own);
+
+            expect(rebuilt.fromCache).toBe(false);
+            expect(rebuilt.css).toContain('#2b2b2b');
+        } finally {
+            writeFileSync(partial, original);
+        }
     });
 
     it('takes the global styles of the libraries first, then those of the app', async () => {

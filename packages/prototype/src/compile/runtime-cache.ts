@@ -11,14 +11,22 @@ export type CachedRuntime = Omit<Runtime, 'fromCache'>;
 export interface RuntimeCacheKeyInput {
     /** The app root, with the lockfile. */
     root: string;
-    /** The libraries, from their catalogs: entry points, setup and styles. */
+    /** The libraries, from their catalogs: entry points, setup and styles, and the catalog file. */
     sources: ComponentSource[];
     /** The global stylesheets, absolute, in order. */
     styleFiles: string[];
+    /** `stylePreprocessorOptions.includePaths` of the build target, where Sass looks for what the stylesheets load. */
+    includePaths: string[];
     zone: boolean;
     angularVersion: string;
     /** The version of @ng-prism/prototype, whose runtime code may differ from one release to the next. */
     prototypeVersion: string;
+}
+
+/** What the file of a cached runtime holds: the runtime, and every stylesheet it read with its modification time. */
+interface CacheEntry {
+    runtime: CachedRuntime;
+    inputs: [path: string, modified: number | null][];
 }
 
 const LOCKFILES = ['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml'];
@@ -28,15 +36,18 @@ const CACHE_FILE = /^runtime-[\da-f]{64}\.json$/;
 
 /**
  * The key of the runtime that `input` builds: a SHA-256 of the app's lockfile (any installed or updated package changes
- * it), the sources from the catalogs, the path and modification time of each global stylesheet, `zone`, the Angular
- * and the package version. A stylesheet that the global ones load (a partial) is no part of it.
+ * it), the sources, the content and modification time of each source's catalog, the path and modification time of
+ * each global stylesheet, the include paths, `zone`, the Angular and the package version. The stylesheets that the
+ * global ones load (partials) are not known before Sass ran: the cache entry keeps them (see {@link readCachedRuntime}).
  */
 export function runtimeCacheKey(input: RuntimeCacheKeyInput): string {
     return sha256(
         JSON.stringify({
             lockfiles: LOCKFILES.map((name) => contentHash(join(input.root, name))),
             sources: input.sources,
+            catalogs: input.sources.map(({ catalogFile }) => (catalogFile === undefined ? null : [contentHash(catalogFile), modified(catalogFile)])),
             styles: input.styleFiles.map((file) => [file, modified(file)]),
+            includePaths: input.includePaths,
             zone: input.zone,
             angularVersion: input.angularVersion,
             prototypeVersion: input.prototypeVersion
@@ -44,25 +55,32 @@ export function runtimeCacheKey(input: RuntimeCacheKeyInput): string {
     );
 }
 
-/** The runtime cached under `key` in `cacheDir`, or `undefined` when there is none or the file is no runtime. */
+/**
+ * The runtime cached under `key` in `cacheDir`, or `undefined` when there is none, the file is no cache entry, or a
+ * stylesheet it read changed since (a partial that a global stylesheet loads, edited or removed).
+ */
 export function readCachedRuntime(cacheDir: string, key: string): CachedRuntime | undefined {
     try {
         const value: unknown = JSON.parse(readFileSync(join(cacheDir, fileName(key)), 'utf-8'));
 
-        return isCachedRuntime(value) ? value : undefined;
+        return isCacheEntry(value) && value.inputs.every(([path, time]) => modified(path) === time) ? value.runtime : undefined;
     } catch {
         return undefined;
     }
 }
 
-/** Caches `runtime` under `key` in `cacheDir` and removes the runtimes cached there before: only the newest is used. */
-export function writeCachedRuntime(cacheDir: string, key: string, runtime: CachedRuntime): void {
+/**
+ * Caches `runtime` under `key` in `cacheDir`, with the modification time of each of `inputs` (the stylesheets the build
+ * read), and removes the runtimes cached there before: only the newest is used.
+ */
+export function writeCachedRuntime(cacheDir: string, key: string, runtime: CachedRuntime, inputs: string[]): void {
     const name = fileName(key);
+    const entry: CacheEntry = { runtime, inputs: [...new Set(inputs)].map((path) => [path, modified(path)]) };
 
     for (const old of readdirSync(cacheDir)) {
         if (old !== name && CACHE_FILE.test(old)) rmSync(join(cacheDir, old), { force: true });
     }
-    writeFileSync(join(cacheDir, name), JSON.stringify(runtime));
+    writeFileSync(join(cacheDir, name), JSON.stringify(entry));
 }
 
 function fileName(key: string): string {
@@ -87,6 +105,18 @@ function modified(file: string): number | null {
     } catch {
         return null;
     }
+}
+
+function isCacheEntry(value: unknown): value is CacheEntry {
+    if (typeof value !== 'object' || value === null) return false;
+
+    const { runtime, inputs } = value as Record<string, unknown>;
+
+    return (
+        isCachedRuntime(runtime) &&
+        Array.isArray(inputs) &&
+        inputs.every((input) => Array.isArray(input) && typeof input[0] === 'string' && (typeof input[1] === 'number' || input[1] === null))
+    );
 }
 
 function isCachedRuntime(value: unknown): value is CachedRuntime {

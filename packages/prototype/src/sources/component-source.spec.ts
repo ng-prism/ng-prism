@@ -53,9 +53,17 @@ describe('librarySources', () => {
                     name: '@acme/ui',
                     runtimeModules: ['@acme/ui', '@acme/ui/icon'],
                     setup: [{ provider: 'provideAcmeIcons', from: '@acme/ui/icon', args: [{ name: 'icons', from: '@acme/ui/icon-data' }] }],
-                    styles: [join(root, 'node_modules/@acme/ui/assets/fonts.css'), join(root, 'node_modules/@acme/ui/assets/reset.css')]
+                    styles: [join(root, 'node_modules/@acme/ui/assets/fonts.css'), join(root, 'node_modules/@acme/ui/assets/reset.css')],
+                    catalogFile: join(root, 'node_modules/@acme/ui/ng-prism/catalog.json')
                 },
-                { kind: 'library', name: 'lib-b', runtimeModules: ['lib-b'], setup: [], styles: [] }
+                {
+                    kind: 'library',
+                    name: 'lib-b',
+                    runtimeModules: ['lib-b'],
+                    setup: [],
+                    styles: [],
+                    catalogFile: join(root, 'node_modules/lib-b/ng-prism/catalog.json')
+                }
             ],
             warnings: []
         });

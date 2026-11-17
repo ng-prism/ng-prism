@@ -17,7 +17,7 @@ afterEach(() => {
 const source: ComponentSource = { kind: 'library', name: 'lib', runtimeModules: ['lib'], setup: [], styles: [] };
 
 function keyInput(change: Partial<RuntimeCacheKeyInput> = {}): RuntimeCacheKeyInput {
-    return { root, sources: [source], styleFiles: [], zone: false, angularVersion: '22.1.7', prototypeVersion: '22.10.0', ...change };
+    return { root, sources: [source], styleFiles: [], includePaths: [], zone: false, angularVersion: '22.1.7', prototypeVersion: '22.10.0', ...change };
 }
 
 const runtime = { js: 'js', css: 'css', modules: ['lib'], files: ['lib/index.js'], zone: false, bundledPackages: ['/x/node_modules/lib'], warnings: [] };
@@ -37,13 +37,32 @@ describe('runtimeCacheKey', () => {
         expect(runtimeCacheKey(keyInput())).not.toBe(before);
     });
 
-    it('changes with the catalogs of the sources, zone, the Angular and the package version', () => {
+    it('changes with the sources, the include paths, zone, the Angular and the package version', () => {
         const key = runtimeCacheKey(keyInput());
 
         expect(runtimeCacheKey(keyInput({ sources: [{ ...source, runtimeModules: ['lib', 'lib/icons'] }] }))).not.toBe(key);
+        expect(runtimeCacheKey(keyInput({ includePaths: [join(root, 'src/styles')] }))).not.toBe(key);
         expect(runtimeCacheKey(keyInput({ zone: true }))).not.toBe(key);
         expect(runtimeCacheKey(keyInput({ angularVersion: '22.1.8' }))).not.toBe(key);
         expect(runtimeCacheKey(keyInput({ prototypeVersion: '22.10.1' }))).not.toBe(key);
+    });
+
+    it('changes with the content and the modification time of the catalog of a source', () => {
+        const catalogFile = join(root, 'node_modules/lib/ng-prism/catalog.json');
+        const sources = [{ ...source, catalogFile }];
+
+        write(catalogFile, { library: { name: 'lib', version: '1.0.0' } });
+        utimesSync(catalogFile, new Date(2020, 0, 1), new Date(2020, 0, 1));
+        const key = runtimeCacheKey(keyInput({ sources }));
+
+        write(catalogFile, { library: { name: 'lib', version: '1.0.1' } });
+        utimesSync(catalogFile, new Date(2020, 0, 1), new Date(2020, 0, 1));
+        const edited = runtimeCacheKey(keyInput({ sources }));
+
+        utimesSync(catalogFile, new Date(2021, 0, 1), new Date(2021, 0, 1));
+
+        expect(edited).not.toBe(key);
+        expect(runtimeCacheKey(keyInput({ sources }))).not.toBe(edited);
     });
 
     it('changes when a style file is touched, added or removed', () => {
@@ -65,16 +84,31 @@ describe('runtimeCacheKey', () => {
 
 describe('readCachedRuntime and writeCachedRuntime', () => {
     it('reads back what was written under the key, as runtime-<key>.json', () => {
-        writeCachedRuntime(root, 'a'.repeat(64), runtime);
+        writeCachedRuntime(root, 'a'.repeat(64), runtime, []);
 
         expect(existsSync(join(root, `runtime-${'a'.repeat(64)}.json`))).toBe(true);
         expect(readCachedRuntime(root, 'a'.repeat(64))).toEqual(runtime);
         expect(readCachedRuntime(root, 'b'.repeat(64))).toBeUndefined();
     });
 
+    it('takes no runtime whose stylesheets changed since: a partial that the global styles load, edited or removed', () => {
+        const partial = join(root, 'styles/_theme.scss');
+
+        write(partial, '$text: #111;\n');
+        writeCachedRuntime(root, 'a'.repeat(64), runtime, [partial]);
+        expect(readCachedRuntime(root, 'a'.repeat(64))).toEqual(runtime);
+
+        utimesSync(partial, new Date(2020, 0, 1), new Date(2020, 0, 1));
+        expect(readCachedRuntime(root, 'a'.repeat(64))).toBeUndefined();
+
+        writeCachedRuntime(root, 'a'.repeat(64), runtime, [partial]);
+        rmSync(partial);
+        expect(readCachedRuntime(root, 'a'.repeat(64))).toBeUndefined();
+    });
+
     it('keeps only the newest runtime', () => {
-        writeCachedRuntime(root, 'a'.repeat(64), runtime);
-        writeCachedRuntime(root, 'b'.repeat(64), runtime);
+        writeCachedRuntime(root, 'a'.repeat(64), runtime, []);
+        writeCachedRuntime(root, 'b'.repeat(64), runtime, []);
         writeFileSync(join(root, 'app-catalog-c.json'), '{}');
 
         expect(readdirSync(root).sort()).toEqual(['app-catalog-c.json', `runtime-${'b'.repeat(64)}.json`]);
@@ -82,7 +116,9 @@ describe('readCachedRuntime and writeCachedRuntime', () => {
 
     it('takes a file that is no runtime as no cache', () => {
         writeFileSync(join(root, `runtime-${'a'.repeat(64)}.json`), '{"js": 1');
+        writeFileSync(join(root, `runtime-${'b'.repeat(64)}.json`), JSON.stringify(runtime));
 
         expect(readCachedRuntime(root, 'a'.repeat(64))).toBeUndefined();
+        expect(readCachedRuntime(root, 'b'.repeat(64))).toBeUndefined();
     });
 });

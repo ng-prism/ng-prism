@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as sass from 'sass';
 import { ASSET_LIMITS, type DroppedAssets, inlineAssets } from './inline-assets.js';
 
@@ -32,18 +32,32 @@ export function sassOptions({ root, includePaths }: StyleOptions): sass.Options<
  * it is written, and images and fonts inline (see {@link inlineAssets}). A `url()` is looked up next to its stylesheet,
  * then in the include paths, then in `node_modules`. A stylesheet that is missing or does not compile is left out with
  * a warning, and so is every asset above {@link ASSET_LIMITS}, counted in one warning.
+ *
+ * `loadedFiles` are the stylesheets it read: each of `files`, every partial that Sass loaded for them, and the one in
+ * which a compile failed, so that a cache of the result can tell when one of them changed.
  */
-export async function compileGlobalStyles(files: string[], options: StyleOptions): Promise<{ css: string; warnings: string[] }> {
+export async function compileGlobalStyles(files: string[], options: StyleOptions): Promise<{ css: string; warnings: string[]; loadedFiles: string[] }> {
     const parts: string[] = [];
     const warnings: string[] = [];
+    const loadedFiles = new Set(files);
     const dropped: DroppedAssets = { images: 0, fonts: 0 };
 
     for (const file of files) {
         let css: string;
 
         try {
-            css = extname(file) === '.css' ? readFileSync(file, 'utf-8') : (await sass.compileAsync(file, sassOptions(options))).css;
+            if (extname(file) === '.css') {
+                css = readFileSync(file, 'utf-8');
+            } else {
+                const result = await sass.compileAsync(file, sassOptions(options));
+
+                css = result.css;
+                for (const url of result.loadedUrls) if (url.protocol === 'file:') loadedFiles.add(fileURLToPath(url));
+            }
         } catch (error) {
+            const where = error instanceof sass.Exception ? error.span.url : undefined;
+
+            if (where?.protocol === 'file:') loadedFiles.add(fileURLToPath(where));
             warnings.push(`${shortPath(file, options.root)} is left out of the global styles of the prototypes: it ${failure(error)}.`);
             continue;
         }
@@ -56,7 +70,7 @@ export async function compileGlobalStyles(files: string[], options: StyleOptions
     }
 
     if (dropped.images + dropped.fonts > 0) warnings.push(droppedWarning(dropped));
-    return { css: parts.join('\n'), warnings };
+    return { css: parts.join('\n'), warnings, loadedFiles: [...loadedFiles] };
 }
 
 /** The file of a `url()` in `from`: next to it, then in the include paths, then in `node_modules`. */

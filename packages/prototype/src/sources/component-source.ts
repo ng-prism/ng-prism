@@ -12,6 +12,8 @@ export interface ComponentSource {
     setup: CatalogSetup[];
     /** Global stylesheets of the source, as absolute paths. */
     styles: string[];
+    /** A library: the `catalog.json` it was read from, absolute, which the cache of the runtime watches. */
+    catalogFile?: string;
 }
 
 /**
@@ -39,7 +41,8 @@ export function librarySources(root: string): { sources: ComponentSource[]; warn
             name,
             runtimeModules: catalog.entryPoints.map((entryPoint) => entryPoint.importPath),
             setup: catalog.setup ?? [],
-            styles: (catalog.styles ?? []).map((path) => join(packageDir, path))
+            styles: (catalog.styles ?? []).map((path) => join(packageDir, path)),
+            catalogFile: join(dir, 'catalog.json')
         });
     }
     return { sources, warnings };

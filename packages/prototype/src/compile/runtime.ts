@@ -86,7 +86,8 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
 
 /**
  * Builds the runtime of the prototypes, or reads it from `cache/runtime-<key>.json` of the work folder when nothing it
- * is built from changed (see `runtimeCacheKey`).
+ * is built from changed: the key (see `runtimeCacheKey`), and every stylesheet the build read, partials included (see
+ * `readCachedRuntime`).
  *
  * The bundle holds Angular (`@angular/core`, `common`, `common/http`, `forms`, `platform-browser`, and `router`,
  * `animations` and `platform-browser/animations` when installed), RxJS, every entry point of the libraries and the
@@ -102,7 +103,15 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
 export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
     const { project, toolchain, sources, config, workDir, prototypeVersion } = input;
     const styleFiles = [...sources.flatMap(({ styles }) => styles), ...(config.styles?.map((path) => resolve(project.root, path)) ?? project.styles)];
-    const key = runtimeCacheKey({ root: project.root, sources, styleFiles, zone: project.zone, angularVersion: toolchain.angularVersion, prototypeVersion });
+    const key = runtimeCacheKey({
+        root: project.root,
+        sources,
+        styleFiles,
+        includePaths: project.includePaths,
+        zone: project.zone,
+        angularVersion: toolchain.angularVersion,
+        prototypeVersion
+    });
     const cached = readCachedRuntime(workDir.cache, key);
 
     if (cached !== undefined) return { ...cached, fromCache: true };
@@ -113,7 +122,7 @@ export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
     ]);
     const runtime = { ...bundle, css: styles.css, zone: project.zone, warnings: [...bundle.warnings, ...styles.warnings] };
 
-    writeCachedRuntime(workDir.cache, key, runtime);
+    writeCachedRuntime(workDir.cache, key, runtime, styles.loadedFiles);
     return { ...runtime, fromCache: false };
 }
 
