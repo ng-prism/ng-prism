@@ -1,0 +1,68 @@
+{
+    "formatVersion": 1,
+    "generator": { "name": "@ng-prism/core", "version": "0.0.0-fixture" },
+    "library": { "name": "fixture-lib", "version": "1.0.0" },
+    "entryPoints": [
+        { "importPath": "fixture-lib", "primary": true, "exports": ["ButtonComponent"] },
+        { "importPath": "fixture-lib/icons", "primary": false, "exports": ["IconComponent"] }
+    ],
+    "guides": [],
+    "styles": ["styles/global.css"],
+    "setup": [{ "provider": "provideFixtureIcons", "from": "fixture-lib/icons", "args": [{ "name": "FIXTURE_ICONS", "from": "fixture-lib/icons" }] }],
+    "rules": [],
+    "components": [
+        {
+            "className": "ButtonComponent",
+            "kind": "component",
+            "selector": "lib-button",
+            "importPath": "fixture-lib",
+            "standalone": true,
+            "title": "Button",
+            "description": "A button of the fixture library.",
+            "inputs": [
+                {
+                    "name": "variant",
+                    "type": "union",
+                    "rawType": "'primary' | 'secondary'",
+                    "values": ["primary", "secondary"],
+                    "defaultValue": "primary",
+                    "required": false,
+                    "typeRef": { "text": "'primary' | 'secondary'" }
+                }
+            ],
+            "outputs": [],
+            "contentSlots": ["*"],
+            "examples": [
+                {
+                    "name": "Primary",
+                    "template": "<lib-button variant=\"primary\">Save</lib-button>",
+                    "imports": [{ "name": "ButtonComponent", "from": "fixture-lib" }]
+                }
+            ]
+        },
+        {
+            "className": "IconComponent",
+            "kind": "component",
+            "selector": "lib-icon",
+            "importPath": "fixture-lib/icons",
+            "standalone": true,
+            "title": "Icon",
+            "description": "An icon that needs provideFixtureIcons(FIXTURE_ICONS) among the providers of the app.",
+            "inputs": [
+                {
+                    "name": "name",
+                    "type": "string",
+                    "rawType": "string",
+                    "defaultValue": "star",
+                    "required": false,
+                    "typeRef": { "text": "string" }
+                }
+            ],
+            "outputs": [],
+            "examples": [{ "name": "Star", "template": "<lib-icon name=\"star\" />", "imports": [{ "name": "IconComponent", "from": "fixture-lib/icons" }] }]
+        }
+    ],
+    "services": [],
+    "pipes": [],
+    "types": []
+}

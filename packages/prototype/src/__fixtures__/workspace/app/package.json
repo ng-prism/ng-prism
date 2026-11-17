@@ -1,0 +1,9 @@
+{
+    "name": "fixture-app",
+    "version": "0.0.0",
+    "private": true,
+    "dependencies": {
+        "fixture-lib": "^1.0.0",
+        "fixture-shared": "^1.0.0"
+    }
+}

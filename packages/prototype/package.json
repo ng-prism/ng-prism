@@ -41,7 +41,9 @@
         "@modelcontextprotocol/ext-apps": "^2.0.4",
         "@modelcontextprotocol/server": "^2.4.0",
         "@ng-prism/mcp": "^22.8.0-0",
+        "esbuild": "^0.28.2",
         "picomatch": "^4",
+        "sass": "^1.108.2",
         "zod": "^4"
     },
     "peerDependencies": {
@@ -57,6 +59,8 @@
     },
     "devDependencies": {
         "@modelcontextprotocol/client": "^2.4.0",
-        "@ng-prism/core": "*"
+        "@ng-prism/core": "*",
+        "jsdom": "^26.1.0",
+        "zone.js": "^0.16.3"
     }
 }

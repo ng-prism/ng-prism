@@ -1,0 +1,31 @@
+{
+    "compileOnSave": false,
+    "compilerOptions": {
+        "baseUrl": ".",
+        "paths": {
+            "@shared/*": ["src/app/shared/*"],
+            "fixture-js": ["node_modules/fixture-js/dist/fixture.min.js"]
+        },
+        "ignoreDeprecations": "6.0",
+        "strict": true,
+        "noImplicitOverride": true,
+        "noImplicitReturns": true,
+        "skipLibCheck": true,
+        "isolatedModules": true,
+        "experimentalDecorators": true,
+        "importHelpers": true,
+        "target": "ES2022",
+        "module": "preserve",
+        "moduleResolution": "bundler"
+    },
+    "angularCompilerOptions": {
+        "strictInjectionParameters": true,
+        "strictInputAccessModifiers": true,
+        "strictTemplates": true,
+        "extendedDiagnostics": {
+            "checks": {
+                "invalidBananaInBox": "error"
+            }
+        }
+    }
+}
