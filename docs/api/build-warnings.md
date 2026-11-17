@@ -1197,6 +1197,42 @@ Error · `builder/catalog/read-guides.ts`
 - **Cause:** the file is missing or cannot be read at the path, which is resolved from the directory of the config file. Nothing is written.
 - **Fix:** correct the path, relative to the directory of the config file.
 
+### A setup the library does not match
+
+```
+ng-prism: catalog.setup does not match what the library exports, so there is no catalog to write.
+catalog.setup[<n>]: <from> is no entry point of the library (<entry points>).
+catalog.setup[<n>]: <name> is not exported from <from>.
+```
+
+Error · `builder/catalog/run-catalog.ts`, `builder/catalog/check-setup.ts`
+
+- **Cause:** an entry of [`catalog.setup`](api/ng-prism-config.md#catalog) names an entry point that the library does not have (`from` of the provider, or of one of its `args`), or a function or an argument that its entry point does not export. One line per problem, each with the index of the entry in `setup`; the line about an unknown entry point names the ones the library has. A wrong setup would break every prototype that follows it, so nothing is written.
+- **Fix:** correct the `from` to one of the listed entry points, or the name to what the entry point exports. A name has to be among the exports of that entry point, where a re-export counts.
+
+### A style outside the package
+
+```
+ng-prism: catalog.styles lists "<path>", which is not a path inside the package. Paths are relative to the package's root, with no leading "/" and no "..".
+```
+
+Error · `builder/catalog/package-files.ts`
+
+- **Cause:** an entry of [`catalog.styles`](api/ng-prism-config.md#catalog) starts with `/`, with a backslash or with a drive letter, or has a `..` segment, so no app could load it from the package. Nothing is written.
+- **Fix:** give the path inside the package, such as `assets/fonts-bundled.css`.
+
+### A style that is not in the package
+
+```
+⚠ ng-prism: catalog.styles: <path> is not in the package at <folder>, so apps cannot load it; it is left out.
+⚠ ng-prism: catalog.styles: <path> is not in the package (no package folder is known), so apps cannot load it; it is left out.
+```
+
+Notice · `builder/catalog/package-files.ts`
+
+- **Cause:** the file of an entry of `catalog.styles` is not in the package folder: the library is not built yet, the path is the one in the source tree, or the folder is not known, see [No package folder is known](#no-package-folder-is-known). The catalog is written without the entry.
+- **Fix:** run the target after `ng build <library>`, and give the path as it is in the built package. A stylesheet that `ng-package.json` does not copy through `assets` is not in the package.
+
 ## Plugins
 
 Messages of the plugins in the config and of their build hooks. See [Writing a Plugin](plugins/writing-plugins.md) and [NgPrismPlugin](api/ng-prism-plugin.md).

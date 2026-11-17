@@ -194,6 +194,37 @@ describe('buildCatalog', () => {
         expect(Object.keys(catalog)).toEqual(['formatVersion', 'generator', 'library', 'entryPoints', 'guides', 'rules', 'components', 'services', 'pipes', 'types']);
     });
 
+    it('passes styles and setup through and leaves them out when empty', () => {
+        const styles = ['assets/fonts-bundled.css'];
+        const setup = [{ provider: 'provideIcons', from: 'my-lib/icons', args: [{ name: 'ALL_ICONS', from: 'my-lib/icons/data' }] }];
+        const configured = buildCatalog({ ...INPUT, styles, setup });
+
+        expect(configured.styles).toEqual(styles);
+        expect(configured.setup).toEqual(setup);
+        // After the guides, before the rules and the classes.
+        expect(Object.keys(configured)).toEqual([
+            'formatVersion',
+            'generator',
+            'library',
+            'entryPoints',
+            'guides',
+            'styles',
+            'setup',
+            'rules',
+            'components',
+            'services',
+            'pipes',
+            'types'
+        ]);
+
+        for (const empty of [buildCatalog({ ...INPUT, styles: [], setup: [] }), buildCatalog({ ...INPUT, styles: undefined, setup: undefined })]) {
+            expect(empty).not.toHaveProperty('styles');
+            expect(empty).not.toHaveProperty('setup');
+            // The same bytes as a catalog built without the fields: existing catalogs stay as they are.
+            expect(JSON.stringify(empty)).toBe(JSON.stringify(catalog));
+        }
+    });
+
     it('projects what the scan read of a component', () => {
         expect(button).toMatchObject({
             className: 'ButtonComponent',

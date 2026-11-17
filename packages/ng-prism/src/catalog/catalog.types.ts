@@ -25,6 +25,21 @@ export interface PrismCatalog {
     entryPoints: { importPath: string; primary: boolean; exports: string[] }[];
     /** Markdown guides next to the catalog. `file` is relative to `catalog.json`: `guides/<id>.md`. */
     guides: { id: string; title: string; file: string }[];
+    /**
+     * Global stylesheets of the library that an app loads for the components to look right, such as a font or a reset.
+     * Paths inside the published package, relative to its root, with forward slashes, e.g. `assets/fonts-bundled.css`.
+     * Not set when the library lists none.
+     *
+     * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    styles?: string[];
+    /**
+     * What an app has to provide at the top level for the components to work, such as an icon set, in the order it is
+     * provided. Not set when the library lists none.
+     *
+     * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    setup?: CatalogSetup[];
     /** Usage rules that follow from the data, such as the entry point a class has to be imported from. */
     rules: { id: string; text: string; source: 'derived' }[];
     components: CatalogComponent[];
@@ -37,6 +52,22 @@ export interface PrismCatalog {
      * `CatalogService.api.types` and `CatalogPipe.api.types` are empty: their types are listed here.
      */
     types: ApiTypeDoc[];
+}
+
+/**
+ * A provider function an app calls among its top-level providers for the library's components to work, named as an
+ * export of the library: `provideSguiIcons(completeIconsSet)` is
+ * `{ provider: 'provideSguiIcons', from: '@acme/ui/icon', args: [{ name: 'completeIconsSet', from: '@acme/ui/icon-data' }] }`.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogSetup {
+    /** A function the app calls among its providers, e.g. `provideSguiIcons`. */
+    provider: string;
+    /** The entry point that exports it. */
+    from: string;
+    /** Exports passed to it as arguments, in order. */
+    args?: { name: string; from: string }[];
 }
 
 /**

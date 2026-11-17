@@ -100,8 +100,11 @@ the Node way, without tsconfig `paths`.
   `window.__PRISM_MANIFEST__`. Only a fallback: a declared `bg`, a pick in the tools menu and a simulated color scheme
   beat it, and the pill doesn't call it recommended.
 - `strictShowcase` (default `false`): a dropped `@Showcase` value fails the build instead of warning.
-- `catalog: { guides }` (since 22.10, experimental): Markdown guides for the library's catalog, see Agent catalog. The
-  styleguide ignores it.
+- `catalog: { guides, styles, setup }` (since 22.10, experimental): Markdown guides for the library's catalog, see Agent
+  catalog; `styles`, global stylesheets as paths inside the published package (`['assets/fonts-bundled.css']`, a missing
+  file is left out with a warning); `setup`, what an app provides at the top level, as references to exports of the
+  library (`{ provider, from, args?: { name, from }[] }`, `from` an entry point; a name it doesn't export fails the
+  target). The styleguide ignores it.
 
 `ui`, `appComponent`, `themeStylesheet` and `headless` are in the typings, but nothing has ever read them; they are
 deprecated (removed in 23.0.0) and the build prints a notice while one is set. Don't use them, and suggest removing

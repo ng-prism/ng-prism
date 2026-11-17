@@ -43,6 +43,8 @@ interface NgPrismConfig {
     strictShowcase?: boolean;
     catalog?: {
         guides?: string[];
+        styles?: string[];
+        setup?: CatalogSetup[];
     };
     /** @deprecated */
     themeStylesheet?: string;
@@ -383,17 +385,29 @@ What the [`catalog`](api/builders.md#catalog) builder puts into the catalog of t
 
 ### `catalog`
 
-**Type** `{ guides?: string[] }` · **Default** none · **Since** 22.10.0 · **Experimental** until 23.0.0
+**Type** `{ guides?: string[]; styles?: string[]; setup?: CatalogSetup[] }` · **Default** none · **Since** 22.10.0 · **Experimental** until 23.0.0
 
 - **`guides`**: Markdown files that the catalog carries as guides: how the library is meant to be used, where the components alone do not tell. Paths are relative to the directory of the config file. Each has to end in `.md`. Its id is the file name without `.md`, so two guides must not share a file name, and its title is its first `#` heading outside a code block, else the id. The builder copies each to `ng-prism/guides/<id>.md` next to the catalog.
+- **`styles`**: the global stylesheets of the library that an app loads for the components to look right, such as a font or a reset. Paths inside the published package, relative to its root, with forward slashes: `assets/fonts-bundled.css` is `<package folder>/assets/fonts-bundled.css`, not a file of the source tree. The catalog lists those that exist in the package folder.
+- **`setup`**: what an app has to provide at the top level for the components to work, as references to exports of the library: a provider function, each with the entry point that exports it and the exports passed to it as `args`, in order, see [`CatalogSetup`](api/catalog-format.md#catalogsetup). The catalog lists them in the order given.
 
 ```typescript
 export default defineConfig({
-    catalog: { guides: ['docs/agents/conventions.md', 'docs/agents/styling.md'] }
+    catalog: {
+        guides: ['docs/agents/conventions.md', 'docs/agents/styling.md'],
+        styles: ['assets/fonts-bundled.css'],
+        setup: [
+            {
+                provider: 'provideSguiIcons',
+                from: '@softgarden/sg-ui-lib/components/atoms/icon',
+                args: [{ name: 'completeIconsSet', from: '@softgarden/sg-ui-lib/icon-data' }]
+            }
+        ]
+    }
 });
 ```
 
-A guide that is not Markdown, cannot be read or shares its file name with another stops the builder before it writes anything. Libraries that share the config share its guides.
+A guide that is not Markdown, cannot be read or shares its file name with another stops the builder before it writes anything. So does a `styles` path that is absolute or has a `..`, and a `setup` entry whose `from` is no entry point of the library or whose names an entry point does not export, since a wrong setup would break every app that follows it. A `styles` path that is not in the package folder is left out of the catalog, with a warning: the app could not load it. Run the builder after the library's build, which fills the folder. Libraries that share the config share its guides, styles and setup.
 
 **Warnings:** [Build Warnings › Catalog](api/build-warnings.md#catalog)
 

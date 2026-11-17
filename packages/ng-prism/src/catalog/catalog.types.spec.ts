@@ -36,6 +36,25 @@ describe('the @ng-prism/core/catalog entry point', () => {
         expect(catalog.formatVersion).toBe(1);
     });
 
+    it('accepts the styles and the setup of a library', () => {
+        const catalog = {
+            formatVersion: 1,
+            generator: { name: '@ng-prism/core', version: '22.10.0' },
+            library: { name: 'my-lib' },
+            entryPoints: [],
+            guides: [],
+            styles: ['assets/fonts-bundled.css'],
+            setup: [{ provider: 'provideIcons', from: 'my-lib/icon', args: [{ name: 'ALL_ICONS', from: 'my-lib/icon-data' }] }],
+            rules: [],
+            components: [],
+            services: [],
+            pipes: [],
+            types: []
+        } satisfies PrismCatalog;
+
+        expect(catalog.setup).toHaveLength(1);
+    });
+
     it('accepts the local info next to catalog.json', () => {
         const local = {
             sourceRoot: '/work/my-lib/src',

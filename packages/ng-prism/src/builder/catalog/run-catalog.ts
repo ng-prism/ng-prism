@@ -8,6 +8,8 @@ import { nestParts } from '../plugin-runner/nest-parts.js';
 import { createPipelineState, findLibraryRoot, isDirectory, type PrismPipelineOptions, resolveEntryPoints, scanEntryPoints } from '../shared/prism-pipeline.js';
 import { resolveCacheDir } from '../shared/resolve-cache-dir.js';
 import { buildCatalog } from './build-catalog.js';
+import { checkSetup } from './check-setup.js';
+import { checkPackageFiles } from './package-files.js';
 import { type GuideFile, readGuides } from './read-guides.js';
 import type { CatalogBuilderSchema } from './schema.js';
 
@@ -45,7 +47,7 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
         throw new Error(`ng-prism: entryPoint "${options.entryPoint}" resolves to no entry file, so there is no catalog to write; see the warning above.`);
     }
 
-    const { components, services, pipes, diagnostics } = scanEntryPoints(workspaceRoot, pipelineOptions, createPipelineState(), {
+    const { components, services, pipes, diagnostics, exportNames } = scanEntryPoints(workspaceRoot, pipelineOptions, createPipelineState(), {
         componentApi: true,
         catalogApi: true,
         services: true,
@@ -57,6 +59,18 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
     }
 
     const { guides, files: guideFiles } = readGuides(config.catalog?.guides ?? [], dirname(resolve(workspaceRoot, configFile)));
+    const setup = config.catalog?.setup ?? [];
+    const setupProblems = checkSetup(setup, exportNames);
+
+    // A setup that names what the library does not export would break every prototype that follows it: no catalog rather than that one.
+    if (setupProblems.length > 0) {
+        throw new Error(`ng-prism: catalog.setup does not match what the library exports, so there is no catalog to write.\n${setupProblems.join('\n')}`);
+    }
+
+    const packageDir = resolvePackageDir(options, workspaceRoot, libraryRoot);
+    const styles = checkPackageFiles(config.catalog?.styles ?? [], packageDir, 'catalog.styles');
+
+    for (const warning of styles.warnings) context.logger.warn(`⚠ ng-prism: ${warning}`);
 
     const catalog = buildCatalog({
         manifest: { components: nestParts(components), services, pipes },
@@ -64,6 +78,8 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
         // The entry point of the package's `.` comes with `primary`, unless it is the one a root ng-package.json without a `dest` names.
         entryPoints: entryPoints.map(({ importPath, primary }) => ({ importPath, primary: primary === true || importPath === libraryImportPath })),
         guides,
+        styles: styles.kept,
+        setup,
         generatorVersion: createRequire(import.meta.url)('@ng-prism/core/package.json').version
     });
     const catalogJson = `${JSON.stringify(catalog, null, 2)}\n`;
@@ -74,7 +90,6 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
 
     context.reportStatus('Writing catalog...');
 
-    const packageDir = resolvePackageDir(options, workspaceRoot, libraryRoot);
     const published = packageDir !== undefined && existsSync(packageDir);
 
     if (published) {

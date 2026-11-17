@@ -153,6 +153,34 @@ Besides the guides, the catalog holds usage rules that follow from its data. A r
 
 `list_libraries` returns the texts of the rules of every library.
 
+## Styles and setup for prototypes
+
+Two more entries of `catalog` are for a tool that renders the library's components outside the library's own app, in a page of its own, such as a prototype of a new screen. The components alone do not make such a page look and work like the library's styleguide: the styleguide gets a font, a reset and top-level providers from the app around it. Both are optional, and a library that sets neither writes the catalog it always did, with the same `formatVersion`.
+
+- **`styles`** lists the global stylesheets the components need at runtime, such as fonts and base rules. They are paths inside the published package, relative to its root, with forward slashes, so `assets/fonts-bundled.css` is `dist/my-lib/assets/fonts-bundled.css`.
+- **`setup`** lists what an app has to provide at the top level for the components to work, as references to exports of the library: a provider function with the entry point that exports it, and the exports passed to it as arguments, in order. There is no free-form code in it.
+
+For sg-ui-lib, whose icon component finds its icons through a provider the app registers, that reads:
+
+```typescript
+import { defineConfig } from '@ng-prism/core/config';
+
+export default defineConfig({
+    catalog: {
+        styles: ['assets/fonts-bundled.css'],
+        setup: [
+            {
+                provider: 'provideSguiIcons',
+                from: '@softgarden/sg-ui-lib/components/atoms/icon',
+                args: [{ name: 'completeIconsSet', from: '@softgarden/sg-ui-lib/icon-data' }]
+            }
+        ]
+    }
+});
+```
+
+`setup` means `provideSguiIcons(completeIconsSet)` in the app's providers. The builder checks it against what the entry points of the scan export: a `from` that is no entry point of the library, and a name that its entry point does not export, are errors that stop the run before it writes anything, since a wrong setup would break every prototype that follows it. It checks `styles` against the package folder: a path with a leading `/` or a `..` is an error as well, and a file that is not in the package folder (a library that is not built yet, or a path that is only in the source tree) is left out with a warning, because an app could not load it. Run the target after the library's build, as for the rest of the catalog. The messages are under [Build Warnings › Catalog](api/build-warnings.md#catalog), the shape in [Catalog Format](api/catalog-format.md#catalogsetup).
+
 ## In the same workspace
 
 An app in the same workspace as the library imports it through a path mapping, not from `node_modules`. For it, the `prism-catalog` target writes a second copy of the catalog into the build cache, `ng-prism-cache/<prismProject>/`, or the target's [`cacheDir`](api/builders.md#cachedir), with the guides and a `catalog.local.json`. The MCP server finds it through the target in `angular.json` or in the library's `project.json`, and prefers it to a copy of the same library in `node_modules`.

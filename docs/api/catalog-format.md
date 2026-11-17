@@ -34,6 +34,8 @@ interface PrismCatalog {
     library: { name: string; version?: string; description?: string };
     entryPoints: { importPath: string; primary: boolean; exports: string[] }[];
     guides: { id: string; title: string; file: string }[];
+    styles?: string[];
+    setup?: CatalogSetup[];
     rules: { id: string; text: string; source: 'derived' }[];
     components: CatalogComponent[];
     services: CatalogService[];
@@ -42,18 +44,20 @@ interface PrismCatalog {
 }
 ```
 
-| Field           | Description                                                                                                                                                                                                                                                                                                     |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `formatVersion` | The version of the format, see [below](#formatversion)                                                                                                                                                                                                                                                          |
-| `generator`     | The package that wrote the file, and its version                                                                                                                                                                                                                                                                |
-| `library`       | `name`, `version` and `description` from the `package.json` at the library's root. Without one, `name` is the builder's [`libraryImportPath`](api/builders.md#libraryimportpath)                                                                                                                                |
-| `entryPoints`   | Every entry point of the library. `primary` marks the package's own entry point, whose `importPath` is the builder's `libraryImportPath`, and `exports` lists the showcased classes the entry point exports: components, directives, parts, services and pipes. It is `[]` for an entry point that exports none |
-| `guides`        | The guides of [`catalog.guides`](api/ng-prism-config.md#catalog). `id` is the file name without `.md`, `title` the first `#` heading or the `id` without one, `file` the path relative to `catalog.json`, `guides/<id>.md`                                                                                      |
-| `rules`         | The usage rules that follow from the data, see [Derived rules](guide/agent-catalog.md#derived-rules). `source` is always `'derived'`                                                                                                                                                                            |
-| `components`    | Every showcased component and directive, see [`CatalogComponent`](#catalogcomponent). A part is not in the list: it sits in the `parts` of its parent                                                                                                                                                           |
-| `services`      | Every showcased service, see [`CatalogService`](#catalogservice)                                                                                                                                                                                                                                                |
-| `pipes`         | Every showcased pipe, see [`CatalogPipe`](#catalogpipe)                                                                                                                                                                                                                                                         |
-| `types`         | The exported types that the inputs, outputs, methods and signatures above reach, see [`ApiTypeDoc`](api/types.md#apitypedoc). Each `id` is `${name}@${importPath}`, unique in the catalog, and every `links` entry of an [`ApiTypeRef`](api/types.md#apityperef) in the file names one of them                  |
+| Field           | Description                                                                                                                                                                                                                                                                                                                                                                              |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `formatVersion` | The version of the format, see [below](#formatversion)                                                                                                                                                                                                                                                                                                                                   |
+| `generator`     | The package that wrote the file, and its version                                                                                                                                                                                                                                                                                                                                         |
+| `library`       | `name`, `version` and `description` from the `package.json` at the library's root. Without one, `name` is the builder's [`libraryImportPath`](api/builders.md#libraryimportpath)                                                                                                                                                                                                         |
+| `entryPoints`   | Every entry point of the library. `primary` marks the package's own entry point, whose `importPath` is the builder's `libraryImportPath`, and `exports` lists the showcased classes the entry point exports: components, directives, parts, services and pipes. It is `[]` for an entry point that exports none                                                                          |
+| `guides`        | The guides of [`catalog.guides`](api/ng-prism-config.md#catalog). `id` is the file name without `.md`, `title` the first `#` heading or the `id` without one, `file` the path relative to `catalog.json`, `guides/<id>.md`                                                                                                                                                               |
+| `styles`        | The global stylesheets of the library that an app loads for the components to look right, from [`catalog.styles`](api/ng-prism-config.md#catalog): paths inside the published package, relative to its root, with forward slashes, such as `assets/fonts-bundled.css`. Only those that are in the package folder when the catalog is written. Missing when there are none, since 22.10.0 |
+| `setup`         | What an app has to provide at the top level for the components to work, from [`catalog.setup`](api/ng-prism-config.md#catalog), see [`CatalogSetup`](#catalogsetup). Missing when the library lists none, since 22.10.0                                                                                                                                                                  |
+| `rules`         | The usage rules that follow from the data, see [Derived rules](guide/agent-catalog.md#derived-rules). `source` is always `'derived'`                                                                                                                                                                                                                                                     |
+| `components`    | Every showcased component and directive, see [`CatalogComponent`](#catalogcomponent). A part is not in the list: it sits in the `parts` of its parent                                                                                                                                                                                                                                    |
+| `services`      | Every showcased service, see [`CatalogService`](#catalogservice)                                                                                                                                                                                                                                                                                                                         |
+| `pipes`         | Every showcased pipe, see [`CatalogPipe`](#catalogpipe)                                                                                                                                                                                                                                                                                                                                  |
+| `types`         | The exported types that the inputs, outputs, methods and signatures above reach, see [`ApiTypeDoc`](api/types.md#apitypedoc). Each `id` is `${name}@${importPath}`, unique in the catalog, and every `links` entry of an [`ApiTypeRef`](api/types.md#apityperef) in the file names one of them                                                                                           |
 
 Only a class with `@Showcase` is a component, directive, service or pipe of the catalog. Other classes appear as types at most.
 
@@ -222,6 +226,36 @@ interface CatalogPipe {
 ```
 
 `pipeName` is the name a template calls the pipe by, and `pure` is missing when the scan could not read it, as in [`ScannedPipe`](api/types.md#scannedpipe). `api` is the [`PipeApi`](api/types.md#pipeapi) with an empty `types`, as for a service.
+
+## `CatalogSetup`
+
+A provider function an app calls among its top-level providers for the library's components to work, such as the one that registers an icon set. `catalog.setup` of the [config](api/ng-prism-config.md#catalog) lists them, and the catalog repeats them in the order given.
+
+```typescript
+interface CatalogSetup {
+    provider: string;
+    from: string;
+    args?: { name: string; from: string }[];
+}
+```
+
+| Field      | Description                                                                                                                                                 |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider` | The function the app calls among its providers, such as `provideSguiIcons`                                                                                  |
+| `from`     | The import path of the entry point that exports it. It is one of the `importPath`s in `entryPoints`                                                         |
+| `args`     | The exports passed to it as arguments, in order, each `{ name, from }` with the entry point that exports it. Missing for a function that takes no arguments |
+
+`provideSguiIcons(completeIconsSet)` is written as:
+
+```json
+{
+    "provider": "provideSguiIcons",
+    "from": "@softgarden/sg-ui-lib/components/atoms/icon",
+    "args": [{ "name": "completeIconsSet", "from": "@softgarden/sg-ui-lib/icon-data" }]
+}
+```
+
+The builder checks every `from` and every name against what the entry points export, and stops when one is missing, see [Build Warnings › Catalog](api/build-warnings.md#catalog).
 
 ## `CatalogLocalInfo`
 

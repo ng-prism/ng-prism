@@ -75,10 +75,11 @@ The builder loads the config and scans the library as `build` does, then writes 
 - It reads the API of every component and directive, and every service and pipe, whatever the plugins in the config use. The messages about services and pipes therefore appear in its run, see [Services and pipes](api/build-warnings.md#services-and-pipes).
 - It runs no plugin hooks and does not write the manifest, so a running `prism` does not rebuild.
 - It writes `catalog.json` and the guides of [`catalog.guides`](api/ng-prism-config.md#catalog) into `ng-prism/` of the library's package folder: [`outputPath`](#outputpath), else the `dest` of the `ng-package.json` at the library's root. Only when that folder exists, so run it after the library's build, which empties the folder, see [Publish it with the package](guide/agent-catalog.md#publish-it-with-the-package).
+- It checks [`catalog.styles`](api/ng-prism-config.md#catalog) against the package folder and [`catalog.setup`](api/ng-prism-config.md#catalog) against what the library's entry points export, and writes both into `catalog.json`, see [Styles and setup for prototypes](guide/agent-catalog.md#styles-and-setup-for-prototypes).
 - It always writes the same files, and `catalog.local.json`, into `<cacheDir>/<prismProject>/`, where `@ng-prism/mcp` finds the catalog in the workspace.
 - In both places it first deletes the `guides/` it wrote before, so a guide the config no longer lists is not published.
 
-It fails, and writes nothing, when [`strictShowcase`](api/ng-prism-config.md#strictshowcase) is on and the scan dropped a value, when `entryPoint` resolves to no entry file, and when a guide cannot be used. It has no watch mode: run it again after a change. Its messages are under [Build Warnings › Catalog](api/build-warnings.md#catalog), the format of the file under [Catalog Format](api/catalog-format.md).
+It fails, and writes nothing, when [`strictShowcase`](api/ng-prism-config.md#strictshowcase) is on and the scan dropped a value, when `entryPoint` resolves to no entry file, when a guide cannot be used, when a `catalog.styles` path leaves the package, and when `catalog.setup` names an entry point or an export that the library does not have. It has no watch mode: run it again after a change. Its messages are under [Build Warnings › Catalog](api/build-warnings.md#catalog), the format of the file under [Catalog Format](api/catalog-format.md).
 
 ## Options
 

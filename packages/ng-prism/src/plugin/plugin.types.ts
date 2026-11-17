@@ -1,4 +1,5 @@
 import type { Provider, Type } from '@angular/core';
+import type { CatalogSetup } from '../catalog/index.js';
 import type { ShowcaseImport } from '../decorator/showcase.types.js';
 import type { CanvasBg } from '../shared/canvas-bg.type.js';
 import type { ForcedPseudoStates } from '../shared/pseudo-state.type.js';
@@ -673,7 +674,11 @@ export interface NgPrismConfig {
      * ignores them.
      *
      * ```ts
-     * catalog: { guides: ['docs/conventions.md'] }
+     * catalog: {
+     *   guides: ['docs/conventions.md'],
+     *   styles: ['assets/fonts-bundled.css'],
+     *   setup: [{ provider: 'provideIcons', from: '@acme/ui/icon', args: [{ name: 'ALL_ICONS', from: '@acme/ui/icon-data' }] }]
+     * }
      * ```
      *
      * @experimental Experimental until 23.0.0, like {@link ComponentApi}: it may change in a 22.x minor release. Since 22.10.0.
@@ -686,5 +691,19 @@ export interface NgPrismConfig {
          * its first `#` heading.
          */
         guides?: string[];
+        /**
+         * Global stylesheets of the library that an app loads for the components to look right, such as a font or a
+         * reset: paths inside the published package, relative to its root, with forward slashes. A path that is
+         * absolute or has a `..` stops the builder; one that is not in the package folder is left out of the catalog,
+         * with a warning, so run the builder after the library's build. Since 22.10.0.
+         */
+        styles?: string[];
+        /**
+         * What an app has to provide at the top level for the components to work, such as an icon set: a provider
+         * function the library exports, called among the app's providers with the exports listed in `args`, in the
+         * order given. A `from` that is no entry point of the library, or a name that its entry point does not export,
+         * stops the builder, since a wrong setup would break every prototype. Since 22.10.0.
+         */
+        setup?: CatalogSetup[];
     };
 }

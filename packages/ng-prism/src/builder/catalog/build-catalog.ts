@@ -1,4 +1,4 @@
-import type { CatalogComponent, CatalogInput, CatalogOutput, CatalogPipe, CatalogService, PrismCatalog } from '../../catalog/index.js';
+import type { CatalogComponent, CatalogInput, CatalogOutput, CatalogPipe, CatalogService, CatalogSetup, PrismCatalog } from '../../catalog/index.js';
 import type { ScannedPipe } from '../../plugin/pipe.types.js';
 import type { ComponentApi, InputMeta, PrismManifest, ScannedComponent } from '../../plugin/plugin.types.js';
 import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
@@ -16,6 +16,10 @@ export interface BuildCatalogInput {
     /** Every entry point of the library, whether or not a showcased class is exported from it. */
     entryPoints: { importPath: string; primary: boolean }[];
     guides: PrismCatalog['guides'];
+    /** {@link PrismCatalog.styles}, already checked against the package. Left out of the catalog when empty. */
+    styles?: string[];
+    /** {@link PrismCatalog.setup}, already checked against the library's exports. Left out of the catalog when empty. */
+    setup?: CatalogSetup[];
     generatorVersion: string;
 }
 
@@ -25,14 +29,14 @@ export interface BuildCatalogInput {
  * own settings and plugin metadata, and adds the usage rules that follow from it. The same manifest gives the same
  * catalog.
  */
-export function buildCatalog({ manifest, library, entryPoints, guides, generatorVersion }: BuildCatalogInput): PrismCatalog {
+export function buildCatalog({ manifest, library, entryPoints, guides, styles, setup, generatorVersion }: BuildCatalogInput): PrismCatalog {
     const types = new Map<string, ApiTypeDoc>();
     const components = manifest.components.map((component) => catalogComponent(component, types));
     const services = (manifest.services ?? []).map((service) => catalogService(service, types));
     const pipes = (manifest.pipes ?? []).map((pipe) => catalogPipe(pipe, types));
     const classes = [...manifest.components.flatMap((component) => [component, ...(component.parts ?? [])]), ...(manifest.services ?? []), ...(manifest.pipes ?? [])];
 
-    const header: Pick<PrismCatalog, 'formatVersion' | 'generator' | 'library' | 'entryPoints' | 'guides'> = {
+    const header: Pick<PrismCatalog, 'formatVersion' | 'generator' | 'library' | 'entryPoints' | 'guides' | 'styles' | 'setup'> = {
         formatVersion: CATALOG_FORMAT_VERSION,
         generator: { name: '@ng-prism/core', version: generatorVersion },
         library,
@@ -41,7 +45,10 @@ export function buildCatalog({ manifest, library, entryPoints, guides, generator
             primary,
             exports: classes.filter((showcased) => showcased.importPath === importPath).map(({ className }) => className)
         })),
-        guides
+        guides,
+        // A library that sets neither keeps the catalog it always had: no key rather than an empty one.
+        ...(styles !== undefined && styles.length > 0 && { styles }),
+        ...(setup !== undefined && setup.length > 0 && { setup })
     };
     const body: Pick<PrismCatalog, 'components' | 'services' | 'pipes' | 'types'> = { components, services, pipes, types: [...types.values()] };
 

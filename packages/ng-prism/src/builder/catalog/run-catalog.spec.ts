@@ -162,6 +162,89 @@ describe('runCatalog', () => {
         expect(catalog.entryPoints.map(({ importPath }) => importPath).sort()).toEqual(['my-lib', 'my-lib/toast']);
     });
 
+    describe('styles and setup', () => {
+        const setup = [{ provider: 'provideFixtureIcons', from: 'my-lib', args: [{ name: 'FIXTURE_ICONS', from: 'my-lib' }] }];
+
+        function configure(catalogConfig: Record<string, unknown>): void {
+            writeFileSync(join(tmp, 'ng-prism.config.ts'), `export default { catalog: ${JSON.stringify(catalogConfig)} };`, 'utf-8');
+        }
+
+        it('writes styles and setup of the config into the catalog, and fails on a setup export that does not exist', async () => {
+            mkdirSync(join(pkgDir, 'assets'));
+            writeFileSync(join(pkgDir, 'assets', 'fonts-bundled.css'), 'body {}', 'utf-8');
+            configure({ styles: ['assets/fonts-bundled.css'], setup });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog.styles).toEqual(['assets/fonts-bundled.css']);
+            expect(catalog.setup).toEqual(setup);
+            expect(readJson<PrismCatalog>(join(pkgDir, 'ng-prism/catalog.json'))).toMatchObject({ styles: ['assets/fonts-bundled.css'], setup });
+            expect(readJson<PrismCatalog>(join(cacheDir, 'catalog.json'))).toMatchObject({ styles: ['assets/fonts-bundled.css'], setup });
+            expect(context.logger.warn).not.toHaveBeenCalled();
+
+            configure({ setup: [{ provider: 'provideNothing', from: 'my-lib' }] });
+            rmSync(join(tmp, 'ng-prism-cache'), { recursive: true });
+            rmSync(join(pkgDir, 'ng-prism'), { recursive: true });
+
+            await expect(runCatalog(options, context)).rejects.toThrow('provideNothing is not exported from my-lib');
+            expect(existsSync(join(tmp, 'ng-prism-cache'))).toBe(false);
+            expect(existsSync(join(pkgDir, 'ng-prism'))).toBe(false);
+        });
+
+        it('fails on a setup argument or entry point the library does not have, naming the entry points there are', async () => {
+            configure({ setup: [{ provider: 'provideFixtureIcons', from: 'my-lib', args: [{ name: 'NOTHING', from: 'my-lib/nowhere' }] }] });
+
+            await expect(runCatalog(options, context)).rejects.toThrow('my-lib/nowhere is no entry point of the library (my-lib/toast, my-lib)');
+            expect(existsSync(join(pkgDir, 'ng-prism'))).toBe(false);
+        });
+
+        it('leaves a style out with a warning when the package does not have it', async () => {
+            configure({ styles: ['assets/missing.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog).not.toHaveProperty('styles');
+            expect(context.logger.warn).toHaveBeenCalledWith(
+                `⚠ ng-prism: catalog.styles: assets/missing.css is not in the package at ${pkgDir}, so apps cannot load it; it is left out.`
+            );
+            expect(readFileSync(join(pkgDir, 'ng-prism/catalog.json'), 'utf-8')).not.toContain('"styles"');
+        });
+
+        it('leaves a style out with a warning when the library is not built yet', async () => {
+            rmSync(pkgDir, { recursive: true, force: true });
+            configure({ styles: ['assets/fonts-bundled.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog).not.toHaveProperty('styles');
+            expect(context.logger.warn).toHaveBeenCalledWith(expect.stringContaining(`assets/fonts-bundled.css is not in the package at ${pkgDir}`));
+        });
+
+        it('leaves a style out with a warning when no package folder is known', async () => {
+            writeFileSync(join(tmp, 'lib', 'ng-package.json'), JSON.stringify({ lib: { entryFile: 'public-api.ts' } }), 'utf-8');
+            configure({ styles: ['assets/fonts-bundled.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog).not.toHaveProperty('styles');
+            expect(context.logger.warn).toHaveBeenCalledWith(expect.stringContaining('no package folder is known'));
+        });
+
+        it('fails on a style that leaves the package before it writes anything', async () => {
+            configure({ styles: ['../outside.css'] });
+
+            await expect(runCatalog(options, context)).rejects.toThrow('catalog.styles');
+            expect(existsSync(join(tmp, 'ng-prism-cache'))).toBe(false);
+            expect(existsSync(join(pkgDir, 'ng-prism'))).toBe(false);
+        });
+
+        it('writes neither field when the config sets none', async () => {
+            const { catalog } = await runCatalog(options, context);
+
+            expect(Object.keys(catalog)).toEqual(['formatVersion', 'generator', 'library', 'entryPoints', 'guides', 'rules', 'components', 'services', 'pipes', 'types']);
+        });
+    });
+
     it('leaves prism-manifest.ts alone', async () => {
         const manifest = join(cacheDir, 'prism-manifest.ts');
 
