@@ -1,0 +1,239 @@
+# Catalog Format
+
+> **Experimental until 23.0.0: the format may change in a 22.x minor release.** This covers `PrismCatalog`, every `Catalog*` type and `catalog.local.json`. A reader checks [`formatVersion`](#formatversion) before it reads anything else.
+
+The shape of the catalog that the [`catalog`](api/builders.md#catalog) builder writes for a library (since 22.10.0). What the catalog is for, how a library publishes it and how an app reads it is under [Agent Catalog](guide/agent-catalog.md).
+
+The types are exported from `@ng-prism/core/catalog`, an entry point without values. A reader imports them with `import type` and needs nothing of `@ng-prism/core` at runtime:
+
+```typescript
+import type { PrismCatalog } from '@ng-prism/core/catalog';
+```
+
+## Files
+
+```
+<package folder>/ng-prism/
+  catalog.json        ← PrismCatalog
+  guides/
+    <id>.md           ← one per entry of PrismCatalog.guides
+```
+
+The copy in the build cache, `<cacheDir>/<prismProject>/`, holds the same files and [`catalog.local.json`](#cataloglocalinfo) next to them.
+
+`catalog.json` is JSON with an indent of two spaces and a final newline, and the same library gives the same file on every machine with the same version of ng-prism: it holds no source path and no timestamp, and a date is written in its source form.
+
+## `PrismCatalog`
+
+The whole catalog of one library.
+
+```typescript
+interface PrismCatalog {
+    formatVersion: 1;
+    generator: { name: '@ng-prism/core'; version: string };
+    library: { name: string; version?: string; description?: string };
+    entryPoints: { importPath: string; primary: boolean; exports: string[] }[];
+    guides: { id: string; title: string; file: string }[];
+    rules: { id: string; text: string; source: 'derived' }[];
+    components: CatalogComponent[];
+    services: CatalogService[];
+    pipes: CatalogPipe[];
+    types: ApiTypeDoc[];
+}
+```
+
+| Field           | Description                                                                                                                                                                                                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `formatVersion` | The version of the format, see [below](#formatversion)                                                                                                                                                                                                                                                          |
+| `generator`     | The package that wrote the file, and its version                                                                                                                                                                                                                                                                |
+| `library`       | `name`, `version` and `description` from the `package.json` at the library's root. Without one, `name` is the builder's [`libraryImportPath`](api/builders.md#libraryimportpath)                                                                                                                                |
+| `entryPoints`   | Every entry point of the library. `primary` marks the package's own entry point, whose `importPath` is the builder's `libraryImportPath`, and `exports` lists the showcased classes the entry point exports: components, directives, parts, services and pipes. It is `[]` for an entry point that exports none |
+| `guides`        | The guides of [`catalog.guides`](api/ng-prism-config.md#catalog). `id` is the file name without `.md`, `title` the first `#` heading or the `id` without one, `file` the path relative to `catalog.json`, `guides/<id>.md`                                                                                      |
+| `rules`         | The usage rules that follow from the data, see [Derived rules](guide/agent-catalog.md#derived-rules). `source` is always `'derived'`                                                                                                                                                                            |
+| `components`    | Every showcased component and directive, see [`CatalogComponent`](#catalogcomponent). A part is not in the list: it sits in the `parts` of its parent                                                                                                                                                           |
+| `services`      | Every showcased service, see [`CatalogService`](#catalogservice)                                                                                                                                                                                                                                                |
+| `pipes`         | Every showcased pipe, see [`CatalogPipe`](#catalogpipe)                                                                                                                                                                                                                                                         |
+| `types`         | The exported types that the inputs, outputs, methods and signatures above reach, see [`ApiTypeDoc`](api/types.md#apitypedoc). Each `id` is `${name}@${importPath}`, unique in the catalog, and every `links` entry of an [`ApiTypeRef`](api/types.md#apityperef) in the file names one of them                  |
+
+Only a class with `@Showcase` is a component, directive, service or pipe of the catalog. Other classes appear as types at most.
+
+Left out, because only the styleguide or the build uses it: source paths (`filePath`, `baseClasses`, the `origin` of a composition), `pseudo`, `states`, `bg`, `canvasLayout`, `renderPage`, component pages, and the `meta` of a showcase and of a plugin.
+
+### `formatVersion`
+
+**Type** `1`
+
+Raised when a change breaks a reader of the file. A reader that finds a higher version reads the fields it knows and points to an update of itself. A file without a `formatVersion` is no catalog and is rejected. `@ng-prism/mcp` does both, with a warning in [`list_libraries`](guide/agent-catalog.md#tools).
+
+## `CatalogComponent`
+
+A component or directive.
+
+```typescript
+interface CatalogComponent {
+    className: string;
+    kind: 'component' | 'directive';
+    selector: string;
+    importPath?: string;
+    standalone: boolean;
+    title: string;
+    description?: string;
+    status?: ComponentStatus;
+    category?: string;
+    tags?: string[];
+    docTags?: ApiDocTags;
+    inputs: CatalogInput[];
+    outputs: CatalogOutput[];
+    methods?: ApiMethod[];
+    contentSlots?: string[];
+    forms?: { valueAccessor?: true; signalForms?: true; unreadable?: true };
+    inputsIncomplete?: true;
+    partOf?: string;
+    parts?: CatalogComponent[];
+    examples: CatalogExample[];
+}
+```
+
+| Field                        | Description                                                                                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `className`                  | The class name                                                                                                                                                               |
+| `kind`                       | `'directive'` for a class with `@Directive`, else `'component'`                                                                                                              |
+| `selector`                   | As `@Component` or `@Directive` declares it, a selector list included                                                                                                        |
+| `importPath`                 | The entry point that exports the class. Missing when the scan could not place it                                                                                             |
+| `standalone`                 | Whether the class is standalone                                                                                                                                              |
+| `title`                      | The `title` of the showcase                                                                                                                                                  |
+| `description`                | The `description` of the showcase, then the JSDoc of the class, separated by a blank line                                                                                    |
+| `status`, `category`, `tags` | From the showcase, see [`status`](api/showcase-config.md#status)                                                                                                             |
+| `docTags`                    | The tags of the class's doc block, `experimental` included, see [`ApiDocTags`](api/types.md#apidoctags)                                                                      |
+| `inputs`                     | One [`CatalogInput`](#cataloginput) per input, base classes with source included                                                                                             |
+| `outputs`                    | One [`CatalogOutput`](#catalogoutput) per declared output, then one per `model()` input for the change event Angular adds                                                    |
+| `methods`                    | The public methods with a doc block, see [`ComponentApi`](api/types.md#componentapi)                                                                                         |
+| `contentSlots`               | The `select` of each `<ng-content>`, `'*'` for the default slot. `[]` for a component that projects nothing                                                                  |
+| `forms`                      | How the class takes part in forms, see [`ComponentApi.forms`](api/types.md#componentapi)                                                                                     |
+| `inputsIncomplete`           | The class may have inputs or outputs that `inputs` and `outputs` do not list, see [`ComponentApi.inputsIncomplete`](api/types.md#componentapi)                               |
+| `partOf`                     | On a [part](guide/parts.md): the selector of its parent                                                                                                                      |
+| `parts`                      | The parts of the class, each a `CatalogComponent` of its own                                                                                                                 |
+| `examples`                   | One [`CatalogExample`](#catalogexample) per variant, one named `Default` for a showcase without variants, and none for a part, whose use shows in the examples of its parent |
+
+`docTags`, `methods`, `contentSlots`, `forms`, `inputsIncomplete` and the `typeRef`, `payload` and `docTags` of the inputs and outputs come from the API of the class, and are all missing when the scan could not read it. `methods` is set, `[]` included, exactly when the API was read, so a reader that finds no `methods` cannot rule out an input, an output or a value accessor the catalog does not list.
+
+## `CatalogInput`
+
+An input: what the scan read of it, its type with links and its doc tags.
+
+```typescript
+type CatalogInput = Pick<
+    InputMeta,
+    'name' | 'alias' | 'type' | 'rawType' | 'values' | 'defaultValue' | 'defaultUnreadable' | 'required' | 'doc' | 'model' | 'transform'
+> & {
+    typeRef?: ApiTypeRef;
+    docTags?: ApiDocTags;
+};
+```
+
+The fields of [`InputMeta`](api/types.md#inputmeta) keep their meaning, with one difference: a `defaultValue` that holds a `new Date(…)` is the string of that expression, with the arguments as the source writes them (`"new Date(2026, 3, 28)"`), so that it names no instant of a time zone. A default with any other `Date` is left out and marked `defaultUnreadable`.
+
+| Field     | Description                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `typeRef` | The type as written, with `links` into `PrismCatalog.types`, from [`ComponentApi.inputTypes`](api/types.md#componentapi)                         |
+| `docTags` | The tags of the input's doc block, such as `deprecated`, `since` and `experimental`, from [`ComponentApi.memberTags`](api/types.md#componentapi) |
+
+A template binds the input by `alias` when there is one, else by `name`.
+
+## `CatalogOutput`
+
+An output.
+
+```typescript
+interface CatalogOutput {
+    name: string;
+    alias?: string;
+    doc?: string;
+    payload?: ApiTypeRef;
+    docTags?: ApiDocTags;
+    modelOf?: string;
+}
+```
+
+| Field     | Description                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `name`    | The member name. For the change event of a `model()` input, `${name}Change` of the input                                             |
+| `alias`   | The public event name, when an alias makes it differ from `name`                                                                     |
+| `doc`     | The JSDoc of the member                                                                                                              |
+| `payload` | The type of the event, see [`ComponentApi.outputTypes`](api/types.md#componentapi)                                                   |
+| `docTags` | The tags of the member's doc block                                                                                                   |
+| `modelOf` | On the change event of a `model()` input, that input's member name. A class with an output of that name already gets no second entry |
+
+## `CatalogExample`
+
+A usage example of a component or directive, from one variant.
+
+```typescript
+interface CatalogExample {
+    name: string;
+    description?: string;
+    template: string;
+    imports: ShowcaseImport[];
+}
+```
+
+| Field         | Description                                                                                                                                                                                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | The variant's `name`                                                                                                                                                                                                                                    |
+| `description` | The variant's `description`                                                                                                                                                                                                                             |
+| `template`    | The snippet the styleguide's code popover shows for the variant, with the inputs and content the variant sets and none of a control. A [composed](guide/compositions.md) variant is its template as written, the subject with the variant's inputs      |
+| `imports`     | What the template needs imported, as [`ShowcaseImport`](api/types.md#showcaseimport): the class from its entry point, then the classes the compositions of the showcase use, or for a directive the class of an object host. Each `{ name, from }` once |
+
+## `CatalogService`
+
+A service.
+
+```typescript
+interface CatalogService {
+    className: string;
+    importPath?: string;
+    title: string;
+    description?: string;
+    status?: ComponentStatus;
+    tags?: string[];
+    provision: ServiceProvision;
+    api: ServiceApi;
+}
+```
+
+`description` joins the showcase's and the class's as for a component. `provision` is a [`ServiceProvision`](api/types.md#serviceprovision). `api` is the [`ServiceApi`](api/types.md#serviceapi) with an empty `types`: the types it reaches are in `PrismCatalog.types`, where its `links` point.
+
+## `CatalogPipe`
+
+A pipe.
+
+```typescript
+interface CatalogPipe {
+    className: string;
+    importPath?: string;
+    title: string;
+    description?: string;
+    status?: ComponentStatus;
+    tags?: string[];
+    pipeName: string;
+    pure?: boolean;
+    api: PipeApi;
+}
+```
+
+`pipeName` is the name a template calls the pipe by, and `pure` is missing when the scan could not read it, as in [`ScannedPipe`](api/types.md#scannedpipe). `api` is the [`PipeApi`](api/types.md#pipeapi) with an empty `types`, as for a service.
+
+## `CatalogLocalInfo`
+
+`catalog.local.json`, next to the copy of the catalog in the build cache. The catalog in the package has none of it.
+
+```typescript
+interface CatalogLocalInfo {
+    sourceRoot: string; // absolute path of the library's source root
+    generatedAt: string; // ISO 8601 timestamp of the run that wrote the file
+    project: string; // the Nx or Angular project of the target
+    target: string; // the target, e.g. 'prism-catalog'
+}
+```
+
+`@ng-prism/mcp` compares `generatedAt` with the files under `sourceRoot` to tell a stale catalog, see [In the same workspace](guide/agent-catalog.md#in-the-same-workspace).

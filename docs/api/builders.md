@@ -1,12 +1,13 @@
 # Builders
 
-`@ng-prism/core` ships two Angular builders: `serve` for the dev server and `build` for a production build. Both scan the library, run the plugins' build hooks and write the manifest, then hand over to the styleguide app's own targets. `ng add @ng-prism/core` sets them up as the targets `prism` and `prism-build` of the library, see [Installation](guide/installation.md). How the pipeline works inside is under [Build Pipeline](architecture/pipeline.md).
+`@ng-prism/core` ships three Angular builders: `serve` for the dev server, `build` for a production build, and `catalog`, which writes the [catalog](guide/agent-catalog.md) of a library for coding agents. `serve` and `build` scan the library, run the plugins' build hooks and write the manifest, then hand over to the styleguide app's own targets; `catalog` scans the library and writes a JSON file, without the styleguide. `ng add @ng-prism/core` sets them up as the targets `prism`, `prism-build` and, when you ask for it, `prism-catalog` of the library, see [Installation](guide/installation.md). How the pipeline works inside is under [Build Pipeline](architecture/pipeline.md).
 
 Run the library's targets, not the styleguide app's own `serve` and `build`: those skip the scan, so the app builds against the last manifest, or fails without one.
 
 ```bash
 ng run my-lib:prism            # dev server on :4400
 ng run my-lib:prism-build      # production build
+ng run my-lib:prism-catalog    # the catalog for coding agents
 npx nx run my-lib:prism        # the same in an Nx workspace
 ```
 
@@ -52,13 +53,38 @@ In an Nx workspace the target lives in the library's `project.json` under `targe
 
 It loads the config, scans the library and writes the manifest once, then runs the `build` target of [`prismProject`](#prismproject) in its default configuration, with [`outputPath`](#outputpath) when it is set, and ends with that build's result. It fails when [`strictShowcase`](api/ng-prism-config.md#strictshowcase) is on and the scan dropped a value, when the a11y report breaks [`a11y.gate`](api/ng-prism-config.md#a11y), and when a plugin's build hook throws.
 
+## catalog
+
+`@ng-prism/core:catalog`, the `prism-catalog` target (since 22.10.0). **Experimental** until 23.0.0, its options included: they may change in a 22.x minor release.
+
+```json
+"prism-catalog": {
+  "builder": "@ng-prism/core:catalog",
+  "options": {
+    "entryPoint": "projects/my-lib",
+    "prismProject": "my-lib-prism",
+    "libraryProject": "my-lib"
+  }
+}
+```
+
+It loads the config and scans the library as `build` does, then writes the library's [catalog](guide/agent-catalog.md) instead of building the styleguide:
+
+- It reads the API of every component and directive, and every service and pipe, whatever the plugins in the config use. The messages about services and pipes therefore appear in its run, see [Services and pipes](api/build-warnings.md#services-and-pipes).
+- It runs no plugin hooks and does not write the manifest, so a running `prism` does not rebuild.
+- It writes `catalog.json` and the guides of [`catalog.guides`](api/ng-prism-config.md#catalog) into `ng-prism/` of the library's package folder: [`outputPath`](#outputpath), else the `dest` of the `ng-package.json` at the library's root. Only when that folder exists, so run it after the library's build, which empties the folder, see [Publish it with the package](guide/agent-catalog.md#publish-it-with-the-package).
+- It always writes the same files, and `catalog.local.json`, into `<cacheDir>/<prismProject>/`, where `@ng-prism/mcp` finds the catalog in the workspace.
+- In both places it first deletes the `guides/` it wrote before, so a guide the config no longer lists is not published.
+
+It fails, and writes nothing, when [`strictShowcase`](api/ng-prism-config.md#strictshowcase) is on and the scan dropped a value, when `entryPoint` resolves to no entry file, and when a guide cannot be used. It has no watch mode: run it again after a change. Its messages are under [Build Warnings › Catalog](api/build-warnings.md#catalog), the format of the file under [Catalog Format](api/catalog-format.md).
+
 ## Options
 
-Both builders take the same options, except `port` (`serve` only) and `outputPath` (`build` only). Paths are relative to the workspace root.
+The three builders take the same options, except `port` (`serve` only) and `outputPath` (`build` and `catalog`, each with its own meaning). Paths are relative to the workspace root.
 
 ### `entryPoint`
 
-**Type** `string` · **Required** · `serve` and `build`
+**Type** `string` · **Required** · `serve`, `build` and `catalog`
 
 The library to scan: its directory or its barrel file, such as `projects/my-lib` or `projects/my-lib/src/public-api.ts`. `ng add` writes the library's root directory.
 
@@ -72,33 +98,33 @@ A component the primary entry point re-exports from a secondary one keeps the se
 
 ### `prismProject`
 
-**Type** `string` · **Required** · `serve` and `build`
+**Type** `string` · **Required** · `serve`, `build` and `catalog`
 
-The Angular project of the styleguide app, `<library>-prism` after `ng add`. The builders run its `serve` or `build` target, the manifest goes to `<cacheDir>/<prismProject>/prism-manifest.ts`, and `main.ts` imports it as `prism-manifest/<prismProject>`.
+The Angular project of the styleguide app, `<library>-prism` after `ng add`. The builders run its `serve` or `build` target, the manifest goes to `<cacheDir>/<prismProject>/prism-manifest.ts`, and `main.ts` imports it as `prism-manifest/<prismProject>`. For `catalog` it only names the folder of the catalog's copy, `<cacheDir>/<prismProject>/`.
 
 ### `libraryProject`
 
-**Type** `string` · **Default** none · `serve` and `build`
+**Type** `string` · **Default** none · `serve`, `build` and `catalog`
 
 The Angular project of the library. Only used as the fallback for [`libraryImportPath`](#libraryimportpath).
 
 ### `libraryImportPath`
 
-**Type** `string` · **Default** `libraryProject`, then `prismProject` · `serve` and `build`
+**Type** `string` · **Default** `libraryProject`, then `prismProject` · `serve`, `build` and `catalog`
 
-The module specifier the manifest imports the library's components from, such as `@acme/ui`. A secondary entry point adds its directory to it. The styleguide app has to resolve it, through a path mapping in `tsconfig.json` (which `ng add` adds for the library) or an installed package.
+The module specifier the manifest imports the library's components from, such as `@acme/ui`. A secondary entry point adds its directory to it. The styleguide app has to resolve it, through a path mapping in `tsconfig.json` (which `ng add` adds for the library) or an installed package. In the catalog it is the `importPath` of the primary entry point, and the library's `name` when the library's root has no `package.json`.
 
 ### `configFile`
 
-**Type** `string` · **Default** `'ng-prism.config.ts'` · `serve` and `build`
+**Type** `string` · **Default** `'ng-prism.config.ts'` · `serve`, `build` and `catalog`
 
-The config file the builder loads, see [NgPrismConfig](api/ng-prism-config.md). It has to be inside the workspace, otherwise the build stops with an error. When the file does not exist, the build runs with an empty config. The styleguide app imports the config separately, through the `ng-prism.config` path mapping in `tsconfig.json`, so a config somewhere else needs that mapping changed too.
+The config file the builder loads, see [NgPrismConfig](api/ng-prism-config.md). It has to be inside the workspace, otherwise the build stops with an error. When the file does not exist, the build runs with an empty config. The styleguide app imports the config separately, through the `ng-prism.config` path mapping in `tsconfig.json`, so a config somewhere else needs that mapping changed too. The paths in [`catalog.guides`](api/ng-prism-config.md#catalog) are relative to its directory.
 
 ### `cacheDir`
 
-**Type** `string` · **Default** `<workspaceRoot>/ng-prism-cache` · `serve` and `build`
+**Type** `string` · **Default** `<workspaceRoot>/ng-prism-cache` · `serve`, `build` and `catalog`
 
-Where the manifest goes: `<cacheDir>/<prismProject>/prism-manifest.ts`. A relative path resolves against the workspace root. The `prism-manifest/*` path mapping in `tsconfig.json` has to point there too, see [Build Pipeline](architecture/pipeline.md#manifest-output-location). Useful for CI sandboxes.
+Where the manifest goes: `<cacheDir>/<prismProject>/prism-manifest.ts`. A relative path resolves against the workspace root. The `prism-manifest/*` path mapping in `tsconfig.json` has to point there too, see [Build Pipeline](architecture/pipeline.md#manifest-output-location). Useful for CI sandboxes. `catalog` writes the catalog's copy for the workspace to `<cacheDir>/<prismProject>/catalog.json`, and `@ng-prism/mcp` reads the option from the target to find it there.
 
 ### `port`
 
@@ -108,13 +134,14 @@ The port of the dev server. It is passed to the styleguide app's `serve` target 
 
 ### `outputPath`
 
-**Type** `string` · **Default** the `outputPath` of the styleguide app's `build` target · `build` only
+**Type** `string` · `build` and `catalog`, each with its own meaning
 
-Where the production build goes. It replaces the app target's `outputPath` with `{ "base": <outputPath>, "browser": "" }`. `ng add` writes `dist/<prismProject>`.
+- **`build`**: where the production build goes. It replaces the app target's `outputPath` with `{ "base": <outputPath>, "browser": "" }`. Default: the `outputPath` of the styleguide app's `build` target. `ng add` writes `dist/<prismProject>`.
+- **`catalog`**: the library's package folder, such as `dist/my-lib`. The catalog goes to `<outputPath>/ng-prism/catalog.json`, next to its guides, and only when the folder exists. Default: the `dest` of the `ng-package.json` at the library's root. Without either, the catalog goes to the cache only.
 
 ## The styleguide app target
 
-`ng add` adds the styleguide app as a project of its own, with standard Angular targets that the two builders run:
+`ng add` adds the styleguide app as a project of its own, with standard Angular targets that `serve` and `build` run:
 
 ```json
 "my-lib-prism": {

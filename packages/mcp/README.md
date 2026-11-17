@@ -1,15 +1,38 @@
 # @ng-prism/mcp
 
-MCP server for AI coding agents that work in an Angular app. It tells the agent which components, directives, services and pipes the app's libraries offer, with their inputs, outputs, usage examples and rules, read from the catalogs those libraries publish with [@ng-prism/core](https://github.com/ng-prism/ng-prism). It runs on stdio and uses no AI itself: everything it answers is read from the catalogs.
+MCP server for AI coding agents that work in an Angular app. It tells the agent which components, directives, services and pipes the app's libraries offer, with their inputs, outputs, usage examples and rules, read from the catalogs those libraries publish with [@ng-prism/core](https://github.com/ng-prism/ng-prism), and it checks the agent's templates against them. It runs on stdio and uses no AI itself: everything it answers is read from the catalogs.
 
 > **Experimental until 23.0.0.** The catalog format and the tools may change in a 22.x minor release.
+
+## Start
+
+Any MCP client that starts a server over stdio can run it, from the root of the app or workspace:
+
+```bash
+npx -y @ng-prism/mcp              # looks for catalogs in the current directory
+npx -y @ng-prism/mcp --root <dir> # or in <dir>
+```
+
+It needs Node.js 22.22 or later (in Node 24, 24.15 or later), and no `@ng-prism/core` in the app. The ng-prism plugin for Claude Code starts it on its own. The setup for Claude Code, GitHub Copilot in VS Code, Cursor and Codex is in [Agent Catalog › Set up the MCP server](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog?id=set-up-the-mcp-server).
+
+## Tools
+
+| Tool             | What it does                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `list_libraries` | The libraries found, with their guides, usage rules and whether a catalog is stale                                    |
+| `search`         | Finds components, directives, services and pipes by name, selector, tag, description or the value of an input         |
+| `get_component`  | The catalog entry of one class: import path, inputs, outputs, content slots, parts, examples and the types it reaches |
+| `get_guide`      | A guide of a library, as Markdown                                                                                     |
+| `check_template` | Checks an Angular template: errors where they are provable, hints with a reason where they are not                    |
+
+What each tool takes and returns, and what `check_template` reports, is in [Agent Catalog › Tools](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog?id=tools).
 
 ## Where it finds catalogs
 
 - **npm:** `node_modules/<package>/ng-prism/catalog.json` of every dependency and devDependency in the app's `package.json`.
 - **Workspace:** the catalog that a target with the builder `@ng-prism/core:catalog` writes for a library of the same workspace, to `ng-prism-cache/<prismProject>/catalog.json` (or the target's `cacheDir`). The server finds the targets in `angular.json` and in `project.json` files. If the library's sources changed since, the catalog is marked stale together with the command that writes it anew.
 
-A library found in both places is taken from the workspace. A catalog that cannot be used (not JSON, no `formatVersion`) is skipped, and one written with a newer format than this version reads is read for the fields it knows; each case ends as a warning to the agent, never as a crash.
+A library found in both places is taken from the workspace. A catalog that cannot be used (not JSON, no `formatVersion`) is skipped, and one written with a newer format than this version reads is read for the fields it knows; each case ends as a warning to the agent, never as a crash. How a library publishes its catalog is in [Agent Catalog](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog).
 
 ## License
 

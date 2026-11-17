@@ -243,3 +243,15 @@ A showcase is a `.ts` file, so a change to one is a rescan like any other, and s
 ## Build Builder
 
 The build builder runs a single `runPrismPipeline()` call, then delegates to `context.scheduleTarget()` for the `build` target of the prism project in its default configuration, with `{ outputPath: { base, browser: '' } }` when the builder has an `outputPath`. It awaits `run.result` (Promise) since it only needs the final outcome. The pipeline runs with the default `a11yGate: 'fail'`, so a report that breaks the gate fails the build. Its options are under [Builders](api/builders.md#build).
+
+## Catalog Builder
+
+The catalog builder (since 22.10.0) does not call `runPrismPipeline()`. `runCatalog()` in `src/builder/catalog/run-catalog.ts` uses its pieces up to the scan and then goes its own way:
+
+1. `loadConfig()`, as in step 1
+2. `resolveEntryPoints()` and `scanEntryPoints()`, with a `PrismPipelineState` of its own and `{ componentApi: true, services: true, pipes: true }`, whatever the plugins use. An empty entry set throws, so that no empty catalog is written, and `strictShowcase` throws as in step 2
+3. `readGuides()` reads the files of `catalog.guides`, relative to the config's directory, and throws before anything is written when one cannot be used
+4. `nestParts()` puts the parts under their parents, as the plugin runner does, and `buildCatalog()` in `build-catalog.ts` projects the scan into the catalog: no source paths and no styleguide fields, one example per variant from the framework-free snippet generator of `src/app/renderer/`, the types of every page under catalog-wide ids, and the rules of `derive-rules.ts`
+5. The JSON goes into `ng-prism/` of the package folder when that folder exists, and always into `<cacheDir>/<prismProject>/`, next to `catalog.local.json`
+
+No plugin hook runs and no manifest is written, so a running `serve` does not rebuild, and the same library gives the same `catalog.json` byte for byte. Its options are under [Builders](api/builders.md#catalog), the format under [Catalog Format](api/catalog-format.md).

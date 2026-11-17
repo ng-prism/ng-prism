@@ -1,6 +1,6 @@
 # Build Warnings
 
-Every message the builders print at build time, with its cause and its fix. They come from the `serve` and `build` builders while they load the config, scan the library, run the plugins' build hooks and write the manifest. Messages that the styleguide prints in the browser console are not listed here.
+Every message the builders print at build time, with its cause and its fix. They come from the `serve`, `build` and `catalog` builders while they load the config, scan the library, run the plugins' build hooks and write the manifest or the catalog. Messages that the styleguide prints in the browser console are not listed here.
 
 ## How messages look
 
@@ -24,10 +24,10 @@ Each message has one of these kinds:
 - **Diagnostic:** the scan dropped a `@Showcase` value, or a whole class. With [`strictShowcase`](api/ng-prism-config.md#strictshowcase) on, the build fails after the scan, see [strictShowcase stopped the build](#strictshowcase-stopped-the-build).
 - **Notice:** something worth knowing, but nothing in `@Showcase` was lost. It never fails the build.
 - **Hint:** an info line of the builder's log, logged once per builder run.
-- **Error:** stops `build`, and stops `serve` before the dev server starts. During a rescan of `serve` it is logged as [A re-scan failed](#a-re-scan-failed) instead, and the previous manifest stays.
+- **Error:** stops `build`, stops `serve` before the dev server starts, and stops `catalog` before it writes anything. During a rescan of `serve` it is logged as [A re-scan failed](#a-re-scan-failed) instead, and the previous manifest stays.
 - **Log:** a status line.
 
-Diagnostics and notices are printed once per scan, however many entry points export the class. `serve` scans again after every change, so it prints them again. A service or a pipe is only read when a plugin shows services or pipes, so their messages only appear then, see [Services and pipes](#services-and-pipes).
+Diagnostics and notices are printed once per scan, however many entry points export the class. `serve` scans again after every change, so it prints them again. A service or a pipe is only read when a plugin shows services or pipes, or by the `catalog` builder, so their messages only appear then, see [Services and pipes](#services-and-pipes).
 
 Under each message: its kind, the source file that prints it (relative to `packages/ng-prism/src/` unless it starts with `packages/`), the cause and the fix.
 
@@ -438,7 +438,7 @@ Notice · `builder/scanner/resolve-parts.ts`
 
 ## Services and pipes
 
-A service or a pipe (since 22.7.0) is only read when a plugin has a view panel for it, such as `jsDocPlugin()`. Without one, the build only counts them and logs a hint, and none of their other messages appear. Two kinds of message always appear, since they come from the scan of components: `setup` on a component, and the notices for a service or pipe that is still a component. See [Services & Pipes](guide/services-and-pipes.md).
+A service or a pipe (since 22.7.0) is only read when a plugin has a view panel for it, such as `jsDocPlugin()`. Without one, the build only counts them and logs a hint, and none of their other messages appear. The [`catalog`](api/builders.md#catalog) builder always reads them, so their messages appear in its run, without the two hints. Two kinds of message always appear, since they come from the scan of components: `setup` on a component, and the notices for a service or pipe that is still a component. See [Services & Pipes](guide/services-and-pipes.md).
 
 ### No plugin shows services
 
@@ -1023,9 +1023,9 @@ The config file, the builder options and the entry points they name.
 ng-prism: strictShowcase is enabled and <n> @Showcase value(s) were dropped; see the warnings above.
 ```
 
-Error · `builder/shared/prism-pipeline.ts`
+Error · `builder/shared/prism-pipeline.ts`, `builder/catalog/run-catalog.ts`
 
-- **Cause:** [`strictShowcase`](api/ng-prism-config.md#strictshowcase) is on, and the scan printed `<n>` diagnostics. The build stops after the scan, before the plugin hooks run and before a manifest is written.
+- **Cause:** [`strictShowcase`](api/ng-prism-config.md#strictshowcase) is on, and the scan printed `<n>` diagnostics. The build stops after the scan, before the plugin hooks run and before a manifest is written. The `catalog` builder stops at the same point and writes no catalog; it reads services and pipes in any case, so their diagnostics count there even when no plugin shows them.
 - **Fix:** fix the diagnostics above it.
 
 ### The a11y gate failed
@@ -1116,6 +1116,87 @@ Notice · `builder/scanner/scanner.ts`
 - **Cause:** two secondary entry points export the same class. The class keeps the import path of the first. A primary entry point that re-exports its secondaries is normal and prints nothing.
 - **Fix:** export the class from one entry point.
 
+## Catalog
+
+Messages of the [`catalog`](api/builders.md#catalog) builder (since 22.10.0), which writes the catalog for coding agents, see [Agent Catalog](guide/agent-catalog.md). Its scan prints the messages of the other builders' scan as well.
+
+### The catalog is written
+
+```
+ng-prism: Wrote catalog with <n> component(s), <n> service(s), <n> pipe(s) to <path>
+```
+
+Log · `builder/catalog/run-catalog.ts`
+
+- **Cause:** the end of a run: one line for the package folder, when the catalog went there, and one for the copy in the build cache. Services and pipes are named only when there are some, and the components count parents, not their parts.
+- **Fix:** none needed.
+
+### The package folder does not exist
+
+```
+ng-prism: <folder> does not exist, so the catalog went to the cache only. Build the library first to publish it with the package.
+```
+
+Hint · `builder/catalog/run-catalog.ts`
+
+- **Cause:** the package folder, [`outputPath`](api/builders.md#outputpath) or the `dest` of the library's `ng-package.json`, is not there, usually because the library is not built yet. The copy for the workspace is written.
+- **Fix:** run the target after `ng build <library>`, see [Publish it with the package](guide/agent-catalog.md#publish-it-with-the-package). Nothing to do when you only need the catalog in the workspace.
+
+### No package folder is known
+
+```
+ng-prism: no package folder is known for the library, so the catalog went to the cache only. Set outputPath, or dest in the ng-package.json at the library's root, to publish it with the package.
+```
+
+Hint · `builder/catalog/run-catalog.ts`
+
+- **Cause:** the target has no [`outputPath`](api/builders.md#outputpath), and there is no `ng-package.json` with a `dest` at the library's root. The copy for the workspace is written.
+- **Fix:** set `outputPath` to the folder the library is built into.
+
+### No entry file for the catalog
+
+```
+ng-prism: entryPoint "<path>" resolves to no entry file, so there is no catalog to write; see the warning above.
+```
+
+Error · `builder/catalog/run-catalog.ts`
+
+- **Cause:** [No entry file](#no-entry-file), printed just before it. The builder writes no catalog rather than an empty one.
+- **Fix:** point [`entryPoint`](api/builders.md#entrypoint) at the library's barrel file.
+
+### A guide that is not Markdown
+
+```
+ng-prism: catalog.guides lists "<path>", which is not a Markdown (.md) file.
+```
+
+Error · `builder/catalog/read-guides.ts`
+
+- **Cause:** an entry of [`catalog.guides`](api/ng-prism-config.md#catalog) does not end in `.md`. Nothing is written.
+- **Fix:** list only Markdown files.
+
+### Two guides with the same file name
+
+```
+ng-prism: catalog.guides lists two guides called "<file>" ("<path>" and "<path>"). A guide's file name is its id in the catalog, so rename one of them.
+```
+
+Error · `builder/catalog/read-guides.ts`
+
+- **Cause:** two entries of `catalog.guides` in different folders have the same file name, which would be the same id and the same file in `guides/`. Nothing is written.
+- **Fix:** rename one of them.
+
+### A guide that cannot be read
+
+```
+ng-prism: catalog.guides lists "<path>", but <absolute path> cannot be read. The paths are relative to the directory of the config file.
+```
+
+Error · `builder/catalog/read-guides.ts`
+
+- **Cause:** the file is missing or cannot be read at the path, which is resolved from the directory of the config file. Nothing is written.
+- **Fix:** correct the path, relative to the directory of the config file.
+
 ## Plugins
 
 Messages of the plugins in the config and of their build hooks. See [Writing a Plugin](plugins/writing-plugins.md) and [NgPrismPlugin](api/ng-prism-plugin.md).
@@ -1194,5 +1275,5 @@ Notice, once per status · `packages/plugin-visual-regression/src/report-reader.
 
 Notice · `builder/scanner/showcase-diagnostics.ts`
 
-- **Cause:** the scanner failed to read the API of a component or directive, which it only reads for a plugin that sets [`componentApi`](api/ng-prism-plugin.md#componentapi), such as `jsDocPlugin()`. The component keeps its page; the plugin's API tab shows its inputs and outputs without type links.
+- **Cause:** the scanner failed to read the API of a component or directive, which it only reads for a plugin that sets [`componentApi`](api/ng-prism-plugin.md#componentapi), such as `jsDocPlugin()`, and always in the `catalog` builder. The component keeps its page; the plugin's API tab shows its inputs and outputs without type links. In the catalog, the component has its inputs and outputs without types, doc tags, content slots and forms support, and `check_template` treats it as a class whose inputs it may not know, see [Catalog Format](api/catalog-format.md#catalogcomponent).
 - **Fix:** report it to ng-prism with the class and the reason.

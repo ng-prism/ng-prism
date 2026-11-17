@@ -37,6 +37,7 @@ A lightweight, Angular-native component showcase tool. Annotate your components 
 - **Component pages:** free-form Angular components as pages of the styleguide, see [Component Pages](guide/component-pages.md)
 - **Links:** every component, variant, state and view has a URL to share, see [Links & State](guide/url-state.md)
 - **On a phone:** a shared link opens properly on a phone, and a component can be checked on a real device, see [Tour of the UI](guide/styleguide-ui.md#on-a-phone)
+- **Catalog for coding agents:** a library can publish a catalog of its components, and the MCP server `@ng-prism/mcp` lets any agent in an app look them up and check its templates, see [Agent Catalog](guide/agent-catalog.md)
 - **Zoneless:** the styleguide runs with Angular's zoneless change detection, and `ng add @ng-prism/core --zoneless` leaves `zone.js` out of its bundle, see [Installation](guide/installation.md#zoneless-mode-optional-recommended)
 
 ## Quick Example

@@ -22,6 +22,7 @@
 - **Component Pages**: free-form demo pages for complex components
 - **Deep-linking**: URL state sync for sharing specific component/variant/view
 - **Themeable**: full CSS custom property system, and plugins add panels, header widgets and controls of their own
+- **Catalog for coding agents**: publish a catalog of the components with the library, which [`@ng-prism/mcp`](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog) serves to Claude Code, Copilot, Cursor, Codex and other MCP clients in the apps that use it (experimental)
 
 ## Quick Start
 

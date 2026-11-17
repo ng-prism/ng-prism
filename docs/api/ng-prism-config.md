@@ -41,6 +41,9 @@ interface NgPrismConfig {
         bg?: CanvasBg;
     };
     strictShowcase?: boolean;
+    catalog?: {
+        guides?: string[];
+    };
     /** @deprecated */
     themeStylesheet?: string;
     /** @deprecated */
@@ -370,9 +373,31 @@ export default defineConfig({ strictShowcase: true });
 ng-prism: strictShowcase is enabled and 2 @Showcase value(s) were dropped; see the warnings above.
 ```
 
-`build` exits with this error, and `serve` does not start. A rescan of `serve` that fails this way logs the error, and the previous manifest stays in place.
+`build` exits with this error, and `serve` does not start. A rescan of `serve` that fails this way logs the error, and the previous manifest stays in place. The [`catalog`](api/builders.md#catalog) builder stops the same way, without writing a catalog, and counts the diagnostics of services and pipes as well, which it always reads.
 
 **Warnings:** [Build Warnings](api/build-warnings.md#strictshowcase-stopped-the-build)
+
+## Catalog
+
+What the [`catalog`](api/builders.md#catalog) builder puts into the catalog of the library for coding agents, next to what it reads from the code. The styleguide ignores it.
+
+### `catalog`
+
+**Type** `{ guides?: string[] }` · **Default** none · **Since** 22.10.0 · **Experimental** until 23.0.0
+
+- **`guides`**: Markdown files that the catalog carries as guides: how the library is meant to be used, where the components alone do not tell. Paths are relative to the directory of the config file. Each has to end in `.md`. Its id is the file name without `.md`, so two guides must not share a file name, and its title is its first `#` heading outside a code block, else the id. The builder copies each to `ng-prism/guides/<id>.md` next to the catalog.
+
+```typescript
+export default defineConfig({
+    catalog: { guides: ['docs/agents/conventions.md', 'docs/agents/styling.md'] }
+});
+```
+
+A guide that is not Markdown, cannot be read or shares its file name with another stops the builder before it writes anything. Libraries that share the config share its guides.
+
+**Warnings:** [Build Warnings › Catalog](api/build-warnings.md#catalog)
+
+**Guide:** [Agent Catalog › Guides](guide/agent-catalog.md#guides)
 
 ## Deprecated options
 

@@ -14,13 +14,14 @@ ng-prism runs in your workspace as two builders and a small styleguide app next 
 ng add @ng-prism/core
 ```
 
-The schematic prompts for the library project unless you pass `--project`. The other two options are flags only:
+The schematic prompts for the library project unless you pass `--project`, and asks whether to set up the catalog unless you pass `--catalog`. The other two options are flags only:
 
 | Option       | Default                | Description                                                                                                                                            |
 | ------------ | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `--project`  | _(prompted, required)_ | The library whose components you want to showcase. The styleguide app is named `<project>-prism`.                                                      |
 | `--port`     | `4400`                 | Dev server port, written to the library's `prism` target and to the styleguide app's `serve` target.                                                   |
 | `--zoneless` | `false`                | Leaves the `zone.js` polyfill out and names `provideZonelessChangeDetection()` in `main.ts`, see [Zoneless Mode](#zoneless-mode-optional-recommended). |
+| `--catalog`  | `false` _(prompted)_   | Sets up the catalog for coding agents: the `prism-catalog` target and script, see [Agent Catalog](guide/agent-catalog.md). Experimental.               |
 
 It installs `@ng-prism/core` as a dev dependency and sets up:
 
@@ -30,6 +31,7 @@ It installs `@ng-prism/core` as a dev dependency and sets up:
 - **Path mappings** in the root `tsconfig.json`, or `tsconfig.base.json` where the workspace has one: `ng-prism.config` for the config, `prism-manifest/*` for the manifest the builders write, and one from the project name to the library's entry file.
 - **`ng-prism-cache/`** in `.gitignore`, where the builders write the manifest.
 - **A `strip-showcase` npm script**, which removes `@Showcase` from the built library before you publish it, see [Publishing Libraries](guide/library-publishing.md).
+- **With `--catalog`, a `prism-catalog` target and npm script**, which write the catalog of the library for coding agents, see [Agent Catalog](guide/agent-catalog.md).
 - **`highlight.js` and `ngx-highlightjs`** as dev dependencies, for the code in the styleguide. `axe-core`, which runs the [Accessibility Panel](guide/accessibility.md), comes with `@ng-prism/core`.
 
 ```

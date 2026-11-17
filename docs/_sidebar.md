@@ -6,6 +6,7 @@
     - [Installation](guide/installation.md)
     - [Your First Showcase](guide/first-showcase.md)
     - [AI Coding Agents](guide/ai-agents.md)
+    - [Agent Catalog](guide/agent-catalog.md)
 
 - **Writing Showcases**
 
@@ -66,6 +67,7 @@
     - [Plugin UI Kit](api/plugin-ui.md)
     - [Runtime Services](api/services.md)
     - [Types](api/types.md)
+    - [Catalog Format](api/catalog-format.md)
     - [Build Warnings](api/build-warnings.md)
 
 - **Upgrading**

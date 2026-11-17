@@ -1,0 +1,330 @@
+# Agent Catalog
+
+> **Experimental until 23.0.0.** The catalog format, the options of the `catalog` builder, the config field [`catalog`](api/ng-prism-config.md#catalog) and the tools of `@ng-prism/mcp` may change in a 22.x minor release.
+
+A coding agent that writes a template in an app guesses at the components of the libraries it uses: a selector it half remembers, a value an input does not take, a boolean bound as a bare attribute. ng-prism knows each of them from the scan the styleguide is built from. The catalog is that knowledge as a JSON file, which a library publishes with its package (since 22.10.0). `@ng-prism/mcp` is an MCP server that hands it to the agent in the app: it looks components up and checks templates against them.
+
+It works with any agent that starts MCP servers over stdio, such as Claude Code, GitHub Copilot in VS Code, Cursor and Codex. Neither part uses AI: the catalog is generated from the code, and every answer of the server is read from the catalogs.
+
+The first half of this page is for the library: setting the catalog up and publishing it. The second half is for the app: setting up the server and what its tools do.
+
+## What the catalog holds
+
+One catalog per library, with every class that carries `@Showcase`:
+
+- **Components and directives:** selector, import path, whether they are standalone, status, the inputs with their type, union values, default, `required`, `model()` and transform, the outputs with the type of their event, the documented methods, the content slots, whether the class works with `formControlName` and `ngModel`, and the doc tags `@deprecated`, `@since` and `@experimental`. A [part](guide/parts.md) sits under its parent.
+- **Usage examples:** one per variant, the markup the styleguide's code popover shows for it, with the classes it needs imported.
+- **Services and pipes:** their API and `setup`, as their API page shows it.
+- **Types:** the exported types that the inputs, outputs and methods reach.
+- **Guides** that you write, and **rules** that follow from the data, see [Guides](#guides) and [Derived rules](#derived-rules).
+
+It comes from the same scan as the styleguide, so the two cannot disagree. It leaves out what only the styleguide uses, such as states, backgrounds and plugin data, and every source path. The format is described in [Catalog Format](api/catalog-format.md).
+
+## Set it up
+
+The catalog is opt-in: a library gets one through a target with the builder `@ng-prism/core:catalog`, called `prism-catalog`. Without the target nothing changes.
+
+### With ng add
+
+`ng add @ng-prism/core` asks whether to publish a catalog, and answers no by default. `--catalog` answers yes, see [Installation](guide/installation.md#automatic-setup-with-ng-add).
+
+### In an existing workspace
+
+```bash
+ng generate @ng-prism/core:catalog --project my-lib
+npx nx g @ng-prism/core:catalog --project=my-lib   # the same in an Nx workspace
+```
+
+Both add the target to the library and an npm script of the same name, each only when it is not there yet:
+
+```json
+"prism-catalog": {
+  "builder": "@ng-prism/core:catalog",
+  "options": {
+    "entryPoint": "projects/my-lib",
+    "prismProject": "my-lib-prism",
+    "libraryProject": "my-lib"
+  }
+}
+```
+
+```json
+{
+    "scripts": {
+        "prism-catalog": "ng run my-lib:prism-catalog"
+    }
+}
+```
+
+The target scans the library as `prism-build` does, without building the styleguide, see [Builders › catalog](api/builders.md#catalog) for what it does and every option.
+
+## Publish it with the package
+
+Write the catalog after the library's build and before you publish:
+
+```bash
+ng build my-lib && npm run prism-catalog && npm run strip-showcase
+```
+
+It has to come after the build, since ng-packagr empties the package folder when it builds. `ng-prism-strip` only rewrites `.js` and `.mjs` files, so it may run before or after the catalog, see [Publishing Libraries](guide/library-publishing.md).
+
+The builder writes into the folder `ng-prism/` of the package folder, the `dest` of the `ng-package.json` at the library's root or the target's [`outputPath`](api/builders.md#outputpath):
+
+```
+dist/my-lib/
+  package.json
+  fesm2022/…
+  ng-prism/
+    catalog.json
+    guides/
+      conventions.md
+```
+
+The log names both copies it wrote, the one in the package and the one in the [build cache](#in-the-same-workspace):
+
+```
+ng-prism: Wrote catalog with 23 component(s), 1 service(s), 1 pipe(s) to /work/acme/dist/my-lib/ng-prism/catalog.json
+ng-prism: Wrote catalog with 23 component(s), 1 service(s), 1 pipe(s) to /work/acme/ng-prism-cache/my-lib-prism/catalog.json
+```
+
+When the package folder does not exist yet, it writes only the copy in the cache and says so, see [Build Warnings › Catalog](api/build-warnings.md#catalog). npm publishes the package folder as it is; a `files` list in the library's `package.json` has to include `ng-prism`.
+
+An app that lists the package in its `package.json` gets the catalog in `node_modules/my-lib/ng-prism/`, where the MCP server finds it. Nothing of it runs in the app.
+
+## Guides
+
+The components tell an agent what there is. What the code does not tell, such as which component fits which case, how they work together, the pitfalls and the styling, goes into Markdown guides that the catalog carries along. List them in the config:
+
+```typescript
+import { defineConfig } from '@ng-prism/core/config';
+
+export default defineConfig({
+    catalog: { guides: ['docs/agents/conventions.md', 'docs/agents/styling.md'] }
+});
+```
+
+The builder copies each one to `ng-prism/guides/<id>.md` and lists it in the catalog. Its id is the file name without `.md`, its title its first `#` heading. The paths, the id rules and the errors are under [`catalog`](api/ng-prism-config.md#catalog). An agent reads a guide with [`get_guide`](#tools).
+
+Libraries that share one `ng-prism.config.ts` share its guides too. For separate guides, give each library a config of its own through the target's [`configFile`](api/builders.md#configfile).
+
+## Derived rules
+
+Besides the guides, the catalog holds usage rules that follow from its data. A rule appears only when the library has what it is about, and names up to five of the selectors, inputs or classes it applies to:
+
+| Rule                 | Says                                                                                                                               |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `entry-points`       | Import each class from its `importPath`, not from the package itself. Only when the primary entry point exports no showcased class |
+| `standalone-imports` | Standalone classes go into `imports`, never into `declarations`                                                                    |
+| `bind-booleans`      | A boolean input without a transform is bound as `[x]="true"`: a bare attribute passes an empty string                              |
+| `model-two-way`      | A `model()` input binds two-way, `[(x)]`, or its changes are read from `(xChange)`                                                 |
+| `parts`              | A part is used inside its parent                                                                                                   |
+| `deprecated`         | Deprecated classes and inputs are not used in new code, and the catalog's `docTags.deprecated` may name the replacement            |
+| `experimental`       | Experimental classes may change in a minor release                                                                                 |
+
+`list_libraries` returns the texts of the rules of every library.
+
+## In the same workspace
+
+An app in the same workspace as the library imports it through a path mapping, not from `node_modules`. For it, the `prism-catalog` target writes a second copy of the catalog into the build cache, `ng-prism-cache/<prismProject>/`, or the target's [`cacheDir`](api/builders.md#cachedir), with the guides and a `catalog.local.json`. The MCP server finds it through the target in `angular.json` or in the library's `project.json`, and prefers it to a copy of the same library in `node_modules`.
+
+`prism` and `prism-build` write no catalog, so run `prism-catalog` again after a change. The server tells the agent when a catalog is behind: a `.ts`, `.html`, `.css` or `.md` file under the library's root that is newer than the catalog marks it stale, and `list_libraries` gives the command that writes it anew, such as `ng run my-lib:prism-catalog`, or `npx nx run my-lib:prism-catalog` in an Nx workspace. The server never scans a library itself.
+
+## Set up the MCP server
+
+In the app, the agent's client starts `@ng-prism/mcp` and talks to it over stdio. It needs Node.js 22.22 or later (in Node 24, 24.15 or later), which the `@angular/compiler` it checks templates with requires, and nothing else of ng-prism: the app needs no `@ng-prism/core`.
+
+The server looks for catalogs in the folder it starts in, which has to be the root of the app or workspace, the folder of its `package.json`. `--root` names another one:
+
+```bash
+npx -y @ng-prism/mcp --root path/to/app
+```
+
+The setups below start it with `npx`, which runs the version in the app's `node_modules` when there is one and fetches the package from npm otherwise. To keep the whole team on one version, add it to the app with `npm i -D @ng-prism/mcp`.
+
+### Claude Code
+
+The [ng-prism plugin](guide/ai-agents.md#install) starts the server: its `.mcp.json` runs `npx -y @ng-prism/mcp@<version>`, with the version of the plugin, which follows the ng-prism releases. There is nothing else to set up.
+
+Without the plugin, add the server to the project:
+
+```bash
+claude mcp add --scope project ng-prism -- npx -y @ng-prism/mcp
+```
+
+It goes into the `.mcp.json` at the project root, which you commit. Use one of the two ways, not both, or the agent gets every tool twice.
+
+### GitHub Copilot in VS Code
+
+`.vscode/mcp.json` in the workspace:
+
+```json
+{
+    "servers": {
+        "ng-prism": {
+            "type": "stdio",
+            "command": "npx",
+            "args": ["-y", "@ng-prism/mcp"]
+        }
+    }
+}
+```
+
+VS Code starts the server in the workspace folder. Copilot can also read a `.mcp.json` at the workspace root, which lists the servers under `mcpServers`; [VS Code's MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) says which of the two files your setup reads.
+
+### Cursor
+
+`.cursor/mcp.json` in the project:
+
+```json
+{
+    "mcpServers": {
+        "ng-prism": {
+            "type": "stdio",
+            "command": "npx",
+            "args": ["-y", "@ng-prism/mcp", "--root", "${workspaceFolder}"]
+        }
+    }
+}
+```
+
+Cursor sets `${workspaceFolder}` to the project's root, so the server looks there whichever folder Cursor starts it in.
+
+### Codex
+
+`~/.codex/config.toml`, or `.codex/config.toml` in a project that Codex trusts:
+
+```toml
+[mcp_servers.ng-prism]
+command = "npx"
+args = ["-y", "@ng-prism/mcp"]
+startup_timeout_sec = 30
+```
+
+`codex mcp add ng-prism -- npx -y @ng-prism/mcp` adds the same entry without the timeout. Codex starts the server in the workspace of the session, so one entry in `~/.codex/config.toml` serves every project. The first start fetches the package, which can take longer than the 10 seconds Codex waits by default, hence `startup_timeout_sec`.
+
+### Other clients
+
+Any client that starts an MCP server over stdio works: the command is `npx`, the arguments `-y @ng-prism/mcp`, and the server starts in the app's root or gets it through `--root`.
+
+## Where the server finds catalogs
+
+- **npm:** `node_modules/<package>/ng-prism/catalog.json` for every entry of `dependencies` and `devDependencies` in the root `package.json`.
+- **Workspace:** for every target with the builder, or executor, `@ng-prism/core:catalog` in `angular.json` or in a `project.json` up to six folders below the root: `<cacheDir>/<prismProject>/catalog.json`, with `ng-prism-cache` when the target sets no `cacheDir`. `node_modules`, `dist`, `.git`, `.angular` and `ng-prism-cache` are not searched for `project.json` files.
+
+A library found both ways is taken from the workspace. Nothing about a catalog stops the server; it ends as a warning in `list_libraries`:
+
+- A file that is no JSON, has no valid `formatVersion` or names no library is skipped.
+- A catalog with a higher `formatVersion` than the server knows is read for the fields it knows, with a hint to update `@ng-prism/mcp`.
+- A workspace target that has not written its catalog yet is named with the command that writes it.
+- A library found both ways is named, with the copy that is ignored.
+
+The server looks again on every tool call, so a catalog written or installed later is found without a restart.
+
+## Tools
+
+When a client connects, the server's instructions name the libraries it found, with their guides and a stale catalog's command, and ask the agent to look up what it uses before it writes a template, to write it the way the examples do, and to check it with `check_template`. Without catalogs, they say how a library gets one and point to this page.
+
+| Tool             | Takes                                                                                                                                                                         | Returns                                                                                                                                                                                                                                                                                                                                                                                    |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `list_libraries` | Nothing                                                                                                                                                                       | Each library with `name`, `version`, `source` (`npm` or `workspace`), the number of its components, services and pipes, its `guides` (`id`, `title`), the texts of its `rules`, and `stale` with the command when its catalog is stale. Then the `warnings` of the discovery                                                                                                               |
+| `search`         | `query`; optionally `library`, and `limit` (1 to 50, default 20)                                                                                                              | `{ hits, total }`: the entries in which every word of the query is found, ignoring case, in the class name, selector, pipe name, title, a tag, the category, a value of a union input or the description. A match on a name ranks first. Each hit has `library`, `kind`, `className`, `selector`, `title`, `importPath` and `match`, where it matched, such as `input icon: value check_m` |
+| `get_component`  | `name`: a class name, a selector, one entry of a selector list (an attribute selector also without its brackets), a pipe name or a title, ignoring case; optionally `library` | The entry from the catalog, with `library` and `kind` added, see [`CatalogComponent`](api/catalog-format.md#catalogcomponent). A union input with more than 30 values lists the first 30, with `valuesTotal` and `valuesNote`; `search` finds the rest. `types` holds the types its type references link to, and those they link to in turn                                                |
+| `get_guide`      | `library` and the `id` of one of its guides                                                                                                                                   | The guide as Markdown                                                                                                                                                                                                                                                                                                                                                                      |
+| `check_template` | `template`, the HTML of a component; optionally `imports`, the names in the `imports` of its standalone component                                                             | `{ findings }`, see [Checking templates](#checking-templates)                                                                                                                                                                                                                                                                                                                              |
+
+Every tool only reads. A call it cannot answer, such as an unknown name, library or guide id, returns a result marked as an error, with `error` and what to call it with instead: `candidates`, the closest entries; `libraries`, the ones found; or `guides`, the ids the library has.
+
+## Checking templates
+
+`check_template` parses the template with Angular's own compiler and matches its elements against the selectors of every catalog, the way Angular matches them. It reports an error only where the template and the catalogs prove one, a hint with its reason where something it cannot see may make the template right, and nothing where it cannot tell.
+
+```json
+{
+    "template": "<lib-button variant=\"huge\" fullWidth label=\"Save\" />\n<sg-badge variant=\"success\" />",
+    "imports": ["ButtonComponent"]
+}
+```
+
+```json
+{
+    "findings": [
+        {
+            "rule": "unknown-value",
+            "severity": "error",
+            "line": 1,
+            "column": 13,
+            "message": "\"huge\" is no value of variant, an input of ButtonComponent. Allowed: \"filled\", \"outlined\", \"elevated\", \"text\", \"icon-only\"."
+        },
+        {
+            "rule": "bare-boolean",
+            "severity": "error",
+            "line": 1,
+            "column": 28,
+            "message": "fullWidth of ButtonComponent is a boolean input without booleanAttribute: as a bare attribute it gets the string \"\", not true.",
+            "fix": "[fullWidth]=\"true\""
+        },
+        {
+            "rule": "missing-required",
+            "severity": "error",
+            "line": 2,
+            "column": 1,
+            "message": "<sg-badge> does not set text, a required input of BadgeComponent."
+        },
+        {
+            "rule": "missing-import",
+            "severity": "error",
+            "line": 2,
+            "column": 1,
+            "message": "<sg-badge> uses BadgeComponent, which is not in the imports of the component.",
+            "fix": "import { BadgeComponent } from 'my-lib';"
+        }
+    ]
+}
+```
+
+A finding has `rule`, `severity`, `line` and `column` (both counted from 1), `message` and, where the correction is certain, `fix`. The findings are sorted by position. `error` is provable, `warning` marks API that works but should not be used, and `hint` needs the agent's judgement: its message says what may speak against it.
+
+### What it reports
+
+| Rule                  | Severity                                                                    | When                                                                                                                                                                                                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unknown-value`       | Error                                                                       | A static attribute, or a string literal in a binding, sets a union input to a value it does not have. The message lists the allowed values                                                                                                                                                                   |
+| `bare-boolean`        | Error                                                                       | A boolean input without a transform is set as a bare attribute, which passes an empty string. The fix is the binding                                                                                                                                                                                         |
+| `missing-required`    | Error                                                                       | No attribute and no binding sets a required input. With `[formField]`, Angular sets `value`, `checked` and the state inputs of the field itself                                                                                                                                                              |
+| `unknown-input`       | Error with resolvable `imports`, else a hint                                | A property or two-way binding that no class on the element has as an input and that is no DOM property of the element. The message names an alias the input has, or the Angular directive that declares it                                                                                                   |
+| `missing-import`      | Error with resolvable `imports`, else a hint; nothing without `imports`     | A standalone library class the template uses is not in `imports`. The fix is the import line                                                                                                                                                                                                                 |
+| `forms-binding`       | Error with resolvable `imports` that bring the forms directive, else a hint | `formControlName`, `[formControl]` or `ngModel` on a standalone library component that provides no value accessor and no `value` or `checked` model: Angular fails at runtime with "No value accessor". Nothing while resolvable `imports` bring no forms directive for the attribute, which leaves it inert |
+| `deprecated`          | Warning                                                                     | A class that is deprecated by `@deprecated` or by its status, or an input with `@deprecated`, with the message of the tag                                                                                                                                                                                    |
+| `experimental`        | Hint                                                                        | A class with `@experimental`                                                                                                                                                                                                                                                                                 |
+| `part-outside-parent` | Hint                                                                        | A part inside an element that is neither its parent nor another part of the same parent. It may still find its parent by injection                                                                                                                                                                           |
+| `parse-error`         | Hint                                                                        | Angular cannot parse the template. It is the only finding: the template is not checked                                                                                                                                                                                                                       |
+
+### Pass the imports
+
+`imports` are the names in the `imports` array of the standalone component that holds the template. They are resolvable when each name is a component or directive of a catalog, or a building block of `@angular/common`, `@angular/forms` (Signal Forms included) or `@angular/router`, such as `NgClass`, `ReactiveFormsModule`, `FormField` or `RouterLink`. Then nothing else can bring a directive into the template, which is what turns an unknown input, a missing import and a forms binding into errors. A library class that only static attributes match and the imports do not name is then left out of the check.
+
+Any other name makes them unresolvable, such as an NgModule or a component of the app, an array constant or a pipe of a library: the findings that depend on the imports stay hints, and their message names it. Without `imports`, an unknown input and a forms binding are hints, and a missing import is not reported at all.
+
+### When a finding stays a hint
+
+- **The class is not proven.** An element proves its class when it is the component's custom element, such as `<lib-button>`, when a binding names the class's selector and nothing else declares that input, or when resolvable imports name the class. A class that only static attributes match may as well be plain HTML or a directive of the app, so its findings are hints that say so.
+- **Several classes match.** When two libraries, or two components of one library, define the same element or attribute, the findings are hints until the imports name exactly one of them.
+- **The scan could not read the class in full.** On a class that may have inputs the catalog does not list, such as inputs from the decorator's `inputs` metadata, host directives or a base class without source, or whose API the scan could not read, an unknown input is a hint and a forms binding is not reported.
+
+### What it never reports
+
+- An unknown static attribute, which may be an HTML attribute, and an unknown `(event)`, which may be a DOM event.
+- A value that only exists at runtime: an interpolation, or any expression but a string literal.
+- The value of an input with a transform: the transform decides what the input takes.
+- A part without an element around it in the template: it may be rendered inside its parent elsewhere.
+- `[class]`, `[style]` and the DOM properties of an element.
+- A missing import or a forms binding on a class that is not standalone.
+- Elements and classes of no catalog.
+
+### Known limits
+
+- **A value accessor token behind an alias.** The scan recognises `NG_VALUE_ACCESSOR` by its name. A component that provides it under another name, such as `{ provide: MY_ACCESSOR, … }` with `MY_ACCESSOR = NG_VALUE_ACCESSOR`, looks like one without a value accessor, and `formControlName` or `ngModel` on it can get a false `forms-binding` error.
+- **A recursive component.** A component that uses its own selector in its template needs no import of itself, but the check asks for one: the component's own template gets a false `missing-import`. Only a library author checking that template meets this.
+- **Names are strings.** An import resolves by its name alone. A class of the app named like a class of a catalog or a building block of Angular, such as `Field`, is taken for that.
+- **Standalone templates only.** `imports` belongs to a standalone component. For the template of a component declared in an NgModule, pass no `imports`: `imports: []` reports every library class it uses as missing.
+- **Inputs of a base class without source.** The catalog has no inputs that a class inherits from a base class that only exists as a `.d.ts`, see [Inputs from a base class without source](api/build-warnings.md#inputs-from-a-base-class-without-source). A missing required one or a wrong value of one goes unreported, and an unknown input on such a class is only a hint.

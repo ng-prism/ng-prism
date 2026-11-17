@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when setting up or configuring ng-prism (@ng-prism/core) in an Angular CLI or Nx workspace - ng add, ng-prism.config.ts, the prism and prism-build targets and their options, adding an official plugin (jsdoc, box-model, figma, perf, coverage, visual-regression), theming the styleguide, publishing a library without its @Showcase decorators, or upgrading ng-prism. Not for writing showcases (skill showcase) or plugins (skill write-plugin), and not for developing ng-prism itself.
+description: Use when setting up or configuring ng-prism (@ng-prism/core) in an Angular CLI or Nx workspace - ng add, ng-prism.config.ts, the prism and prism-build targets and their options, adding an official plugin (jsdoc, box-model, figma, perf, coverage, visual-regression), theming the styleguide, publishing a library without its @Showcase decorators, publishing a catalog of the library for AI coding agents (the prism-catalog target, catalog.guides, the @ng-prism/mcp server that reads it in apps), or upgrading ng-prism. Not for writing showcases (skill showcase) or plugins (skill write-plugin), and not for developing ng-prism itself.
 ---
 
 # Setting up and configuring ng-prism
@@ -30,7 +30,8 @@ ng add @ng-prism/core --project <lib>
 
 Nx: `npm i -D @ng-prism/core`, then `npx nx g @ng-prism/core:ng-add --project=<lib>`. Plain `ng add` needs an
 `angular.json` and stops with this hint otherwise. If Nx reports `Cannot find target 'prism'` right afterwards, run
-`npx nx reset`. Further options: `--port` (default 4400), `--zoneless`.
+`npx nx reset`. Further options: `--port` (default 4400), `--zoneless`, `--catalog` (since 22.10; `ng add` asks, default
+no; see Agent catalog).
 
 What it adds, without overwriting existing files or path mappings:
 
@@ -43,6 +44,7 @@ What it adds, without overwriting existing files or path mappings:
   library's barrel
 - `ng-prism-cache/` in `.gitignore`: the generated manifest lives there, is rebuilt on every run and never edited
 - the script `strip-showcase` and the devDependencies `highlight.js` and `ngx-highlightjs`
+- with `--catalog`: the target `prism-catalog` on the library and the root script of the same name (see Agent catalog)
 
 **Up to 22.5.0, check `entryPoint` right after `ng add`.** There a library without secondary entry points (no
 `ng-package.json` without `dest` below its root) needs `entryPoint` to name its barrel file, the `lib.entryFile` of its
@@ -98,6 +100,8 @@ the Node way, without tsconfig `paths`.
   `window.__PRISM_MANIFEST__`. Only a fallback: a declared `bg`, a pick in the tools menu and a simulated color scheme
   beat it, and the pill doesn't call it recommended.
 - `strictShowcase` (default `false`): a dropped `@Showcase` value fails the build instead of warning.
+- `catalog: { guides }` (since 22.10, experimental): Markdown guides for the library's catalog, see Agent catalog. The
+  styleguide ignores it.
 
 `ui`, `appComponent`, `themeStylesheet` and `headless` are in the typings, but nothing has ever read them; they are
 deprecated (removed in 23.0.0) and the build prints a notice while one is set. Don't use them, and suggest removing
@@ -177,7 +181,66 @@ ng build <lib> && npm run strip-showcase    # runs ng-prism-strip dist/<lib>
 
 In Nx, a target with `"command": "npx ng-prism-strip dist/<path>"` and `"dependsOn": ["build"]`. It rewrites `.js` and
 `.mjs` files in place and can run twice. `@ng-prism/core` then stays a devDependency of the library. In code:
-`createShowcaseStripTransformer()` or `stripShowcaseDecorators(source)` from `@ng-prism/core/transformer`.
+`createShowcaseStripTransformer()` or `stripShowcaseDecorators(source)` from `@ng-prism/core/transformer`. A library
+that publishes a catalog runs `prism-catalog` between the build and the strip (see Agent catalog).
+
+## Agent catalog
+
+Since 22.10, experimental until 23.0.0: the format, the builder's options, `catalog` in the config and the tools of the
+server may change in a 22.x minor release. The catalog is opt-in; without its target nothing changes.
+
+A library can publish a catalog for AI coding agents in the apps that use it: a JSON file with every class that has
+`@Showcase` (selector, import path, inputs with type, union values, default, `required` and transform, outputs, content
+slots, forms support, parts, one usage example per variant with its imports, services and pipes with their API), plus
+Markdown guides you write and usage rules derived from the code. In the app, the MCP server `@ng-prism/mcp` reads it,
+and any agent (Claude Code, Copilot, Cursor, Codex) looks components up and checks its templates against it.
+
+Set it up on a library, without overwriting what is there:
+
+```bash
+ng generate @ng-prism/core:catalog --project <lib>   # Nx: npx nx g @ng-prism/core:catalog --project=<lib>
+```
+
+It adds the target `prism-catalog` (`@ng-prism/core:catalog`, with `entryPoint`, `prismProject: <lib>-prism` and
+`libraryProject`) and the root script `prism-catalog` (`ng run <lib>:prism-catalog`). `ng add @ng-prism/core --catalog`
+does the same in a new setup; no `ng update` migration adds it. The target takes the options of `prism-build`, except
+that `prismProject` only names the folder of the copy in the cache, and `outputPath` is the library's package folder
+(default: the `dest` of the `ng-package.json` at the library's root). It scans without building the styleguide, always
+reads the component APIs, services and pipes, runs no plugin hooks, leaves the manifest alone and has no watch mode.
+
+**Publish order.** ng-packagr empties the package folder when it builds, so the catalog comes after the build:
+
+```bash
+ng build <lib> && npm run prism-catalog && npm run strip-showcase
+```
+
+It writes `dist/<lib>/ng-prism/catalog.json` and `guides/`, and a copy with `catalog.local.json` to
+`ng-prism-cache/<prismProject>/`, where the MCP server finds it for apps in the same workspace. The log has one line per
+copy, `ng-prism: Wrote catalog with <n> component(s) … to <path>`. When the package folder does not exist yet, it writes
+only the cache copy and logs `ng-prism: <folder> does not exist, so the catalog went to the cache only. …`. A `files`
+list in the library's `package.json` has to include `ng-prism`. `prism` and `prism-build` write no catalog: run
+`prism-catalog` again after a change (the MCP server marks a stale workspace catalog and names that command).
+
+**Guides.** What the components alone don't tell an agent (which component fits which case, how they combine, pitfalls,
+styling) goes into Markdown files listed in the config:
+
+```ts
+export default defineConfig({
+    catalog: { guides: ['docs/agents/conventions.md'] }
+});
+```
+
+Paths are relative to the config file's directory and must end in `.md`. A guide's id is its file name without `.md`
+(two must not share one), its title its first `#` heading; it is copied to `ng-prism/guides/<id>.md`. A guide that is
+not Markdown, can't be read or shares its file name stops the target before it writes anything. Libraries that share a
+config share its guides; give each its own config through `configFile` for separate ones.
+
+`strictShowcase` fails `prism-catalog` too, and counts the diagnostics of services and pipes there even when no plugin
+shows them, since the catalog always reads them.
+
+**In apps.** The ng-prism Claude Code plugin starts `@ng-prism/mcp` itself. For Copilot, Cursor, Codex and the other
+clients, the setup per tool is in `guide/agent-catalog.md#set-up-the-mcp-server`; the server needs Node.js 22.22 or
+later and no `@ng-prism/core` in the app.
 
 ## Upgrading
 
@@ -215,3 +278,4 @@ In Nx, a target with `"command": "npx ng-prism-strip dist/<path>"` and `"depends
 - `plugins/overview.md` and one page per plugin (`plugins/jsdoc.md`, `plugins/figma.md`, …)
 - `guide/theming.md`, `guide/styleguide-ui.md#simulate` (what `colorScheme` serves), `guide/library-publishing.md`,
   `guide/upgrade-notes-22.md`, `guide/migration-v22.md`
+- `guide/agent-catalog.md` (catalog, guides, MCP server setup and tools), `api/catalog-format.md`
