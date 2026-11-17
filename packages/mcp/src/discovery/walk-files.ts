@@ -10,8 +10,8 @@ const SKIPPED_DIRS = new Set(['node_modules', 'dist', 'tmp', 'coverage', 'ng-pri
 
 /**
  * The files below `dir`, folder by folder: a folder's own files first, then its subfolders, each sorted by name. It
- * skips {@link SKIPPED_DIRS} and dot-folders, and does not follow symlinks. `maxDepth` is how many folders below `dir` it looks into
- * (`0`: `dir` alone). A folder that cannot be read counts as empty.
+ * skips {@link SKIPPED_DIRS} and dot-folders, and does not follow symlinks. `maxDepth` is how many folders below `dir`
+ * it looks into (`0`: `dir` alone). A folder that cannot be read counts as empty.
  */
 export function* walkFiles(dir: string, maxDepth = Infinity, depth = 0): Generator<string> {
     let entries;

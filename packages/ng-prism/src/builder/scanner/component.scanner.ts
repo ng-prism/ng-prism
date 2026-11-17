@@ -240,7 +240,7 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
                     if (forms) read.forms = forms;
                     if (mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy)) read.inputsIncomplete = true;
                 }
-                // Only now: an API without the fields above would say that the class has no value accessor and no other inputs.
+                // Only now: an API without the fields above says that the class has no value accessor and no other inputs.
                 api = read;
             }
         } catch (error) {

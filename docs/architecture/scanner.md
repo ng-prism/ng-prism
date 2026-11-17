@@ -15,7 +15,7 @@ const { components, services, pipes, unread, diagnostics } = scanner.scan({ comp
 
 Each `scan()` call creates a `ts.Program` with every entry file as a root and resolves the exports of each entry point. `findShowcasedClasses()` classifies the `@Showcase` classes among them once, and `scanComponents()`, `scanServices()` and `scanPipes()` each take that list and keep the classes of their kind. A `@Showcase` class goes to exactly one of the three, see [Services](#services) and [Pipes](#pipes).
 
-`ScanOptions` says what the scan reads beyond the components, each `true` when not given but `catalogApi`:
+`ScanOptions` says what the scan reads beyond the components, each `true` when not given except `catalogApi`:
 
 - **`componentApi`**: [`ScannedComponent.api`](#api-of-a-component-or-directive). Without it the components come without `api` and `extractComponentApi()` never runs.
 - **`catalogApi`**: the fields of `api` only the catalog uses, `contentSlots`, `forms` and `inputsIncomplete`, see [API of a Component or Directive](#api-of-a-component-or-directive). `false` when not given.

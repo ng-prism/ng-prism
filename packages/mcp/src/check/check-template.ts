@@ -283,8 +283,8 @@ function unknownValue(value: string, span: ParseSourceSpan, applied: AppliedClas
 /**
  * A binding that no class of the element has as an input, and that is no DOM property. With resolvable imports it is
  * an error, unless a building block of Angular in the imports declares it, or a class of the element may have inputs
- * the catalog does not list: from host directives, its decorator metadata or a setter. Otherwise a directive the component
- * imports from elsewhere may declare it: a hint.
+ * the catalog does not list: from host directives, its decorator metadata or a setter. Otherwise a directive the
+ * component imports from elsewhere may declare it: a hint.
  */
 function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, classes: AppliedClass[], { given, imports }: CheckContext): Finding[] {
     const { name } = binding;

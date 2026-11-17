@@ -18,7 +18,7 @@ export interface CreateScannerOptions {
 }
 
 /**
- * What the scan reads beyond the components, each `true` when not given but
+ * What the scan reads beyond the components, each `true` when not given except
  * `catalogApi`. The build reads only what a plugin in the config uses:
  * services and pipes are then only counted, and components come without `api`.
  */
