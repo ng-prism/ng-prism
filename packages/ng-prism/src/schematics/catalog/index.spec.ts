@@ -175,6 +175,44 @@ describe('catalog schematic', () => {
         expect((readJson(result, '/package.json') as { scripts: Record<string, string> }).scripts['prism-catalog']).toBe('ng run my-lib:prism-catalog');
     });
 
+    it('should keep the indentation and the blank lines of package.json', async () => {
+        const tree = createTree(libProject());
+        const packageJson = [
+            '{',
+            '    "name": "my-workspace",',
+            '    "scripts": {',
+            '        "build": "ng build",',
+            '        "test": "ng test",',
+            '',
+            '        "lint": "ng lint"',
+            '    },',
+            '',
+            '    "private": true',
+            '}',
+            ''
+        ];
+
+        tree.overwrite('package.json', packageJson.join('\n'));
+
+        const result = await run('my-lib', tree);
+
+        expect(result.read('/package.json')!.toString('utf-8')).toBe(
+            [...packageJson.slice(0, 6), '        "lint": "ng lint",', '        "prism-catalog": "ng run my-lib:prism-catalog"', ...packageJson.slice(7)].join('\n')
+        );
+    });
+
+    it('should add the scripts to a tab-indented package.json without them', async () => {
+        const tree = createTree(libProject());
+
+        tree.overwrite('package.json', '{\n\t"name": "my-workspace"\n}\n');
+
+        const result = await run('my-lib', tree);
+
+        expect(result.read('/package.json')!.toString('utf-8')).toBe(
+            '{\n\t"name": "my-workspace",\n\t"scripts": {\n\t\t"prism-catalog": "ng run my-lib:prism-catalog"\n\t}\n}\n'
+        );
+    });
+
     it('should add the target without a package.json', async () => {
         const tree = createTree(libProject());
 

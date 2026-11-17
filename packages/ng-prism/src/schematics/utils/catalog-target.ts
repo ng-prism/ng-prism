@@ -1,4 +1,5 @@
 import type { Rule, SchematicContext, Tree } from '@angular-devkit/schematics';
+import { applyEdits as applyJsoncEdits, modify as modifyJsonc, parse as parseJsonc } from 'jsonc-parser';
 import { getProject, readWorkspace, resolveEntryPoint, type WorkspaceProject, writeWorkspace } from './workspace.js';
 
 const TARGET_NAME = 'prism-catalog';
@@ -47,19 +48,26 @@ function addTarget(tree: Tree, projectName: string): void {
     writeWorkspace(tree, workspace);
 }
 
+/**
+ * Adds the script as an edit of the text, in the indentation the file has, so that the rest of the file, its blank
+ * lines included, stays as it is.
+ */
 function addScript(tree: Tree, projectName: string): void {
     const buffer = tree.read('package.json');
 
     if (!buffer) return;
 
-    const pkg = JSON.parse(buffer.toString('utf-8')) as { scripts?: Record<string, string>; [key: string]: unknown };
+    const text = buffer.toString('utf-8');
+    const pkg = parseJsonc(text) as { scripts?: Record<string, string> };
 
-    pkg.scripts ??= {};
+    if (pkg.scripts?.[TARGET_NAME]) return;
 
-    if (pkg.scripts[TARGET_NAME]) return;
+    const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? '  ';
+    const edits = modifyJsonc(text, ['scripts', TARGET_NAME], `ng run ${projectName}:${TARGET_NAME}`, {
+        formattingOptions: { insertSpaces: indent.startsWith(' '), tabSize: indent.length }
+    });
 
-    pkg.scripts[TARGET_NAME] = `ng run ${projectName}:${TARGET_NAME}`;
-    tree.overwrite('package.json', JSON.stringify(pkg, null, 2) + '\n');
+    tree.overwrite('package.json', applyJsoncEdits(text, edits));
 }
 
 /**
