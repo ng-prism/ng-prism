@@ -205,6 +205,32 @@ describe('buildRuntime', () => {
         expect(files).toEqual([...files].sort());
     });
 
+    it('holds a CommonJS package as its module.exports, and names it among commonjs', async () => {
+        const dir = join(fixture.root, 'node_modules/cjs-counter');
+
+        write(join(dir, 'package.json'), { name: 'cjs-counter', version: '1.0.0', main: 'index.js' });
+        write(join(dir, 'index.js'), "module.exports = function counter() { return 'counted'; };\nmodule.exports.helper = require('./helper');\n");
+        write(join(dir, 'helper.js'), "module.exports = 'helped';\n");
+        try {
+            const other: ComponentSource = { kind: 'library', name: 'other-lib', runtimeModules: ['cjs-counter'], setup: [], styles: [] };
+            const runtime = await buildRuntime(variant({ sources: [...input.sources, other] }));
+            const page = openPage(runtime);
+
+            try {
+                const counter = page.prism.modules['cjs-counter'] as (() => string) & { helper: string };
+
+                expect(runtime.commonjs).toEqual(['cjs-counter', 'cjs-counter/helper.js', 'cjs-counter/index.js']);
+                expect(counter()).toBe('counted');
+                expect(counter.helper).toBe('helped');
+                expect(page.prism.files['cjs-counter/helper.js']).toBe('helped');
+            } finally {
+                page.dom.window.close();
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('shares no file of a package that is in it twice, and says so', async () => {
         const nested = join(fixture.root, 'node_modules/fixture-lib/node_modules/fixture-shared');
 

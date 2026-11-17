@@ -28,6 +28,12 @@ export interface Runtime {
      * prototype takes from the runtime when an import of it resolves to one of them.
      */
     files: string[];
+    /**
+     * The specifiers of `modules` and the keys of `files` whose module is CommonJS, sorted. The runtime holds those as
+     * their `module.exports` and the others as their namespace, and a prototype has to take each in the same form
+     * (`globalsPlugin`), so that a `require()` gets `module.exports` and an `import` follows esbuild's usual rules.
+     */
+    commonjs: string[];
     /** Whether the runtime has zone.js and the prototypes run with zone-based change detection. */
     zone: boolean;
     /** The folder of every package whose code is in `js`, absolute, sorted. */
@@ -130,7 +136,7 @@ async function bundleRuntime(
     project: AngularProject,
     toolchain: Toolchain,
     sources: ComponentSource[]
-): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'bundledPackages' | 'warnings'>> {
+): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'commonjs' | 'bundledPackages' | 'warnings'>> {
     // esbuild resolves symlinks and names the files of a bundle relative to the real path of its working folder (on
     // macOS, the temp folder in /var is /private/var): working from the real path, both compare.
     const root = realpathSync(project.root);
@@ -145,15 +151,18 @@ async function bundleRuntime(
     ]);
     // One cache for both builds: the second one links nothing again.
     const plugins = [showcaseStubPlugin, linkerPlugin(toolchain, new Map())];
-    const held = nodeModulesFiles((await bundle(root, { modules, files: new Map(), zone: project.zone, setup }, plugins)).metafile, root);
+    const first = (await bundle(root, { modules, files: new Map(), commonjs: new Set(), zone: project.zone, setup }, plugins)).metafile;
+    const held = nodeModulesFiles(first, root);
     const exposed = unique([...modules, ...(await entryPointsIn(held, root)).sort()]);
     const { files, warnings } = shareableFiles(held);
-    const result = await bundle(root, { modules: exposed, files, zone: project.zone, setup }, plugins);
+    const commonjs = commonjsEntries(first, root, exposed, await resolveSpecifiers(exposed, root), files);
+    const result = await bundle(root, { modules: exposed, files, commonjs, zone: project.zone, setup }, plugins);
 
     return {
         js: result.outputFiles[0].text,
         modules: exposed,
         files: [...files.keys()].sort(),
+        commonjs: [...commonjs].sort(),
         bundledPackages: unique(nodeModulesFiles(result.metafile, root).map(packageDirOf)).sort(),
         warnings
     };
@@ -212,6 +221,29 @@ function shareableFiles(held: string[]): { files: Map<string, string>; warnings:
     );
 
     return { files, warnings };
+}
+
+/**
+ * The modules (by specifier, resolved to `moduleFiles`) and files (by key) whose file esbuild took for CommonJS in the
+ * bundle of `metafile`.
+ */
+function commonjsEntries(
+    metafile: esbuild.Metafile,
+    root: string,
+    modules: string[],
+    moduleFiles: ReadonlyMap<string, string>,
+    files: ReadonlyMap<string, string>
+): Set<string> {
+    const commonjs = new Set(
+        Object.entries(metafile.inputs)
+            .filter(([input, { format }]) => format === 'cjs' && !/^[\w-]+:/.test(input))
+            .map(([input]) => resolve(root, input))
+    );
+
+    return new Set([
+        ...modules.filter((specifier) => commonjs.has(moduleFiles.get(specifier) ?? '')),
+        ...[...files].filter(([, path]) => commonjs.has(path)).map(([key]) => key)
+    ]);
 }
 
 /** Where esbuild finds each of `specifiers` from the app root, as the runtime build would. Unresolvable ones are left out. */

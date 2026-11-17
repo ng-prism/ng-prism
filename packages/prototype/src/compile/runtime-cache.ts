@@ -131,6 +131,7 @@ function isCachedRuntime(value: unknown): value is CachedRuntime {
         typeof runtime['zone'] === 'boolean' &&
         strings('modules') &&
         strings('files') &&
+        strings('commonjs') &&
         strings('bundledPackages') &&
         strings('warnings')
     );

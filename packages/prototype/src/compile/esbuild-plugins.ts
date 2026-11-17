@@ -15,6 +15,8 @@ const STUB_NAMESPACE = 'ng-prism-showcase-stub';
 const RUNTIME_NAMESPACE = 'ng-prism-runtime';
 /** The object of the runtime behind it, at the same path. */
 const RUNTIME_OBJECT_NAMESPACE = 'ng-prism-runtime-object';
+/** A CommonJS module that stands for a CommonJS module or file of the runtime, at a path of {@link runtimePath}. */
+const COMMONJS_NAMESPACE = 'ng-prism-runtime-commonjs';
 
 /** A file that a library compiled partially carries: the linker turns these declarations into Angular's definitions. */
 const PARTIAL_DECLARATION = 'ɵɵngDeclare';
@@ -82,11 +84,18 @@ export const showcaseStubPlugin: Plugin = {
  * `window.__prism.files`. That covers a file the runtime reached by another way, such as a chunk that an entry point of
  * a package shares with one in the runtime.
  *
- * The importer gets an ES module with the default export and the named ones (live) of the runtime's module, so that a
- * default import works from an `.mjs` file too, which esbuild would otherwise hand a CommonJS module as a whole.
+ * The importer gets each in the form bundling it would have given: an entry in `commonjs` (`Runtime.commonjs`), which
+ * the runtime holds as its `module.exports`, as a CommonJS module with that `module.exports`, so that a `require()`
+ * gets it and an `import` follows esbuild's rules for the importer; any other, an ES module namespace, as an ES module
+ * with its default export and its named ones (live), so that a default import works from an `.mjs` file too, which
+ * esbuild would otherwise hand a CommonJS stand-in as a whole.
  */
-export function globalsPlugin(modules: ReadonlySet<string>, files: ReadonlySet<string> = new Set()): Plugin {
+export function globalsPlugin(modules: ReadonlySet<string>, files: ReadonlySet<string> = new Set(), commonjs: ReadonlySet<string> = new Set()): Plugin {
     const resolving = Symbol('resolving');
+    const standIn = (table: RuntimeTable, key: string): { path: string; namespace: string } => ({
+        path: runtimePath(table, key),
+        namespace: commonjs.has(key) ? COMMONJS_NAMESPACE : RUNTIME_NAMESPACE
+    });
 
     return {
         name: 'ng-prism-runtime-globals',
@@ -95,19 +104,20 @@ export function globalsPlugin(modules: ReadonlySet<string>, files: ReadonlySet<s
                 // The import of the module's object in the ES module that stands for a runtime module.
                 if (namespace === RUNTIME_NAMESPACE) return { path, namespace: RUNTIME_OBJECT_NAMESPACE };
                 if (pluginData === resolving || kind === 'entry-point') return undefined;
-                if (modules.has(path)) return { path: runtimePath('modules', path), namespace: RUNTIME_NAMESPACE };
+                if (modules.has(path)) return standIn('modules', path);
                 if (files.size === 0) return undefined;
 
                 const resolved = await build.resolve(path, { kind, importer, namespace, resolveDir, pluginData: resolving });
                 const key = resolved.errors.length === 0 && resolved.namespace === 'file' ? runtimeFileKey(resolved.path) : undefined;
 
-                return key !== undefined && files.has(key) ? { path: runtimePath('files', key), namespace: RUNTIME_NAMESPACE } : undefined;
+                return key !== undefined && files.has(key) ? standIn('files', key) : undefined;
             });
             build.onLoad({ filter: /.*/, namespace: RUNTIME_NAMESPACE }, ({ path }) => ({
                 contents: `import * as source from ${JSON.stringify(path)};\nexport * from ${JSON.stringify(path)};\nexport default source.default;\n`,
                 loader: 'js'
             }));
-            build.onLoad({ filter: /.*/, namespace: RUNTIME_OBJECT_NAMESPACE }, ({ path }) => ({ contents: runtimeObject(path), loader: 'js' }));
+            build.onLoad({ filter: /.*/, namespace: RUNTIME_OBJECT_NAMESPACE }, ({ path }) => ({ contents: runtimeObject(path, true), loader: 'js' }));
+            build.onLoad({ filter: /.*/, namespace: COMMONJS_NAMESPACE }, ({ path }) => ({ contents: runtimeObject(path, false), loader: 'js' }));
         }
     };
 }
@@ -123,10 +133,11 @@ function runtimePath(table: RuntimeTable, key: string): string {
 }
 
 /**
- * The module of the runtime at a path of {@link runtimePath}, as a CommonJS module that says it is an ES module
- * (`__esModule`), with the property descriptors of the namespace, so that its getters stay live bindings.
+ * The module of the runtime at a path of {@link runtimePath}, as a CommonJS module. An ES module namespace
+ * (`namespace`) becomes an object that says it is an ES module (`__esModule`), with the property descriptors of the
+ * namespace, so that its getters stay live bindings; a CommonJS module's `module.exports` stays as it is.
  */
-function runtimeObject(path: string): string {
+function runtimeObject(path: string, namespace: boolean): string {
     const separator = path.indexOf(':');
     const table = path.slice(0, separator);
     const key = JSON.stringify(path.slice(separator + 1, path.length - STAND_IN_SUFFIX.length));
@@ -134,7 +145,7 @@ function runtimeObject(path: string): string {
     return [
         `var source = window.__prism.${table}[${key}];`,
         `if (source === undefined) throw new Error("The runtime of the prototypes has no " + ${JSON.stringify(table === 'modules' ? 'module' : 'file')} + " " + ${key} + ".");`,
-        'module.exports = Object.defineProperties({ __esModule: true }, Object.getOwnPropertyDescriptors(source));',
+        namespace ? 'module.exports = Object.defineProperties({ __esModule: true }, Object.getOwnPropertyDescriptors(source));' : 'module.exports = source;',
         ''
     ].join('\n');
 }

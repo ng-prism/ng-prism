@@ -1,5 +1,6 @@
-import { rmSync, utimesSync } from 'node:fs';
+import { realpathSync, rmSync, utimesSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import * as vm from 'node:vm';
 import * as esbuild from 'esbuild';
 import ts from 'typescript';
 import { assertNativeImport } from '../__test-utils__/native-import.js';
@@ -7,6 +8,7 @@ import { PARTIAL_DECLARATION } from '../__test-utils__/partial-declarations.js';
 import { makeTempDir, write } from '../__test-utils__/tree.js';
 import { loadToolchain, type Toolchain } from '../app/toolchain.js';
 import { globalsPlugin, linkerPlugin, SHOWCASE_DECORATORS, showcaseStubPlugin } from './esbuild-plugins.js';
+import { exposeEntries } from './runtime-entry.js';
 
 const REPO = resolve(__dirname, '../../../..');
 
@@ -115,7 +117,104 @@ describe('globalsPlugin', () => {
         expect(code).not.toContain('bundled chunk');
         expect(read()).toEqual(['from the runtime', 'bundled own']);
     });
+
+    describe('with CommonJS and ES module files the runtime holds', () => {
+        /** Files of node_modules that the runtime holds; the rest of the two packages is bundled with the prototype. */
+        const HELD = ['cjslib/debounce.js', 'cjslib/flagged.js', 'esmlib/chunk.js'];
+        const IMPORTS = [
+            // throttle.js and cjs-user.cjs are bundled; they require() files of the runtime, a CommonJS one and an ES module.
+            "import throttle from 'cjslib/throttle';",
+            "import debounce from 'cjslib/debounce';",
+            "import flagged, { named as flaggedNamed } from 'cjslib/flagged';",
+            "import esmDefault, { named } from 'esmlib/chunk.js';",
+            "import cjsUser from 'esmlib/cjs-user.cjs';",
+            'export const read = () => [throttle(), debounce(), flagged, flaggedNamed, esmDefault, named, cjsUser()];',
+            ''
+        ].join('\n');
+
+        beforeEach(() => {
+            write(join(dir, 'node_modules/cjslib/package.json'), { name: 'cjslib', version: '1.0.0' });
+            write(join(dir, 'node_modules/cjslib/debounce.js'), "module.exports = function debounce() { return 'debounced'; };\n");
+            write(
+                join(dir, 'node_modules/cjslib/throttle.js'),
+                "var debounce = require('./debounce');\nmodule.exports = function throttle() { return 'throttle->' + debounce(); };\n"
+            );
+            write(
+                join(dir, 'node_modules/cjslib/flagged.js'),
+                "Object.defineProperty(exports, '__esModule', { value: true });\nexports.default = 'flagged default';\nexports.named = 'flagged named';\n"
+            );
+            write(join(dir, 'node_modules/esmlib/package.json'), { name: 'esmlib', version: '1.0.0', type: 'module' });
+            write(join(dir, 'node_modules/esmlib/chunk.js'), "export const named = 'esm named';\nexport default 'esm default';\n");
+            write(
+                join(dir, 'node_modules/esmlib/cjs-user.cjs'),
+                "var chunk = require('./chunk.js');\nmodule.exports = function () { return [chunk.named, chunk.default]; };\n"
+            );
+        });
+
+        // .mjs is what esbuild treats as Node's ES modules: there a CommonJS default is the whole module.exports, __esModule or not.
+        it.each(['js', 'mjs'])('gives a .%s file what bundling everything gives it, require() of a CommonJS file of the runtime included', async (extension) => {
+            write(join(dir, `entry.${extension}`), IMPORTS);
+
+            const native = await bundleAndRead(`entry.${extension}`, []);
+            const { code, read } = await againstRuntime(`entry.${extension}`, HELD);
+
+            expect(read).toEqual(native);
+            expect(native).toContain('throttle->debounced');
+            expect(code).toContain('window.__prism.files["cjslib/debounce.js"]');
+            expect(code).not.toContain("'debounced'");
+        });
+    });
 });
+
+/** Bundles `entry` of the temp folder as a prototype (IIFE) with `plugins`, runs it alone and returns what its `read()` gives. */
+async function bundleAndRead(entry: string, plugins: esbuild.Plugin[]): Promise<unknown> {
+    const context = vm.createContext({});
+
+    vm.runInContext(await iife(entry, plugins), context);
+    return JSON.parse(vm.runInContext('JSON.stringify(__prismPrototype.read())', context));
+}
+
+/**
+ * Builds a runtime that holds the files `held` (keys below the temp folder's node_modules), exposed as the real runtime
+ * exposes its files, and a prototype of `entry` against it with {@link globalsPlugin}; runs both in one context.
+ */
+async function againstRuntime(entry: string, held: string[]): Promise<{ code: string; read: unknown }> {
+    const root = realpathSync(dir);
+    const formats = (await esbuild.build({ entryPoints: [join(root, entry)], absWorkingDir: root, bundle: true, write: false, metafile: true, logLevel: 'silent' }))
+        .metafile.inputs;
+    const files = new Map(held.map((key) => [key, join(root, 'node_modules', key)]));
+    const commonjs = new Set(held.filter((key) => formats[`node_modules/${key}`]?.format === 'cjs'));
+    const runtime = await esbuild.build({
+        stdin: { contents: `${exposeEntries({ modules: [], files, commonjs })}\nwindow.__prism = { modules, files };\n`, resolveDir: root, loader: 'js' },
+        absWorkingDir: root,
+        bundle: true,
+        format: 'iife',
+        write: false,
+        logLevel: 'silent'
+    });
+    const code = await iife(entry, [globalsPlugin(new Set(), new Set(held), commonjs)]);
+    const context = vm.createContext({});
+
+    context['window'] = context;
+    vm.runInContext(runtime.outputFiles[0].text, context);
+    vm.runInContext(code, context);
+    return { code, read: JSON.parse(vm.runInContext('JSON.stringify(__prismPrototype.read())', context)) };
+}
+
+async function iife(entry: string, plugins: esbuild.Plugin[]): Promise<string> {
+    const result = await esbuild.build({
+        entryPoints: [join(realpathSync(dir), entry)],
+        absWorkingDir: realpathSync(dir),
+        bundle: true,
+        format: 'iife',
+        globalName: '__prismPrototype',
+        write: false,
+        logLevel: 'silent',
+        plugins
+    });
+
+    return result.outputFiles[0].text;
+}
 
 /** Runs an ES module bundle with `prism` as `window.__prism`, as the runtime in the page provides it, and returns its exports. */
 async function runWith(prism: { modules: Record<string, unknown>; files: Record<string, unknown> }, code: string): Promise<{ read: () => unknown[] }> {

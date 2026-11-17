@@ -1,33 +1,48 @@
 import type { CatalogSetup } from '@ng-prism/core/catalog';
 
+/**
+ * The part of the runtime's entry that declares `modules` and `files`: an ES module by its namespace (`import * as`), a
+ * CommonJS module by its `module.exports` itself (`require`). A prototype takes each in the same form (see
+ * `globalsPlugin`), so that esbuild hands an importer what bundling the module would: a `require()` gets
+ * `module.exports`, and an `import` of CommonJS follows esbuild's rules for the importer, `.mjs` ones included.
+ */
+export function exposeEntries({ modules, files, commonjs }: Pick<RuntimeEntryInput, 'modules' | 'files' | 'commonjs'>): string {
+    const load = (name: string, specifier: string, key: string): string =>
+        commonjs.has(key) ? `const ${name} = require(${JSON.stringify(specifier)});` : `import * as ${name} from ${JSON.stringify(specifier)};`;
+    const keys = [...files.keys()];
+
+    return [
+        ...modules.map((specifier, index) => load(`m${index}`, specifier, specifier)),
+        ...keys.map((key, index) => load(`f${index}`, files.get(key) ?? '', key)),
+        `const modules = { ${modules.map((specifier, index) => `${JSON.stringify(specifier)}: m${index}`).join(', ')} };`,
+        `const files = { ${keys.map((key, index) => `${JSON.stringify(key)}: f${index}`).join(', ')} };`
+    ].join('\n');
+}
+
 /** What the script of the runtime is made of. */
 export interface RuntimeEntryInput {
     /** The specifiers of `window.__prism.modules`; `@angular/core` and `@angular/platform-browser` among them. */
     modules: string[];
     /** The files of `window.__prism.files`: their absolute path by key. */
     files: ReadonlyMap<string, string>;
+    /** The specifiers of `modules` and the keys of `files` whose module is CommonJS. */
+    commonjs: ReadonlySet<string>;
     zone: boolean;
     /** The setup of the libraries, in the order of their catalogs. */
     setup: CatalogSetup[];
 }
 
 /**
- * The entry of the runtime's bundle: it imports zone.js first when the app has it, then every module and file, and sets
- * `window.__prism` (see `PrismRuntimeGlobal`). `mount` bootstraps the prototype as an application of its own on an
- * element in `host`, with the providers in this order: the global error listeners, change detection as in the app, the
- * setup of the libraries, the providers of `ng-prism.prototype.ts` and those of the prototype.
+ * The entry of the runtime's bundle: it imports zone.js first when the app has it, then exposes every module and file
+ * (see {@link exposeEntries}), and sets `window.__prism` (see `PrismRuntimeGlobal`). `mount` bootstraps the prototype as
+ * an application of its own on an element in `host`, with the providers in this order: the global error listeners,
+ * change detection as in the app, the setup of the libraries, the providers of `ng-prism.prototype.ts` and those of the
+ * prototype.
  */
-export function runtimeEntry({ modules, files, zone, setup }: RuntimeEntryInput): string {
-    const name = (specifier: string): string => `m${modules.indexOf(specifier)}`;
-    const paths = [...files.values()];
-    const keys = [...files.keys()];
-
-    return `${zone ? "import 'zone.js';\n" : ''}${modules.map((specifier) => `import * as ${name(specifier)} from ${JSON.stringify(specifier)};`).join('\n')}
-${paths.map((path, index) => `import * as f${index} from ${JSON.stringify(path)};`).join('\n')}
-const modules = { ${modules.map((specifier) => `${JSON.stringify(specifier)}: ${name(specifier)}`).join(', ')} };
-const files = { ${keys.map((key, index) => `${JSON.stringify(key)}: f${index}`).join(', ')} };
-const core = ${name('@angular/core')};
-const browser = ${name('@angular/platform-browser')};
+export function runtimeEntry({ modules, files, commonjs, zone, setup }: RuntimeEntryInput): string {
+    return `${zone ? "import 'zone.js';\n" : ''}${exposeEntries({ modules, files, commonjs })}
+const core = modules["@angular/core"];
+const browser = modules["@angular/platform-browser"];
 const ZONE = ${zone};
 const SETUP = ${JSON.stringify(setup)};
 

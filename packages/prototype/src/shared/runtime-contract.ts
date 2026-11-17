@@ -3,6 +3,9 @@
  * and linked once (`buildRuntime`), and the function that shows a prototype. A prototype's bundle reads every module of
  * the runtime from `modules`, so that there is one Angular in the page.
  *
+ * An entry of `modules` or `files` is the namespace of an ES module, or the `module.exports` of a CommonJS module itself
+ * (those that `Runtime.commonjs` names).
+ *
  * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
  */
 export interface PrismRuntimeGlobal {
