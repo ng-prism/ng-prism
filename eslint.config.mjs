@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import js from '@eslint/js';
 import globals from 'globals';
@@ -7,6 +8,10 @@ import stylistic from '@stylistic/eslint-plugin';
 import unusedImports from 'eslint-plugin-unused-imports';
 import importPlugin from 'eslint-plugin-import';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
+
+// Every Node built-in, with and without `node:`. Depending on the Node version, `builtinModules` leaves out the ones that
+// only exist with the prefix, such as `node:test`, or lists them with it: `node:*` covers them either way.
+const NODE_BUILTINS = ['node:*', ...new Set(builtinModules.map((name) => name.replace(/^node:/, '')))];
 
 export default [
     {
@@ -201,6 +206,17 @@ export default [
         }
     },
 
+    // ──── @ng-prism/mcp ────
+    //
+    // The server talks to its client over stdout, so a console.log anywhere in the package breaks the protocol. bin.ts
+    // writes its usage and errors to process.stderr, the only output besides the protocol.
+    {
+        files: ['packages/mcp/src/**/*.ts'],
+        rules: {
+            'no-console': 'error'
+        }
+    },
+
     // ──── @ng-prism/mcp, template checker ────
     //
     // packages/mcp/src/check/ is the template checker. It runs in the MCP server (Node) and is meant to run in a browser
@@ -217,7 +233,7 @@ export default [
                 {
                     patterns: [
                         {
-                            group: ['node:*', 'fs', 'fs/*', 'path', 'path/*', 'os', 'url', 'child_process'],
+                            group: NODE_BUILTINS,
                             message: 'The template checker takes no Node built-ins: it gets what it needs as arguments, so that it does not depend on where it runs.'
                         }
                     ]
