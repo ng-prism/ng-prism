@@ -5,11 +5,9 @@ import { CANVAS_BGS, type CanvasBg } from '../../shared/canvas-bg.type.js';
 import { CANVAS_LAYOUTS, type CanvasLayout } from '../../shared/canvas-layout.type.js';
 import { isImportableName } from '../manifest/manifest-imports.js';
 import { classifyShowcaseClass, type ShowcaseClassKind } from './api/angular-decorators.js';
+import { readCatalogFields } from './api/catalog-fields.js';
 import { extractComponentApi } from './api/component-api.extractor.js';
-import { readContentSlots } from './api/content-slots.js';
 import type { ExportIndex } from './api/export-index.js';
-import { readFormsSupport } from './api/forms-support.js';
-import { hasAccessorInputs, mayHaveMetadataInputs } from './api/metadata-inputs.js';
 import { findSetupProperty } from './api/setup.reader.js';
 import { evaluateStatic, findDecorator, getDecoratorArgument, readDecoratorField, UNEVALUABLE } from './ast-utils.js';
 import { getClassHierarchy } from './class-hierarchy.js';
@@ -232,15 +230,8 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
             if (readApi) {
                 const read = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
 
-                if (catalogApi) {
-                    const contentSlots = readContentSlots(classDecl, filePath);
-                    const forms = readFormsSupport(hierarchy);
-
-                    if (contentSlots) read.contentSlots = contentSlots;
-                    if (forms) read.forms = forms;
-                    if (mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy)) read.inputsIncomplete = true;
-                }
-                // Only now: an API without the fields above says that the class has no value accessor and no other inputs.
+                if (catalogApi) Object.assign(read, readCatalogFields(classDecl, hierarchy, filePath));
+                // Only now: an API without the catalog's fields says that the class has no value accessor and no other inputs.
                 api = read;
             }
         } catch (error) {

@@ -48,6 +48,11 @@
             "import": "./dist/catalog/index.js",
             "default": "./dist/catalog/index.js"
         },
+        "./app-scan": {
+            "types": "./dist/app-scan/index.d.ts",
+            "import": "./dist/app-scan/index.js",
+            "default": "./dist/app-scan/index.js"
+        },
         "./transformer": {
             "types": "./dist/transformer/index.d.ts",
             "import": "./dist/transformer/index.js",

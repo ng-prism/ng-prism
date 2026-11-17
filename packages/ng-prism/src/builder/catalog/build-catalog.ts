@@ -21,6 +21,11 @@ export interface BuildCatalogInput {
     /** {@link PrismCatalog.setup}, already checked against the library's exports. Left out of the catalog when empty. */
     setup?: CatalogSetup[];
     generatorVersion: string;
+    /**
+     * `false` gives every class `examples: []`, for classes without a showcase, such as those of an app: the one
+     * `Default` example each would get says no more than its selector. `true` when not given.
+     */
+    examples?: boolean;
 }
 
 /**
@@ -29,9 +34,9 @@ export interface BuildCatalogInput {
  * own settings and plugin metadata, and adds the usage rules that follow from it. The same manifest gives the same
  * catalog.
  */
-export function buildCatalog({ manifest, library, entryPoints, guides, styles, setup, generatorVersion }: BuildCatalogInput): PrismCatalog {
+export function buildCatalog({ manifest, library, entryPoints, guides, styles, setup, generatorVersion, examples = true }: BuildCatalogInput): PrismCatalog {
     const types = new Map<string, ApiTypeDoc>();
-    const components = manifest.components.map((component) => catalogComponent(component, types));
+    const components = manifest.components.map((component) => catalogComponent(component, types, examples));
     const services = (manifest.services ?? []).map((service) => catalogService(service, types));
     const pipes = (manifest.pipes ?? []).map((pipe) => catalogPipe(pipe, types));
     const classes = [...manifest.components.flatMap((component) => [component, ...(component.parts ?? [])]), ...(manifest.services ?? []), ...(manifest.pipes ?? [])];
@@ -71,7 +76,7 @@ function collectTypes(catalogTypes: Map<string, ApiTypeDoc>, pageTypes: readonly
     return ids;
 }
 
-function catalogComponent(component: ScannedComponent, types: Map<string, ApiTypeDoc>, isPart = false): CatalogComponent {
+function catalogComponent(component: ScannedComponent, types: Map<string, ApiTypeDoc>, withExamples: boolean): CatalogComponent {
     const { className, importPath, componentMeta, showcaseConfig, api } = component;
     const ids = collectTypes(types, api?.types ?? []);
 
@@ -94,9 +99,9 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
         forms: api?.forms,
         inputsIncomplete: api?.inputsIncomplete,
         partOf: showcaseConfig.partOf,
-        parts: component.parts?.map((part) => catalogComponent(part, types, true)),
-        // A part renders in the variants of its parent, so its own would repeat them.
-        examples: isPart ? [] : catalogExamples(component)
+        // A part renders in the variants of its parent, so its own examples would repeat them.
+        parts: component.parts?.map((part) => catalogComponent(part, types, false)),
+        examples: withExamples ? catalogExamples(component) : []
     });
 }
 

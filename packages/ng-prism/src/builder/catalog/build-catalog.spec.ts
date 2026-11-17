@@ -519,6 +519,13 @@ describe('buildCatalog', () => {
         expect(result.components[0].parts?.[0].examples).toEqual([]);
     });
 
+    it('gives no class examples with examples: false, and keeps the rest', () => {
+        const result = buildCatalog({ ...INPUT, examples: false });
+
+        expect(result.components.map(({ examples }) => examples)).toEqual([[], [], []]);
+        expect(result.components.find((c) => c.className === 'ButtonComponent')).toEqual({ ...button, examples: [] });
+    });
+
     describe('dates in a default', () => {
         const defaultOf = (defaultValue: unknown, overrides: Partial<InputMeta> = {}) =>
             buildCatalog({
