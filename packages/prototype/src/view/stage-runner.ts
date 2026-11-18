@@ -6,11 +6,11 @@
  * submit without `allow-forms`. Then it says it is ready, waits for the view to post what to run ({@link StageLoad}),
  * runs it in order (runtime, app layer, prototype), each as a classic script, and mounts the prototype into a block
  * of its own in the body. What fails on the way, it reports to the view, which shows it in place of the prototype.
- * From the mount on, it reports the height of its content as well, which the view gives the iframe.
+ * From the mount on, it reports as well how high the view is to show the stage, for the screen the view gave it.
  */
 import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
 import { observeHeight, type StageHeight } from './stage-height.js';
-import { isStageLoad, isStageScreen, STAGE_ROOT_ATTRIBUTE, type StageLoad, type StageReport } from './stage-messages.js';
+import { isStageLoad, isStageScreen, STAGE_ROOT_ATTRIBUTE, type StageLoad, type StageReport, type StageScreenSize } from './stage-messages.js';
 import css from './stage.css';
 import { installStorageStandIns } from './storage-stand-in.js';
 import { installSubmitShim } from './submit-shim.js';
@@ -30,8 +30,8 @@ appendStyle(css);
 /** The errors thrown while a script ran: the browser reports them to `window`, not to the code that inserted the script. */
 const thrown: unknown[] = [];
 let started = false;
-/** The screen height the stage has now (see `StageLoad.screen`); the view sends a new one when it switches the width. */
-let screen = 0;
+/** The screen the stage has now (see `StageLoad.screen`); the view sends a new one when it switches the width or fullscreen. */
+let screen: StageScreenSize = { height: 0, seq: 0 };
 let heights: StageHeight | undefined;
 
 stage.addEventListener('error', (event) => {
@@ -39,13 +39,13 @@ stage.addEventListener('error', (event) => {
 });
 stage.addEventListener('message', (event) => {
     if (event.source !== stage.parent) return;
-    if (isStageScreen(event.data) && Number.isFinite(event.data.height)) {
-        screen = event.data.height;
+    if (isStageScreen(event.data)) {
+        screen = { height: event.data.screen.height, seq: event.data.screen.seq };
         heights?.setScreen(screen);
     }
     if (!isStageLoad(event.data) || started) return;
     started = true;
-    screen = event.data.screen;
+    screen = { height: event.data.screen.height, seq: event.data.screen.seq };
     void load(event.data);
 });
 post({ type: 'prism-stage', kind: 'ready' });
@@ -76,14 +76,13 @@ async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
         fail('The bundle of the prototype did not load: it set no window.__prismPrototype.');
         return;
     }
-    // The element the prototype is mounted into, whose height the stage's height follows (see observeHeight): a block that
-    // holds the margins of what is in it, as high as the body where that has a height. The body keeps no more than it:
-    // the runner's script element goes.
+    // The element the prototype is mounted into, whose height decides how much of the stage the view shows (see
+    // observeHeight): a block as high as its content, which holds the margins of what is in it. A `height: 100%` chain of
+    // the app's global styles ends at it. The body keeps no more than it: the runner's script element goes.
     const host = document.createElement('div');
 
     host.setAttribute(STAGE_ROOT_ATTRIBUTE, '');
     host.style.display = 'flow-root';
-    host.style.height = '100%';
     document.body.replaceChildren(host);
     try {
         await prism.mount(exports.prototype, exports.config, host);
@@ -93,7 +92,7 @@ async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
     }
     // The first height before `mounted`, so that the view shows the stage at it: after what the bootstrap left for a task.
     await new Promise((resolve) => setTimeout(resolve));
-    heights = observeHeight(host, screen, (height) => post({ type: 'prism-stage', kind: 'height', height }));
+    heights = observeHeight(host, screen, (height, seq) => post({ type: 'prism-stage', kind: 'height', height, seq }));
     post({ type: 'prism-stage', kind: 'mounted' });
 }
 

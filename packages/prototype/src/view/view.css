@@ -144,11 +144,13 @@ button:focus-visible,
     width: 100%;
 }
 
+/* Shows the top of the stage, whose iframe keeps the height of its screen: clipped, not a scroll container, so that
+   nothing (a scrollIntoView in the stage) can scroll the stage up in it. */
 .stage__viewport {
     position: relative;
     height: var(--stage-height, 0);
     margin: 0 auto;
-    overflow: hidden;
+    overflow: clip;
     border-radius: 4px;
     box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
 }

@@ -1,156 +1,129 @@
-import { MAX_STAGE_HEIGHT, MIN_STAGE_HEIGHT } from './stage-messages.js';
-
-/** How long after holding back a height that looked like content following the stage the stage measures again. */
-const RECHECK_MS = 250;
+import { MIN_STAGE_HEIGHT, type StageScreenSize } from './stage-messages.js';
 
 /** What the runner tells the observer after the start. */
 export interface StageHeight {
-    /** The stage has been given another screen height (another width, fullscreen): the content is judged again once the iframe has it. */
-    setScreen(height: number): void;
+    /** The view has given the stage another screen (another width, fullscreen): the next report is measured for it, and comes even at the same height. */
+    setScreen(screen: StageScreenSize): void;
 }
 
 /**
- * Reports the height the stage asks for, from {@link MIN_STAGE_HEIGHT} to {@link MAX_STAGE_HEIGHT}, for the view to
- * give the stage's iframe. Runs in the stage, from the mount on; the first report comes at once, before the view shows
- * the stage, so that it shows at that height.
+ * Reports how high the view is to show the stage, with the number of the screen it was measured at (`seq`). Runs in the
+ * stage, from the mount on; the first report comes at once, before the view shows the stage, so that it shows at that
+ * height.
  *
- * `content` is the element the prototype is mounted into (`data-prism-stage`): a block (`display: flow-root`, so that
- * the margins of what is in it stay in it) with `height: 100%`, as high as the body where the body has a height
- * (`html, body { height: 100% }`, which also lets a `height: 100%` chain of the app through) and as its content
- * elsewhere. Its height is the signal:
+ * The stage's iframe keeps the height of the screen (`screen.height`: the screen of the chosen width, in fullscreen what
+ * the host has), so the prototype is laid out as in a browser window of that size: `100vh` is the screen's height, and
+ * nothing the view does with a report changes the layout it was measured from. The view shows the top of the stage, as
+ * high as the content takes, from {@link MIN_STAGE_HEIGHT} to the screen height:
  *
- * - The stage starts at the screen height of its width (`screen`), and there the content is judged. When `content` is
- *   exactly as high as the stage (`height: 100vh`, `calc(100vh - 64px)` under a header, a `height: 100%` chain) or has
- *   no height at all (nothing in the flow, such as a dialog over a fixed backdrop), it takes its height from the screen,
- *   and the stage keeps the screen height for as long as that holds.
- * - Other content gets its own height: the bottom of `content` and what the body and the root have below it, as the
- *   document would need to show it whole, independent of `min-height: 100vh` on the body.
- * - {@link StageHeight.setScreen} judges the content again at a new screen height.
+ * - The content's extent is where the document has to end to show `content` whole: its bottom (`content` is the
+ *   element the prototype is mounted into, `display: flow-root`, so it holds the margins and floats of what is in it,
+ *   and nothing out of the flow), and the padding, border and margin of the body and the root below it.
+ * - Content that takes the screen gets the screen height: content with no extent (nothing in the flow, such as a dialog
+ *   over a fixed backdrop or a shell of fixed boxes), content that reaches the screen's bottom (`100vh`,
+ *   `min-height: 100vh`, `calc(100vh - 64px)` under a header), and content with a fixed box (a bottom bar, an overlay)
+ *   that the view would cut below the extent. Taller content scrolls inside the stage, as on that screen.
  *
- * It measures, once per frame, when the root, the body or `content` change their size, when the DOM in the body
- * changes, and when the stage is resized. Content that grew by exactly as much as the stage was just resized, with no
- * node or text changed, may be content that follows the stage (`min-height: 100vh` with a padding: higher than the stage
- * by the same amount at any height, which would grow it without end). That height is held back, and measured again
- * after {@link RECHECK_MS}: real growth that only looked like that (a stream of rows, a linear transition) is reported
- * then. Content that follows the stage again keeps the height it has; from then on, the stage follows only what the
- * content changes on its own (beyond following a resize), until the content is no higher than the stage.
+ * The height is a function of the DOM and the screen alone. It measures, once per frame, whenever that may have changed:
+ * when `content` changes its size, when the DOM changes, when the stage is resized (another width or screen), and when a
+ * transition or an animation ends; it reports only a height that differs from the last report, or one for a new screen.
  */
-export function observeHeight(content: HTMLElement, screen: number, report: (height: number) => void): StageHeight {
-    const root = document.documentElement;
-    const body = document.body;
-    let screenHeight = screen;
-    /** Until the stage has the screen height, after the start or a new one: then the content is judged against it. */
-    let judging = true;
-    /** The content takes its height from the screen: the stage keeps the screen height. */
-    let fromScreen = false;
-    let reported = -1;
-    let previous = { viewport: Number.NaN, height: Number.NaN };
-    /** Nodes or text changed since the last measure. */
-    let changed = false;
-    /** How often in a row the content followed a resize of the stage, and nothing else. */
-    let followed = 0;
-    /** It did so twice, the second time after a fresh look: it takes its height from the stage, beyond what it has of its own. */
-    let followsStage = false;
-    let recheck: ReturnType<typeof setTimeout> | undefined;
+export function observeHeight(content: HTMLElement, screen: StageScreenSize, report: (height: number, seq: number) => void): StageHeight {
+    let current = screen;
+    let reported: StageScreenSize | undefined;
     let queued = false;
+    /** The elements of `position: fixed`, looked up again after a change that may have changed them. */
+    let fixed: Element[] = [];
+    let fixedStale = true;
 
-    const send = (height: number, always = false): void => {
-        const bounded = Math.min(Math.max(Math.ceil(height), MIN_STAGE_HEIGHT), MAX_STAGE_HEIGHT);
-
-        if (bounded === reported && !always) return;
-        reported = bounded;
-        report(bounded);
-    };
     const measure = (): void => {
         queued = false;
-
-        const viewport = window.innerHeight;
-        const box = content.getBoundingClientRect();
-        const none = box.height < 0.5;
-        const asHighAsStage = Math.abs(box.height - viewport) < 1;
-        const resizedBy = viewport - previous.viewport;
-        const grewBy = box.height - previous.height;
-        const changedItself = changed;
-
-        previous = { viewport, height: box.height };
-        changed = false;
-
-        if (judging) {
-            if (Math.abs(viewport - screenHeight) > 1) return;
-            judging = false;
-            followed = 0;
-            followsStage = false;
-            fromScreen = none || asHighAsStage;
-            send(fromScreen ? screenHeight : ownHeight(box), true);
-            return;
-        }
-        if (fromScreen) {
-            if (none || asHighAsStage) {
-                send(screenHeight);
-                return;
-            }
-            fromScreen = false;
+        if (fixedStale) {
+            fixed = fixedElements();
+            fixedStale = false;
         }
 
-        const resized = Math.abs(resizedBy) >= 1;
+        const height = shownHeight(content, fixed, current.height);
 
-        if (followsStage) {
-            // Only what the content changed on its own counts, beyond following the stage's resize.
-            if (box.height > viewport) {
-                const own = grewBy - (resized ? resizedBy : 0);
-
-                if (Math.abs(own) >= 0.5) send(reported + own);
-                return;
-            }
-            followsStage = false;
-            followed = 0;
-        }
-
-        const grew = Math.abs(grewBy) >= 0.5;
-
-        if (resized && Math.abs(grewBy - resizedBy) < 0.5 && !changedItself) {
-            followed += 1;
-            followsStage = followed >= 2;
-            if (followed === 1) {
-                clearTimeout(recheck);
-                recheck = setTimeout(schedule, RECHECK_MS);
-            }
-            return;
-        }
-        if (resized || grew) followed = 0;
-        send(none ? screenHeight : ownHeight(box));
+        if (reported?.height === height && reported.seq === current.seq) return;
+        reported = { height, seq: current.seq };
+        report(height, current.seq);
     };
     const schedule = (): void => {
         if (queued) return;
         queued = true;
         requestAnimationFrame(measure);
     };
-    const sizes = new ResizeObserver(schedule);
-
-    for (const target of [root, body, content]) sizes.observe(target);
-    new MutationObserver((mutations) => {
-        if (mutations.some(({ type }) => type !== 'attributes')) changed = true;
+    const restyled = (): void => {
+        fixedStale = true;
         schedule();
-    }).observe(body, { childList: true, subtree: true, characterData: true, attributes: true });
-    window.addEventListener('resize', schedule);
+    };
+
+    new ResizeObserver(schedule).observe(content);
+    new MutationObserver((records) => {
+        // A changed text moves no box out of the flow; a node or an attribute (a class, a style) may.
+        if (records.some(({ type }) => type !== 'characterData')) fixedStale = true;
+        schedule();
+    }).observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true });
+    window.addEventListener('resize', restyled);
+    // What no observer sees: a transform that moves a fixed box onto the screen.
+    document.addEventListener('transitionend', schedule);
+    document.addEventListener('animationend', schedule);
     measure();
 
     return {
-        setScreen(height) {
-            screenHeight = height;
-            judging = true;
-            schedule();
+        setScreen(next) {
+            current = next;
+            restyled();
         }
     };
 }
 
-/** Where the document has to end to show `content` whole: its bottom, and the padding, border and margin of the body and the root below it. */
-function ownHeight(box: DOMRect): number {
-    const below = (element: Element, margin: boolean): number => {
+/** How high the view is to show the stage at a screen `screen` px high (see {@link observeHeight}). */
+function shownHeight(content: HTMLElement, fixed: readonly Element[], screen: number): number {
+    const box = content.getBoundingClientRect();
+
+    // Nothing in the flow.
+    if (box.height < 0.5) return screen;
+
+    const below = (element: Element): number => {
         const style = getComputedStyle(element);
 
-        return parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth) + (margin ? parseFloat(style.marginBottom) : 0);
+        return parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth) + parseFloat(style.marginBottom);
     };
+    const extent = Math.ceil(box.bottom + window.scrollY + below(document.body) + below(document.documentElement));
+    const height = Math.min(Math.max(extent, MIN_STAGE_HEIGHT), screen);
 
-    return box.bottom + window.scrollY + below(document.body, true) + below(document.documentElement, false);
+    return fixed.some((element) => reach(element) > height + 0.5) ? screen : height;
+}
+
+/** The elements of `position: fixed` in the body: boxes laid out against the screen, which the content's extent leaves out. */
+function fixedElements(): Element[] {
+    const found: Element[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT);
+
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        if (getComputedStyle(node as Element).position === 'fixed') found.push(node as Element);
+    }
+    return found;
+}
+
+/**
+ * How far down the screen `element` shows, in px from its top, or 0 when it shows nothing on it. A box that lets pointer
+ * events through or is hidden, with elements in it (the container of an overlay, which covers the screen and is empty
+ * but for a tooltip or a snackbar), counts by those.
+ */
+function reach(element: Element): number {
+    const style = getComputedStyle(element);
+
+    if (style.display === 'none') return 0;
+    if ((style.pointerEvents === 'none' || style.visibility === 'hidden') && element.childElementCount > 0) {
+        return Math.max(0, ...Array.from(element.children, reach));
+    }
+    if (style.visibility === 'hidden') return 0;
+
+    const box = element.getBoundingClientRect();
+    const onScreen = box.width > 0 && box.height > 0 && box.right > 0 && box.left < window.innerWidth && box.bottom > 0 && box.top < window.innerHeight;
+
+    return onScreen ? box.bottom : 0;
 }

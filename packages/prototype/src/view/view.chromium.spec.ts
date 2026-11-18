@@ -119,124 +119,128 @@ const FORMS = prototype(
     '}'
 );
 
-/** A prototype whose content grows by 600px on "More", with `globalCss` as global styles of the stage (`ViewEncapsulation.None`). */
-function growing(globalCss: string): string {
+/** Angular Material's global styles (`ng add`), which the prototypes below give as global styles of their own. */
+const MATERIAL_GLOBALS = 'html, body { height: 100%; } body { margin: 0; padding: 0; }';
+
+/**
+ * The global styles the height of the stage is checked under, with the padding they leave around the body's content: the
+ * fixture app's own (`body { margin: 0; padding: 16px }`, from its `styles.scss`), and Angular Material's on top.
+ */
+const GLOBALS = [
+    { name: 'the global styles of the app', css: '', padding: 16 },
+    { name: "Angular Material's global styles", css: MATERIAL_GLOBALS, padding: 0 }
+] as const;
+
+/**
+ * A prototype with `template`, whose `styles` act as global styles of the stage (`ViewEncapsulation.None`) as an app's
+ * do, `globalCss` first. Its class has a signal `more` for the template, and `members`.
+ */
+function styled(globalCss: string, template: string, styles: readonly string[] = [], members = ''): string {
+    const button = template.includes('<lib-button');
+
     return prototype(
         "import { Component, signal, ViewEncapsulation } from '@angular/core';",
+        ...(button ? ["import { ButtonComponent } from 'fixture-lib';"] : []),
         '',
         '@Component({',
-        "    selector: 'proto-grows',",
+        "    selector: 'proto-page',",
+        ...(button ? ['    imports: [ButtonComponent],'] : []),
         '    encapsulation: ViewEncapsulation.None,',
-        `    styles: [${JSON.stringify(globalCss)}],`,
-        '    template: \'<button type="button" (click)="more.set(true)">More</button>@if (more()) {<div style="height: 600px">More content</div>}\'',
+        `    styles: ${JSON.stringify([globalCss, ...styles].filter((css) => css !== ''))},`,
+        `    template: ${JSON.stringify(template)}`,
         '})',
         'export default class Prototype {',
         '    protected readonly more = signal(false);',
+        ...(members === '' ? [] : [`    ${members}`]),
         '}'
     );
 }
 
-/** Angular Material's global styles (`ng add`) for the prototypes below, which give them as global styles of their own. */
-const MATERIAL_GLOBALS = 'html, body { height: 100%; } body { margin: 0; padding: 0; }';
+/** One library button: content far smaller than a screen. */
+const ONE_BUTTON = '<lib-button>Save</lib-button>';
+
+/** A form `px` high. */
+function form(px: number): string {
+    return `<form style="display: block; height: ${px}px; margin: 0"><button type="button">Send</button></form>`;
+}
+
+/** An app shell as high as the viewport, whose main area scrolls: it has no height but the screen's. */
+const SHELL = [
+    '<div class="shell"><nav>Navigation</nav><main>Main content<div style="height: 2000px"></div></main></div>',
+    ['.shell { display: flex; height: 100vh; } main { flex: 1; overflow: auto; }']
+] as const;
+
+/** A dialog over a fixed backdrop: nothing of it is in the flow. */
+const FIXED_MODAL = [
+    '<div class="backdrop"><div role="dialog" aria-label="Confirm">Delete the draft?</div></div>',
+    ['.backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 40%); }']
+] as const;
+
+/** Content that grows by 600px on "More": a change to the DOM. */
+const GROWING = '<button type="button" (click)="more.set(true)">More</button>@if (more()) {<div style="height: 600px">More content</div>}';
 
 /**
  * An expansion panel as Material 22 builds one: the body opens by a transition of `grid-template-rows`, after a class
  * changed; the height grows over frames in which the DOM does not change. The host element is inline, as Angular's are.
- * The transition starts 100 ms after the class changed, so that no measure that the class change caused sees it begin
- * (which, by timing, starts a chain of measures through the stage's own resizes under `height: 100%`).
+ * The transition starts 100 ms after the class changed, so that no measure that the class change caused sees it begin.
  */
-const EXPANSION_PANEL = prototype(
-    "import { Component, signal, ViewEncapsulation } from '@angular/core';",
-    '',
-    '@Component({',
-    "    selector: 'proto-panel',",
-    '    encapsulation: ViewEncapsulation.None,',
-    '    styles: [',
-    `        ${JSON.stringify(MATERIAL_GLOBALS)},`,
-    "        '.wrapper { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 225ms 100ms; }',",
-    "        '.wrapper > div { overflow: hidden; }',",
-    "        '.expanded .wrapper { grid-template-rows: 1fr; }'",
-    '    ],',
-    '    template: `',
-    '        <div class="panel" [class.expanded]="open()">',
-    '            <button type="button" (click)="open.set(!open())">Header</button>',
-    '            <div class="wrapper"><div><div style="height: 400px">Panel body</div></div></div>',
-    '        </div>',
-    '    `',
-    '})',
-    'export default class Prototype {',
-    '    protected readonly open = signal(false);',
-    '}'
-);
+const EXPANSION_PANEL = [
+    [
+        '<div class="panel" [class.expanded]="more()">',
+        '<button type="button" (click)="more.set(!more())">Header</button>',
+        '<div class="wrapper"><div><div style="height: 400px">Panel body</div></div></div>',
+        '</div>'
+    ].join(''),
+    [
+        '.wrapper { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 225ms 100ms; }',
+        '.wrapper > div { overflow: hidden; }',
+        '.expanded .wrapper { grid-template-rows: 1fr; }'
+    ]
+] as const;
+
+/** An avatar whose image (a `data:` PNG of 600px drawn at runtime) loads after its element was inserted: it gets its height without a change to the DOM. */
+const LOADING_IMAGE = [
+    '<p>Avatar</p><img alt="Avatar" [src]="url" />',
+    ['img { display: block; }'],
+    "protected readonly url = ((canvas) => { canvas.width = 20; canvas.height = 600; return canvas.toDataURL('image/png'); })(document.createElement('canvas'));"
+] as const;
+
+/** A page that takes its height from the screen and more (`min-height: 100vh` and a padding), whose text changes every 16 ms. */
+const TICKING_PAGE = [
+    '<div class="page">Elapsed {{ ticks() }}</div>',
+    ['.page { display: block; min-height: 100vh; padding: 16px; }'],
+    'protected readonly ticks = signal(0); constructor() { setInterval(() => this.ticks.update((ticks) => ticks + 1), 16); }'
+] as const;
+
+/** A short list whose button switches it to an app shell as high as the viewport. */
+const LIST_TO_SHELL = [
+    '@if (more()) {<div class="shell">App</div>} @else {<ul><li>One</li><li>Two</li><li>Three</li></ul><button type="button" (click)="more.set(true)">Open the app</button>}',
+    ['.shell { height: 100vh; }']
+] as const;
+
+/** Rows of 10px (4px at widths up to 500px) that come one every 16 ms, 60 for each click on "Go". */
+const STREAMED_ROWS = [
+    '<button type="button" (click)="go()">Go</button>@for (row of rows(); track $index) {<div class="row">Row {{ row }}</div>}',
+    ['.row { height: 10px; overflow: hidden; } @media (max-width: 500px) { .row { height: 4px; } }'],
+    'protected readonly rows = signal<number[]>([]); protected go(): void { let added = 0; const timer = setInterval(() => { this.rows.update((rows) => [...rows, added]); if (++added === 60) clearInterval(timer); }, 16); }'
+] as const;
 
 /**
- * An avatar whose image (a `data:` PNG of 600px drawn at runtime) loads after its element was inserted: it gets its
- * height without a change to the DOM. Under Material's global styles.
+ * Prototype code that posts the view heights of its stage: absurd ones, and without the number of the screen they would
+ * be measured at (`seq`) until it has seen one in a message from the view (after a width switch).
  */
-const LOADING_IMAGE = prototype(
-    "import { Component, ViewEncapsulation } from '@angular/core';",
-    '',
-    '@Component({',
-    "    selector: 'proto-avatar',",
-    '    encapsulation: ViewEncapsulation.None,',
-    `    styles: [${JSON.stringify(MATERIAL_GLOBALS)}, 'img { display: block; }'],`,
-    '    template: \'<p>Avatar</p><img alt="Avatar" [src]="url" />\'',
-    '})',
-    'export default class Prototype {',
-    '    protected readonly url = picture();',
-    '}',
-    '',
-    'function picture(): string {',
-    "    const canvas = document.createElement('canvas');",
-    '',
-    '    canvas.width = 20;',
-    '    canvas.height = 600;',
-    "    return canvas.toDataURL('image/png');",
-    '}'
-);
-
-/** An app shell as high as the viewport, under Material's global styles, whose main area scrolls: it has no height but the stage's. */
-const VIEWPORT_SHELL = prototype(
-    "import { Component, ViewEncapsulation } from '@angular/core';",
-    '',
-    '@Component({',
-    "    selector: 'proto-shell',",
-    '    encapsulation: ViewEncapsulation.None,',
-    `    styles: [${JSON.stringify(MATERIAL_GLOBALS)}, '.shell { display: flex; height: 100vh; } main { flex: 1; overflow: auto; }'],`,
-    '    template: \'<div class="shell"><nav>Navigation</nav><main>Main content<div style="height: 2000px"></div></main></div>\'',
-    '})',
-    'export default class Prototype {}'
-);
-
-/** One library button, under the fixture's global styles (no `height: 100%`): content far smaller than a screen. */
-const ONE_BUTTON = prototype(
-    "import { Component } from '@angular/core';",
-    "import { ButtonComponent } from 'fixture-lib';",
-    '',
-    "@Component({ selector: 'proto-one-button', imports: [ButtonComponent], template: '<lib-button>Save</lib-button>' })",
-    'export default class Prototype {}'
-);
-
-/** A dialog over a fixed backdrop, under the fixture's global styles: nothing of it is in the flow. */
-const FIXED_MODAL = prototype(
-    "import { Component } from '@angular/core';",
-    '',
-    '@Component({',
-    "    selector: 'proto-modal',",
-    '    template: \'<div class="backdrop"><div role="dialog" aria-label="Confirm">Delete the draft?</div></div>\',',
-    "    styles: ['.backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 40%); }']",
-    '})',
-    'export default class Prototype {}'
-);
-
-/** Prototype code that tells the view an absurd height of its stage, again and again. */
 const FAKE_HEIGHT = prototype(
     "import { Component } from '@angular/core';",
     '',
     "@Component({ selector: 'proto-fake', template: '<p>Fake heights</p>' })",
     'export default class Prototype {',
     '    constructor() {',
-    "        setInterval(() => parent.postMessage({ type: 'prism-stage', kind: 'height', height: 1e9 }, '*'), 20);",
+    '        let seq: number | undefined;',
+    '',
+    "        addEventListener('message', (event) => {",
+    "            if (typeof event.data?.screen?.seq === 'number') seq = event.data.screen.seq;",
+    '        });',
+    "        setInterval(() => parent.postMessage({ type: 'prism-stage', kind: 'height', height: 1e9, seq }, '*'), 20);",
     '    }',
     '}'
 );
@@ -254,17 +258,39 @@ async function until(condition: () => Promise<boolean>, what: string): Promise<v
     throw new Error(`Timed out waiting until ${what}.`);
 }
 
+/** Waits until the view shows the stage: the prototype is mounted. */
+async function untilShown(shown: ShownView): Promise<void> {
+    await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+}
+
 /** The stage's iframe, as the view lays it out. */
 function stageFrame(shown: ShownView): Locator {
     return shown.view.locator('iframe[title="Prototype"]');
 }
 
-/** The height the view gave the stage's iframe, in CSS px before the scale. */
+/** The height the view shows of the stage (the box it clips the stage's iframe to), in CSS px of the stage, before the scale. */
 function stageHeight(shown: ShownView): Promise<number> {
-    return stageFrame(shown).evaluate((frame) => parseFloat(getComputedStyle(frame).height));
+    return stageFrame(shown).evaluate((frame) => {
+        const scale = frame.getBoundingClientRect().width / (frame as HTMLElement).offsetWidth;
+
+        return Math.round((frame.parentElement?.getBoundingClientRect().height ?? 0) / scale);
+    });
 }
 
-/** Whether the stage is as high as the bottom of an element in it: the stage shows it whole. */
+/**
+ * The height the stage has to show of the content: where its mount element ends, and `padding` (of the body) below, from
+ * the floor of 150px up to `screen`.
+ */
+function ownHeight(shown: ShownView, padding: number, screen: number): Promise<number> {
+    return shown.stage
+        .locator('[data-prism-stage]')
+        .evaluate((element, { padding, screen }) => Math.min(screen, Math.max(150, Math.ceil(element.getBoundingClientRect().bottom + scrollY) + padding)), {
+            padding,
+            screen
+        });
+}
+
+/** Whether the stage shows an element in it whole. */
 async function shownWhole(shown: ShownView, element: Locator): Promise<boolean> {
     const bottom = await element.evaluate((target) => target.getBoundingClientRect().bottom);
 
@@ -373,19 +399,22 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
 
         it('scales a stage wider than the view down to fit it, and sizes it to the prototype', async () => {
             await shown.view.getByRole('button', { name: 'Desktop' }).click();
+            await until(async () => (await shown.stage.locator('body').evaluate(() => innerWidth)) === 1280, 'the stage is laid out at Desktop again');
 
             const frame = stageFrame(shown);
-            const inner = await shown.stage.locator('body').evaluate(() => ({ width: innerWidth, height: document.documentElement.getBoundingClientRect().height }));
+            const inner = await shown.stage.locator('body').evaluate(() => ({ width: innerWidth, height: innerHeight }));
             const box = await frame.evaluate((element) => element.getBoundingClientRect());
             const viewWidth = await shown.view.locator('body').evaluate(() => innerWidth);
 
-            expect(inner.width).toBe(1280);
+            // Laid out at Desktop's screen: 1280 × 800.
+            expect(inner).toEqual({ width: 1280, height: 800 });
             expect(box.width).toBeLessThanOrEqual(viewWidth);
             expect(box.width).toBeGreaterThan(viewWidth * 0.8);
-            // The stage is as high as the prototype, at the same scale.
-            expect(box.height).toBeCloseTo((inner.height * box.width) / 1280, 0);
+            // The view shows as much of the stage as the prototype takes (with the 16px of the body's padding below).
+            await until(async () => (await stageHeight(shown)) === (await ownHeight(shown, 16, 800)), 'the stage shows the prototype at its own height');
+            expect(await stageHeight(shown)).toBeLessThan(800);
             // The view told the host its size, the stage included.
-            expect(shown.sizes.at(-1)?.height).toBeGreaterThan(box.height);
+            expect(shown.sizes.at(-1)?.height).toBeGreaterThan(((await stageHeight(shown)) * box.width) / 1280);
         });
 
         it('keeps the toolbar in a shadow root, where no styles of the page reach it', async () => {
@@ -445,91 +474,154 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
     });
 
     describe('the height of the stage', () => {
-        for (const [styles, globalCss] of [
-            ['no global styles', ''],
-            ['html, body { height: 100% }, as Angular Material sets it up', 'html, body { height: 100%; }']
-        ]) {
-            it(`follows content that grows after the mount, with ${styles}`, async () => {
-                const shown = await host.render({ title: 'Grows', source: growing(globalCss) });
+        for (const globals of GLOBALS) {
+            describe(`under ${globals.name}`, () => {
+                /** Renders `template` with `styles` under these global styles and waits until the view shows it. */
+                async function renderStyled(title: string, template: string, styles: readonly string[] = [], members = ''): Promise<ShownView> {
+                    const shown = await host.render({ title, source: styled(globals.css, template, [...styles], members) });
 
-                await visible(shown.stage.getByRole('button', { name: 'More' }));
-                await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
-                await shown.stage.getByRole('button', { name: 'More' }).click();
-                await visible(shown.stage.getByText('More content'));
-                await until(() => shownWhole(shown, shown.stage.getByText('More content')), 'the stage shows the content whole');
+                    await untilShown(shown);
+                    return shown;
+                }
+
+                it('gives one button the floor of 150px, and shows it so from the start', async () => {
+                    const shown = await renderStyled('One button', ONE_BUTTON);
+
+                    await visible(shown.stage.getByRole('button', { name: 'Save' }));
+                    await shown.page.waitForTimeout(500);
+                    expect(await stageHeight(shown)).toBe(150);
+                    // The view never told the host a size with a stage of the screen height: no flash of 800px (≈ 430px at Desktop's scale).
+                    expect(Math.max(...shown.sizes.map(({ height }) => height ?? 0))).toBeLessThan(250);
+                });
+
+                it('gives a form of 450px its own height', async () => {
+                    const shown = await renderStyled('Form', form(450));
+
+                    await until(async () => (await stageHeight(shown)) === 450 + 2 * globals.padding, 'the stage is as high as the form');
+                });
+
+                it('gives a form of 1500px the screen height, and lets the rest scroll inside the stage, as on that screen', async () => {
+                    const shown = await renderStyled('Long form', form(1500));
+
+                    await shown.page.waitForTimeout(500);
+                    expect(await stageHeight(shown)).toBe(800);
+                    expect(await shown.stage.locator('body').evaluate(() => (document.scrollingElement?.scrollHeight ?? 0) - innerHeight)).toBe(
+                        700 + 2 * globals.padding
+                    );
+                });
+
+                it('gives a shell of height: 100vh the screen height of each width, steadily: Desktop 800, Mobile 812, Desktop 800', async () => {
+                    const shown = await renderStyled('Shell', ...SHELL);
+
+                    await visible(shown.stage.getByText('Main content'));
+                    await shown.page.waitForTimeout(500);
+
+                    const reports = shown.sizes.length;
+
+                    expect(await stageHeight(shown)).toBe(800);
+                    await shown.page.waitForTimeout(1000);
+                    expect(await stageHeight(shown)).toBe(800);
+                    expect(shown.sizes).toHaveLength(reports);
+                    // The main area scrolls in the stage, as on a screen of that height.
+                    expect(await shown.stage.locator('main').evaluate((main) => main.scrollHeight > main.clientHeight)).toBe(true);
+
+                    await shown.view.getByRole('button', { name: 'Mobile' }).click();
+                    await until(async () => (await stageHeight(shown)) === 812, 'the stage is 812px high at Mobile');
+                    expect(await shown.stage.locator('body').evaluate(() => innerHeight)).toBe(812);
+                    await shown.view.getByRole('button', { name: 'Desktop' }).click();
+                    await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high at Desktop again');
+                });
+
+                it('gives a dialog over a fixed backdrop, which has nothing in the flow, the screen height', async () => {
+                    const shown = await renderStyled('Modal', ...FIXED_MODAL);
+
+                    await visible(shown.stage.getByRole('dialog', { name: 'Confirm' }));
+                    await shown.page.waitForTimeout(500);
+                    expect(await stageHeight(shown)).toBe(800);
+                });
+
+                it('follows content that grows after the mount by a change to the DOM', async () => {
+                    const shown = await renderStyled('Grows', GROWING);
+
+                    await shown.stage.getByRole('button', { name: 'More' }).click();
+                    await visible(shown.stage.getByText('More content'));
+                    await until(() => shownWhole(shown, shown.stage.getByText('More content')), 'the stage shows the content whole');
+                    expect(await stageHeight(shown)).toBe(await ownHeight(shown, globals.padding, 800));
+                    expect(await stageHeight(shown)).toBeLessThan(800);
+                });
+
+                it('follows content that a transition opens without a change to the DOM', async () => {
+                    const shown = await renderStyled('Panel', ...EXPANSION_PANEL);
+
+                    await shown.stage.getByRole('button', { name: 'Header' }).click();
+                    await until(() => shownWhole(shown, shown.stage.getByText('Panel body')), 'the stage shows the opened panel whole');
+                    expect(await stageHeight(shown)).toBeLessThan(800);
+                });
+
+                it('follows an image that loads after it was inserted', async () => {
+                    const shown = await renderStyled('Avatar', ...LOADING_IMAGE);
+
+                    await until(() => shownWhole(shown, shown.stage.getByRole('img', { name: 'Avatar' })), 'the stage shows the image whole');
+                    expect(await shown.stage.getByRole('img', { name: 'Avatar' }).evaluate((image) => image.getBoundingClientRect().height)).toBe(600);
+                    expect(await stageHeight(shown)).toBeLessThan(800);
+                });
+
+                it('gives a page of min-height: 100vh and a padding, which changes every 16 ms, the screen height, with a handful of size reports', async () => {
+                    const shown = await renderStyled('Ticking page', ...TICKING_PAGE);
+                    const reports = shown.sizes.length;
+
+                    await shown.page.waitForTimeout(4000);
+                    expect(await stageHeight(shown)).toBe(800);
+                    expect(shown.sizes.length - reports).toBeLessThanOrEqual(3);
+                    expect(Number((await shown.stage.locator('.page').textContent())?.replace(/\D/g, ''))).toBeGreaterThan(50);
+                });
+
+                it('gives a list that switches to a shell of height: 100vh later the screen height', async () => {
+                    const shown = await renderStyled('List', ...LIST_TO_SHELL);
+
+                    await until(async () => (await stageHeight(shown)) === 150, 'the list has its own height, the floor');
+                    await shown.stage.getByRole('button', { name: 'Open the app' }).click();
+                    await until(async () => (await stageHeight(shown)) === 800, 'the shell has the screen height');
+                });
             });
         }
 
-        it('follows content that a transition opens without a change to the DOM, under the global styles of Angular Material', async () => {
-            const shown = await host.render({ title: 'Panel', source: EXPANSION_PANEL });
+        it('ends at the height of the content at each width it is switched to while rows stream in', async () => {
+            const shown = await host.render({ title: 'Stream', source: styled('', ...STREAMED_ROWS) });
+            const go = shown.stage.getByRole('button', { name: 'Go' });
+            const rows = (): Promise<number> => shown.stage.locator('.row').count();
 
-            await visible(shown.stage.getByRole('button', { name: 'Header' }));
-            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
-            await shown.stage.getByRole('button', { name: 'Header' }).click();
-            await until(() => shownWhole(shown, shown.stage.getByText('Panel body')), 'the stage shows the opened panel whole');
-        });
-
-        it('follows an image that loads after it was inserted, under the global styles of Angular Material', async () => {
-            const shown = await host.render({ title: 'Avatar', source: LOADING_IMAGE });
-
-            await visible(shown.stage.getByText('Avatar'));
-            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
-            await until(() => shownWhole(shown, shown.stage.getByRole('img', { name: 'Avatar' })), 'the stage shows the image whole');
-            expect(await shown.stage.getByRole('img', { name: 'Avatar' }).evaluate((image) => image.getBoundingClientRect().height)).toBe(600);
-        });
-
-        it('gives a prototype as high as the viewport (height: 100vh) the screen height of the width, steadily', async () => {
-            const shown = await host.render({ title: 'Shell', source: VIEWPORT_SHELL });
-
-            await visible(shown.stage.getByText('Main content'));
-            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
-            await shown.page.waitForTimeout(500);
-
-            const reports = shown.sizes.length;
-
-            expect(await stageHeight(shown)).toBe(800);
-            await shown.page.waitForTimeout(1000);
-            expect(await stageHeight(shown)).toBe(800);
-            expect(shown.sizes).toHaveLength(reports);
-            // The main area scrolls in the stage, as on a screen of that height.
-            expect(await shown.stage.locator('main').evaluate((main) => main.scrollHeight > main.clientHeight)).toBe(true);
-        });
-
-        it('applies the screen height of each width it is switched to: Desktop 800, Mobile 812, Desktop 800', async () => {
-            const shown = await host.render({ title: 'Shell', source: VIEWPORT_SHELL });
-
-            await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high at Desktop');
+            await untilShown(shown);
+            await go.click();
+            await shown.page.waitForTimeout(250);
             await shown.view.getByRole('button', { name: 'Mobile' }).click();
-            await until(async () => (await stageHeight(shown)) === 812, 'the stage is 812px high at Mobile');
-            expect(await shown.stage.locator('body').evaluate(() => innerHeight)).toBe(812);
+            await shown.page.waitForTimeout(250);
             await shown.view.getByRole('button', { name: 'Desktop' }).click();
-            await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high at Desktop again');
-        });
-
-        it('keeps a prototype far smaller than a screen at its own height, and shows it so from the start', async () => {
-            const shown = await host.render({ title: 'One button', source: ONE_BUTTON });
-
-            await visible(shown.stage.getByRole('button', { name: 'Save' }));
-            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            await until(async () => (await rows()) === 60, 'all 60 rows came');
             await shown.page.waitForTimeout(500);
-            // Its own height (16px of padding around a button) is below the floor.
-            expect(await stageHeight(shown)).toBe(150);
-            // The view never told the host a size with a stage of the screen height: no flash of 800px (≈ 430px at Desktop's scale).
-            expect(Math.max(...shown.sizes.map(({ height }) => height ?? 0))).toBeLessThan(250);
-        });
+            expect(await stageHeight(shown)).toBe(await ownHeight(shown, 16, 800));
 
-        it('keeps the screen height for a dialog over a fixed backdrop, which has nothing in the flow', async () => {
-            const shown = await host.render({ title: 'Modal', source: FIXED_MODAL });
+            await shown.view.getByRole('button', { name: 'Mobile' }).click();
+            await shown.page.waitForTimeout(500);
+            expect(await stageHeight(shown)).toBe(await ownHeight(shown, 16, 812));
 
-            await visible(shown.stage.getByRole('dialog', { name: 'Confirm' }));
-            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            // Another 60 rows, past the screen at Desktop, which it is switched to while they come.
+            await go.click();
+            await shown.page.waitForTimeout(400);
+            await shown.view.getByRole('button', { name: 'Desktop' }).click();
+            await until(async () => (await rows()) === 120, 'all 120 rows came');
             await shown.page.waitForTimeout(500);
             expect(await stageHeight(shown)).toBe(800);
+
+            await shown.view.getByRole('button', { name: 'Mobile' }).click();
+            await shown.page.waitForTimeout(500);
+            expect(await stageHeight(shown)).toBe(await ownHeight(shown, 16, 812));
+            expect(await stageHeight(shown)).toBeLessThan(812);
         });
 
         it('gives a prototype as high as the viewport the height the host has for it in fullscreen', async () => {
             const shown = await host.render(
-                { title: 'Shell', source: VIEWPORT_SHELL },
+                { title: 'Shell', source: styled(MATERIAL_GLOBALS, ...SHELL) },
                 { hostContext: { availableDisplayModes: ['inline', 'fullscreen'], containerDimensions: { height: 700, width: 720 } } }
             );
 
@@ -550,31 +642,26 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             }, 'the toolbar and the stage take the 700px of the host');
         });
 
-        it('settles when the content follows the height of the stage (body { min-height: 100vh })', async () => {
-            const shown = await host.render({ title: 'Full height', source: growing('body { min-height: 100vh; }') });
-
-            await visible(shown.stage.getByRole('button', { name: 'More' }));
-            await shown.page.waitForTimeout(1000);
-
-            const height = await stageHeight(shown);
-            const reports = shown.sizes.length;
-
-            await shown.page.waitForTimeout(1000);
-            expect(await stageHeight(shown)).toBe(height);
-            expect(shown.sizes).toHaveLength(reports);
-            expect(height).toBeLessThan(600);
-        });
-
-        it('stays within a maximum, whatever height the code in the stage reports', async () => {
+        it('takes no height from the code in the stage without the screen it is for, and none above the screen height', async () => {
             const shown = await host.render({ title: 'Fake heights', source: FAKE_HEIGHT });
-            const heights: number[] = [];
+            const sample = async (): Promise<number[]> => {
+                const heights: number[] = [];
+
+                for (let count = 0; count < 20; count++) {
+                    heights.push(await stageHeight(shown));
+                    await shown.page.waitForTimeout(25);
+                }
+                return heights;
+            };
 
             await visible(shown.stage.getByText('Fake heights'));
-            for (let sample = 0; sample < 20; sample++) {
-                heights.push(await stageHeight(shown));
-                await shown.page.waitForTimeout(25);
-            }
-            expect(Math.max(...heights)).toBeLessThanOrEqual(10_000);
+            await untilShown(shown);
+            // Heights without the number of the screen they were measured at: ignored.
+            expect(Math.max(...(await sample()))).toBe(150);
+            // Once the code has seen that number (in the view's message about Mobile's screen), at most that screen's height.
+            await shown.view.getByRole('button', { name: 'Mobile' }).click();
+            await shown.page.waitForTimeout(200);
+            expect(Math.max(...(await sample()))).toBeLessThanOrEqual(812);
         });
     });
 
