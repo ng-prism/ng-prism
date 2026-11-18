@@ -43,6 +43,7 @@
         "@ng-prism/mcp": "^22.8.0-0",
         "esbuild": "^0.28.2",
         "picomatch": "^4",
+        "playwright-core": "^1.63.0",
         "sass": "^1.108.2",
         "zod": "^4"
     },

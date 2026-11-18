@@ -1,9 +1,8 @@
+import { STAGE_WIDTHS } from '../shared/stage-widths.js';
 import { isStageReport, MAX_STAGE_HEIGHT, MIN_STAGE_HEIGHT, type StageLoad, type StageReport, type StageScreen, type StageScreenSize } from './stage-messages.js';
 import runner from './stage-runner.js?script';
 
-/** The widths the toolbar offers, in CSS px. */
-export const STAGE_WIDTHS = { Desktop: 1280, Tablet: 768, Mobile: 375 } as const;
-
+/** The name of a width the toolbar offers (`STAGE_WIDTHS`, shared with the lift of a frame, which takes the same). */
 export type StageWidth = keyof typeof STAGE_WIDTHS;
 
 /**

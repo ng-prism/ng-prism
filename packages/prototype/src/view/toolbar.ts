@@ -1,5 +1,6 @@
+import { STAGE_WIDTHS } from '../shared/stage-widths.js';
 import type { PanelName } from './panels.js';
-import { STAGE_WIDTHS, type StageWidth } from './stage.js';
+import type { StageWidth } from './stage.js';
 
 /** What the buttons of the toolbar ask for. */
 export interface ToolbarActions {

@@ -34,6 +34,11 @@ const MEDIA_TYPES: Record<string, { kind: AssetKind; type: string }> = {
     '.eot': { kind: 'font', type: 'application/vnd.ms-fontobject' }
 };
 
+/** The kind and media type of an image or font this inlines, by the extension of its path; `undefined` for any other file. */
+export function assetMediaType(path: string): { kind: AssetKind; type: string } | undefined {
+    return MEDIA_TYPES[extname(path).toLowerCase()];
+}
+
 /** `url(…)` with the address in double quotes, single quotes or none. */
 const URL_FUNCTION = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]*))\s*\)/g;
 
@@ -56,7 +61,7 @@ export function inlineAssets(css: string, from: string, resolve: (url: string, f
         if (NOT_A_FILE.test(url)) return call;
 
         const path = url.replace(/[?#].*$/s, '');
-        const media = MEDIA_TYPES[extname(path).toLowerCase()];
+        const media = assetMediaType(path);
         const file = media === undefined ? undefined : resolve(path, from);
         const size = file === undefined ? undefined : sizeOf(file);
 

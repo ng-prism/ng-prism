@@ -1,0 +1,86 @@
+/* The stylesheet of the fixture page that the lift spec takes (lift.chromium.spec.ts). */
+
+@font-face {
+    font-family: 'Fixture Sans';
+    src: url('fixture-sans.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Unused Face';
+    src: url('unused-face.woff2') format('woff2');
+}
+
+@keyframes pulse {
+    from {
+        opacity: 0.5;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes never-run {
+    from {
+        opacity: 0;
+    }
+}
+
+:root {
+    --brand: #36f;
+}
+
+body {
+    margin: 0;
+    font-family: 'Fixture Sans', sans-serif;
+    color: var(--brand);
+}
+
+.theme-light .topbar {
+    display: flex;
+    gap: 16px;
+    padding: 8px 16px;
+    background: #f6f7f9 url('logo.png') no-repeat right center;
+}
+
+.layout {
+    padding: 24px;
+}
+
+.avatar {
+    width: 32px;
+    height: 32px;
+    animation: pulse 1s infinite alternate;
+}
+
+.chart,
+.embed {
+    display: block;
+    border: 0;
+}
+
+.mobile-only {
+    display: none;
+}
+
+.tiny {
+    width: 2px;
+    height: 2px;
+    background: red;
+}
+
+.never-used-anywhere {
+    outline: 3px solid red;
+}
+
+@media (width <= 400px) {
+    .mobile-only {
+        display: inline;
+    }
+}
+
+@media print {
+    .topbar {
+        display: none;
+    }
+}

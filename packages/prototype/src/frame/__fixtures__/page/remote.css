@@ -1,0 +1,9 @@
+/* Served from another origin without CORS, so that the page cannot read its rules (lift.chromium.spec.ts). */
+
+.remote-badge {
+    color: rgb(1 2 3);
+}
+
+.remote-unused {
+    color: rgb(4 5 6);
+}
