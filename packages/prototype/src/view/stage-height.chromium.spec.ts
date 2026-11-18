@@ -201,6 +201,25 @@ describe('observeHeight', () => {
             }));
     });
 
+    describe('shows what overflows the content to its end, as the document would scroll to it', () => {
+        for (const [what, content, height] of [
+            [
+                'a dropdown positioned absolutely under its trigger: the bottom of the list and the margins of the body',
+                '<div style="position: relative"><button>Choose</button><ul style="position: absolute; top: 100%; height: 300px; margin: 0">Options</ul></div>',
+                337
+            ],
+            ['a card of a fixed height whose content overflows it', '<div style="height: 100px"><div style="height: 400px">Long text</div></div>', 416],
+            ['an element moved down by a transform', '<div style="height: 200px">Page</div><div style="height: 100px; transform: translateY(120px)">Moved</div>', 436]
+        ] as const) {
+            it(what, () =>
+                inStage('', content, async (page) => {
+                    await page.waitForTimeout(500);
+                    expect(await reportsOf(page)).toEqual([{ height, seq: 1 }]);
+                })
+            );
+        }
+    });
+
     for (const delay of [0, 60]) {
         it(`follows rows of the same height added one after another (shown ${delay} ms late)`, () =>
             inStage(

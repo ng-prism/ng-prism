@@ -176,6 +176,18 @@ const FIXED_MODAL = [
     ['.backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 40%); }']
 ] as const;
 
+/**
+ * A short form whose select opens a list of 300px, positioned absolutely under its trigger (as ng-select, ng-bootstrap
+ * and PrimeNG's inline dropdowns are): the list overflows the content's box.
+ */
+const DROPDOWN = [
+    '<form><label>Name <input name="name" /></label><div class="select"><button type="button" (click)="more.set(true)">Choose</button>@if (more()) {<ul class="options"><li>Recruiter</li><li>Hiring manager</li></ul>}</div></form>',
+    ['.select { position: relative; } .options { position: absolute; top: 100%; left: 0; height: 300px; margin: 0; }']
+] as const;
+
+/** A card of a fixed height whose content (400px) overflows it. */
+const OVERFLOWING_CARD = ['<div class="card"><div class="text">Long text</div></div>', ['.card { height: 100px; } .text { height: 400px; }']] as const;
+
 /** Content that grows by 600px on "More": a change to the DOM. */
 const GROWING = '<button type="button" (click)="more.set(true)">More</button>@if (more()) {<div style="height: 600px">More content</div>}';
 
@@ -530,6 +542,25 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
                     expect(await shown.stage.locator('body').evaluate(() => innerHeight)).toBe(812);
                     await shown.view.getByRole('button', { name: 'Desktop' }).click();
                     await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high at Desktop again');
+                });
+
+                it('shows a dropdown positioned absolutely under its trigger at the end of a short form whole', async () => {
+                    const shown = await renderStyled('Dropdown', ...DROPDOWN);
+                    const options = shown.stage.locator('.options');
+
+                    await until(async () => (await stageHeight(shown)) === 150, 'the short form has the floor');
+                    await shown.stage.getByRole('button', { name: 'Choose' }).click();
+                    await visible(options);
+                    await until(() => shownWhole(shown, options), 'the stage shows the open list whole');
+                    expect(await stageHeight(shown)).toBe(Math.ceil(await options.evaluate((list) => list.getBoundingClientRect().bottom)) + globals.padding);
+                });
+
+                it('shows a card of a fixed height to the end of the content that overflows it', async () => {
+                    const shown = await renderStyled('Card', ...OVERFLOWING_CARD);
+                    const text = shown.stage.locator('.text');
+
+                    await until(() => shownWhole(shown, text), 'the stage shows the overflowing content whole');
+                    expect(await stageHeight(shown)).toBe(Math.ceil(await text.evaluate((element) => element.getBoundingClientRect().bottom)) + globals.padding);
                 });
 
                 it('gives a dialog over a fixed backdrop, which has nothing in the flow, the screen height', async () => {

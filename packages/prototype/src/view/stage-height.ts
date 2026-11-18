@@ -18,7 +18,9 @@ export interface StageHeight {
  *
  * - The content's extent is where the document has to end to show `content` whole: its bottom (`content` is the
  *   element the prototype is mounted into, `display: flow-root`, so it holds the margins and floats of what is in it,
- *   and nothing out of the flow), and the padding, border and margin of the body and the root below it.
+ *   and nothing out of the flow) or, lower, the end of what overflows it (its `scrollHeight`), and the padding, border
+ *   and margin of the body and the root below it. A box positioned absolutely with no positioned ancestor overflows
+ *   the root instead and is left out.
  * - Content that takes the screen gets the screen height: content with no extent (nothing in the flow, such as a dialog
  *   over a fixed backdrop or a shell of fixed boxes), content that reaches the screen's bottom (`100vh`,
  *   `min-height: 100vh`, `calc(100vh - 64px)` under a header), and content with a fixed box (a bottom bar, an overlay)
@@ -91,7 +93,10 @@ function shownHeight(content: HTMLElement, fixed: readonly Element[], screen: nu
 
         return parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth) + parseFloat(style.marginBottom);
     };
-    const extent = Math.ceil(box.bottom + window.scrollY + below(document.body) + below(document.documentElement));
+    // To the end of what overflows the content's box too (a dropdown positioned absolutely under its trigger, the content of
+    // a card of a fixed height, an element moved down by a transform), where the document would scroll to.
+    const bottom = box.top + Math.max(box.height, content.scrollHeight);
+    const extent = Math.ceil(bottom + window.scrollY + below(document.body) + below(document.documentElement));
     const height = Math.min(Math.max(extent, MIN_STAGE_HEIGHT), screen);
 
     return fixed.some((element) => reach(element) > height + 0.5) ? screen : height;
