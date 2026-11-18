@@ -1,0 +1,70 @@
+import { checkTemplateTool, type DiscoveredCatalog, type TokenHit } from '@ng-prism/mcp';
+import type { CompilerMessage } from '../compile/diagnostics.js';
+import type { PrototypeParts } from './prototype-parts.js';
+import { tokenHints } from './token-hints.js';
+
+/** What the server tells next to a compiled prototype, beyond the compiler's errors. */
+export interface Hint {
+    /** `token`: a hard value equals a design token. `template`: a finding of the template check. `compiler`: a warning of the compiler. */
+    kind: 'token' | 'template' | 'compiler';
+    message: string;
+    /** The line in the prototype's file, from 1; for a token the one where the styles begin. Not set when it is not known. */
+    line?: number;
+}
+
+/**
+ * The hints for a prototype that compiled: the findings of the template check first, since they are the ones that name
+ * something wrong, then the warnings of the compiler, then the tokens that a hard value of the styles equals.
+ *
+ * A template finding reads `error: …`, `warning: …` or `hint: …` (its severity), with what the finding says to write instead
+ * at the end; it carries the line of the prototype's file when the template's own line is known. A prototype without
+ * a template has no template hints.
+ */
+export function collectHints({
+    parts,
+    catalogs,
+    compilerWarnings
+}: {
+    parts: PrototypeParts;
+    catalogs: DiscoveredCatalog[];
+    compilerWarnings: CompilerMessage[];
+}): Hint[] {
+    return [
+        ...templateHints(parts, catalogs),
+        ...compilerWarnings.map(compilerHint),
+        ...tokenHints(parts.styles, catalogTokens(catalogs)).map((hint) => (parts.stylesLine === undefined ? hint : { ...hint, line: parts.stylesLine }))
+    ];
+}
+
+function templateHints({ template, imports, templateLine }: PrototypeParts, catalogs: DiscoveredCatalog[]): Hint[] {
+    if (template === undefined) return [];
+
+    const { findings, note } = checkTemplateTool(catalogs, { template, imports });
+    const hints = findings.map(({ severity, message, fix, line }): Hint => ({
+        kind: 'template',
+        message: `${severity}: ${message}${fix === undefined ? '' : ` Fix: ${fix}`}`,
+        // The finding's line counts in the template, whose first line is the one the literal begins on.
+        ...(templateLine !== undefined && { line: templateLine + line - 1 })
+    }));
+
+    // Nothing was checked: a missing finding must not read as a clean template.
+    return note === undefined ? hints : [...hints, { kind: 'template', message: `hint: ${note}` }];
+}
+
+function compilerHint({ message, line, code }: CompilerMessage): Hint {
+    return { kind: 'compiler', message: `warning${code === undefined ? '' : ` ${code}`}: ${message}`, ...(line !== undefined && { line }) };
+}
+
+/**
+ * The tokens of all catalogs, in their order. They are read from `catalog.tokens` and not through `getTokens`, which
+ * hands out 500 at most and has no way to ask for the rest: a library may have more tokens than that, and a hint is
+ * only as good as the tokens it compared with. An entry that has no name, value or usage is skipped, so that a hand-edited
+ * catalog does not crash the hints.
+ */
+function catalogTokens(catalogs: DiscoveredCatalog[]): TokenHit[] {
+    return catalogs.flatMap(({ catalog }) =>
+        (catalog.tokens ?? [])
+            .filter(({ name, value, usage }) => typeof name === 'string' && typeof value === 'string' && typeof usage === 'string')
+            .map((token) => ({ library: catalog.library.name, ...token }))
+    );
+}

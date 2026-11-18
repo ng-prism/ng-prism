@@ -1,0 +1,129 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { PrismCatalog } from '@ng-prism/core/catalog';
+import type { DiscoveredCatalog } from '@ng-prism/mcp';
+import { collectHints } from './collect-hints.js';
+import type { PrototypeParts } from './prototype-parts.js';
+
+const FIXTURE_CATALOG = resolve(__dirname, '../__fixtures__/workspace/fixture-lib/ng-prism/catalog.json');
+
+/** The catalog of fixture-lib (a button, an icon and three tokens) as a copy that a test may change. */
+function fixtureCatalog(): PrismCatalog {
+    return JSON.parse(readFileSync(FIXTURE_CATALOG, 'utf-8')) as PrismCatalog;
+}
+
+function discovered(catalog: PrismCatalog): DiscoveredCatalog {
+    return { catalog, source: 'npm', dir: '/nowhere' };
+}
+
+const catalogs = [discovered(fixtureCatalog())];
+const parts = (extra: Partial<PrototypeParts> = {}): PrototypeParts => ({ imports: [], styles: [], ...extra });
+
+describe('collectHints', () => {
+    it('turns a finding of the template check into a hint with its severity, on the line of the prototype', () => {
+        const template = '\n<lib-button variant="nope"></lib-button>';
+        const hints = collectHints({ parts: parts({ template, imports: ['ButtonComponent'], templateLine: 7 }), catalogs, compilerWarnings: [] });
+
+        expect(hints).toEqual([{ kind: 'template', message: expect.stringMatching(/^error: .*variant/), line: 8 }]);
+    });
+
+    it('turns a warning of the template check, a deprecated input, into a hint that starts with warning', () => {
+        const catalog = fixtureCatalog();
+
+        catalog.components[0].inputs[0].docTags = { deprecated: 'Use appearance.' };
+
+        const hints = collectHints({
+            parts: parts({ template: '<lib-button variant="primary"></lib-button>', imports: ['ButtonComponent'], templateLine: 3 }),
+            catalogs: [discovered(catalog)],
+            compilerWarnings: []
+        });
+
+        expect(hints).toEqual([{ kind: 'template', message: 'warning: variant, an input of ButtonComponent, is deprecated: Use appearance.', line: 3 }]);
+    });
+
+    it('adds what to write instead, where the finding knows it', () => {
+        const [hint] = collectHints({ parts: parts({ template: '<lib-button></lib-button>', imports: [], templateLine: 1 }), catalogs, compilerWarnings: [] });
+
+        expect(hint.message).toBe(
+            "error: <lib-button> uses ButtonComponent, which is not in the imports of the component. Fix: import { ButtonComponent } from 'fixture-lib';"
+        );
+    });
+
+    it('has no line for a finding when the template has none in the prototype', () => {
+        const [hint] = collectHints({
+            parts: parts({ template: '<lib-button variant="nope"></lib-button>', imports: ['ButtonComponent'] }),
+            catalogs,
+            compilerWarnings: []
+        });
+
+        expect(hint.kind).toBe('template');
+        expect(hint).not.toHaveProperty('line');
+    });
+
+    it('turns the warnings of the compiler into hints', () => {
+        const hints = collectHints({
+            parts: parts(),
+            catalogs,
+            compilerWarnings: [{ message: 'Banana in box is wrong.', line: 12, code: 'NG8101' }, { message: 'Something else.' }]
+        });
+
+        expect(hints).toEqual([
+            { kind: 'compiler', message: 'warning NG8101: Banana in box is wrong.', line: 12 },
+            { kind: 'compiler', message: 'warning: Something else.' }
+        ]);
+    });
+
+    it('points to the token that a hard value of the styles equals, at the line the styles start', () => {
+        const hints = collectHints({ parts: parts({ styles: ['.box { padding: 16px; color: #05f; }'], stylesLine: 10 }), catalogs, compilerWarnings: [] });
+
+        expect(hints).toEqual([
+            { kind: 'token', message: '`16px` is `tokens.$fx-space-small` or `tokens.$fx-space-gap` (fixture-lib)', line: 10 },
+            { kind: 'token', message: '`#05f` is `tokens.$fx-color-brand` (fixture-lib)', line: 10 }
+        ]);
+    });
+
+    it('compares against every token, however many a library has', () => {
+        const catalog = fixtureCatalog();
+        const filler = Array.from({ length: 700 }, (_, index) => ({
+            name: `$fx-filler-${index}`,
+            value: `${index + 100}px`,
+            kind: 'size' as const,
+            usage: `tokens.$fx-filler-${index}`,
+            file: 'styles/_tokens.scss'
+        }));
+
+        catalog.tokens = [...filler, ...(catalog.tokens ?? [])];
+
+        // The 601st filler token, and the first of the library's own, both come after the 500th.
+        const hints = collectHints({ parts: parts({ styles: ['a { padding: 700px; color: #0055ff; }'] }), catalogs: [discovered(catalog)], compilerWarnings: [] });
+
+        expect(hints.map(({ message }) => message)).toEqual(['`700px` is `tokens.$fx-filler-600` (fixture-lib)', '`#0055ff` is `tokens.$fx-color-brand` (fixture-lib)']);
+    });
+
+    it('lists template findings first, then warnings of the compiler, then tokens', () => {
+        const hints = collectHints({
+            parts: parts({ template: '<lib-button variant="nope"></lib-button>', imports: ['ButtonComponent'], styles: ['a { padding: 16px; }'] }),
+            catalogs,
+            compilerWarnings: [{ message: 'Careful.' }]
+        });
+
+        expect(hints.map(({ kind }) => kind)).toEqual(['template', 'compiler', 'token']);
+    });
+
+    it('does not check a template that the prototype does not have, and compares no styles it does not have', () => {
+        expect(collectHints({ parts: parts(), catalogs, compilerWarnings: [] })).toEqual([]);
+    });
+
+    it('says when the template could not be checked, so that no hint is not taken for a clean template', () => {
+        const hints = collectHints({ parts: parts({ template: '<lib-button></lib-button>' }), catalogs: [], compilerWarnings: [] });
+
+        expect(hints).toEqual([{ kind: 'template', message: expect.stringMatching(/^hint: No catalogs were found/) }]);
+    });
+
+    it('does not fail on a catalog without tokens', () => {
+        const catalog = fixtureCatalog();
+
+        delete catalog.tokens;
+        expect(collectHints({ parts: parts({ styles: ['a { padding: 16px; }'] }), catalogs: [discovered(catalog)], compilerWarnings: [] })).toEqual([]);
+    });
+});
