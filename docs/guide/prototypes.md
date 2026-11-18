@@ -73,6 +73,7 @@ Once the cause is fixed, ask Claude for the prototype again: the server prepares
 Two things are no failure but look like one:
 
 - **Claude does not know a library's components.** Ask it which libraries it sees. A library appears when it publishes a catalog and is in the `dependencies` or `devDependencies` of the app's `package.json`, see [Where the server finds catalogs](guide/agent-catalog.md#where-the-server-finds-catalogs). A library that belongs to the app's own workspace and is read from its sources is left out, and the first result says so.
+- **An entry point of a library cannot be used.** One that imports a package the app does not install, such as a secondary entry point with an optional peer, is left out of the prototypes, and the rest of the library works. The first result names it and the package it misses, and a prototype that imports it gets an error that says so.
 - **A prototype does not compile.** Claude gets the errors with their lines and fixes them itself, usually before you see anything. If it keeps failing, ask for something simpler.
 
 ## Your first prototype
