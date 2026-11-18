@@ -9,6 +9,7 @@
  * its content as well, which the view gives the iframe.
  */
 import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
+import { observeHeight } from './stage-height.js';
 import { isStageLoad, type StageLoad, type StageReport } from './stage-messages.js';
 import css from './stage.css';
 import { installStorageStandIns } from './storage-stand-in.js';
@@ -23,7 +24,7 @@ interface StageWindow extends Window {
 const stage = window as StageWindow;
 
 installStorageStandIns(stage);
-installSubmitShim(document);
+installSubmitShim(stage);
 appendStyle(css);
 
 /** The errors thrown while a script ran: the browser reports them to `window`, not to the code that inserted the script. */
@@ -38,7 +39,7 @@ stage.addEventListener('message', (event) => {
     started = true;
     void load(event.data);
 });
-observeHeight();
+observeHeight((height) => post({ type: 'prism-stage', kind: 'height', height }));
 post({ type: 'prism-stage', kind: 'ready' });
 
 async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
@@ -73,35 +74,6 @@ async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
     } catch (error) {
         fail(`The prototype could not be mounted: ${messageOf(error)}`);
     }
-}
-
-/** Reports the height of the content whenever it changes, measured as `max-content`, so that it does not follow the iframe's own height. */
-function observeHeight(): void {
-    let reported = -1;
-    let queued = false;
-    const measure = (): void => {
-        const root = document.documentElement;
-        const height = root.style.height;
-
-        queued = false;
-        root.style.height = 'max-content';
-
-        const measured = Math.ceil(root.getBoundingClientRect().height);
-
-        root.style.height = height;
-        if (measured !== reported) {
-            reported = measured;
-            post({ type: 'prism-stage', kind: 'height', height: measured });
-        }
-    };
-    const observer = new ResizeObserver(() => {
-        if (queued) return;
-        queued = true;
-        requestAnimationFrame(measure);
-    });
-
-    observer.observe(document.documentElement);
-    observer.observe(document.body);
 }
 
 function fail(message: string): void {

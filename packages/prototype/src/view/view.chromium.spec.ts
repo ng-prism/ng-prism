@@ -78,14 +78,105 @@ const THROWS_ON_LOAD = prototype(
     'export default class Prototype {}'
 );
 
+/**
+ * Forms whose listeners decide about a submit: an input that takes Enter for itself (a chip input, an autocomplete), a
+ * submit button whose click the app cancels, a plain button, a form without a submit button and with a textarea, and
+ * the form "Marks", whose click on "Mark" lands in the log last and so shows that nothing else is still on its way.
+ */
+const FORMS = prototype(
+    "import { Component, signal } from '@angular/core';",
+    "import { FormsModule } from '@angular/forms';",
+    '',
+    '@Component({',
+    "    selector: 'proto-forms',",
+    '    imports: [FormsModule],',
+    '    template: `',
+    '        <form (ngSubmit)="log(\'chips\')">',
+    '            <input aria-label="Chip" name="chip" ngModel (keydown.enter)="$event.preventDefault(); chips.set(chips() + 1)" />',
+    '            <button type="submit">Save chips</button>',
+    '        </form>',
+    '        <form (ngSubmit)="log(\'cancelled\')">',
+    '            <button type="submit" (click)="$event.preventDefault()">Not now</button>',
+    '            <button type="button" (click)="clicked.set(true)">Just a button</button>',
+    '        </form>',
+    '        <form (ngSubmit)="log(\'search\')">',
+    '            <input aria-label="Query" name="query" ngModel />',
+    '            <textarea aria-label="Note" name="note" ngModel></textarea>',
+    '        </form>',
+    '        <form (ngSubmit)="log(\'mark\')"><button type="submit">Mark</button></form>',
+    '        <p>Chips: {{ chips() }}, clicked: {{ clicked() }}</p>',
+    '        <p class="submits">Submits: {{ submits().join(\', \') }}</p>',
+    '    `',
+    '})',
+    'export default class Prototype {',
+    '    protected readonly chips = signal(0);',
+    '    protected readonly clicked = signal(false);',
+    '    protected readonly submits = signal<string[]>([]);',
+    '',
+    '    protected log(form: string): void {',
+    '        this.submits.update((all) => [...all, form]);',
+    '    }',
+    '}'
+);
+
+/** A prototype whose content grows by 600px on "More", with `globalCss` as global styles of the stage (`ViewEncapsulation.None`). */
+function growing(globalCss: string): string {
+    return prototype(
+        "import { Component, signal, ViewEncapsulation } from '@angular/core';",
+        '',
+        '@Component({',
+        "    selector: 'proto-grows',",
+        '    encapsulation: ViewEncapsulation.None,',
+        `    styles: [${JSON.stringify(globalCss)}],`,
+        '    template: \'<button type="button" (click)="more.set(true)">More</button>@if (more()) {<div style="height: 600px">More content</div>}\'',
+        '})',
+        'export default class Prototype {',
+        '    protected readonly more = signal(false);',
+        '}'
+    );
+}
+
+/** Prototype code that tells the view an absurd height of its stage, again and again. */
+const FAKE_HEIGHT = prototype(
+    "import { Component } from '@angular/core';",
+    '',
+    "@Component({ selector: 'proto-fake', template: '<p>Fake heights</p>' })",
+    'export default class Prototype {',
+    '    constructor() {',
+    "        setInterval(() => parent.postMessage({ type: 'prism-stage', kind: 'height', height: 1e9 }, '*'), 20);",
+    '    }',
+    '}'
+);
+
 /** Waits until the locator shows, up to a few seconds: the view loads the bundle and mounts it after the host's result. */
 async function visible(locator: Locator): Promise<void> {
     await locator.waitFor({ state: 'visible', timeout: 15_000 });
 }
 
+/** Waits until `condition` holds, up to a few seconds. */
+async function until(condition: () => Promise<boolean>, what: string): Promise<void> {
+    for (const started = Date.now(); Date.now() - started < 10_000; await new Promise((resolve) => setTimeout(resolve, 50))) {
+        if (await condition()) return;
+    }
+    throw new Error(`Timed out waiting until ${what}.`);
+}
+
 /** The stage's iframe, as the view lays it out. */
 function stageFrame(shown: ShownView): Locator {
     return shown.view.locator('iframe[title="Prototype"]');
+}
+
+/** The height the view gave the stage's iframe, in CSS px before the scale. */
+function stageHeight(shown: ShownView): Promise<number> {
+    return stageFrame(shown).evaluate((frame) => parseFloat(getComputedStyle(frame).height));
+}
+
+/** Does `action` in the forms of {@link FORMS}, then submits "Marks" and returns the log once "mark" is in it. */
+async function submitsAfter(shown: ShownView, action: () => Promise<void>): Promise<string> {
+    await action();
+    await shown.stage.getByRole('button', { name: 'Mark' }).click();
+    await visible(shown.stage.getByText(/Submits: .*mark$/));
+    return (await shown.stage.locator('.submits').textContent()) ?? '';
 }
 
 describe('the view of the prototypes in a host with the CSP of the spec', () => {
@@ -219,6 +310,85 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
         await shown.stage.getByRole('textbox').fill('designer@example.com');
         await shown.stage.getByRole('textbox').press('Enter');
         await visible(shown.stage.getByText('Submitted'));
+    });
+
+    describe('forms whose own listeners decide about a submit', () => {
+        let shown: ShownView;
+
+        beforeEach(async () => {
+            shown = await host.render({ title: 'Forms', source: FORMS });
+            await visible(shown.stage.getByRole('button', { name: 'Mark' }));
+        });
+
+        it('does not submit when the keydown listener of an input cancels Enter', async () => {
+            expect(await submitsAfter(shown, () => shown.stage.getByRole('textbox', { name: 'Chip' }).press('Enter'))).toBe('Submits: mark');
+            await visible(shown.stage.getByText('Chips: 1,'));
+        });
+
+        it('does not submit when the app cancels the click on a submit button', async () => {
+            expect(await submitsAfter(shown, () => shown.stage.getByRole('button', { name: 'Not now' }).click())).toBe('Submits: mark');
+        });
+
+        it('does not submit for a button of type button', async () => {
+            expect(await submitsAfter(shown, () => shown.stage.getByRole('button', { name: 'Just a button' }).click())).toBe('Submits: mark');
+            await visible(shown.stage.getByText('clicked: true'));
+        });
+
+        it('does not submit for Enter in a textarea', async () => {
+            expect(await submitsAfter(shown, () => shown.stage.getByRole('textbox', { name: 'Note' }).press('Enter'))).toBe('Submits: mark');
+        });
+
+        it('submits once for Enter in the one field of a form without a submit button', async () => {
+            expect(await submitsAfter(shown, () => shown.stage.getByRole('textbox', { name: 'Query' }).press('Enter'))).toBe('Submits: search, mark');
+            expect(shown.errors).toEqual([]);
+        });
+    });
+
+    describe('the height of the stage', () => {
+        for (const [styles, globalCss] of [
+            ['no global styles', ''],
+            ['html, body { height: 100% }, as Angular Material sets it up', 'html, body { height: 100%; }']
+        ]) {
+            it(`follows content that grows after the mount, with ${styles}`, async () => {
+                const shown = await host.render({ title: 'Grows', source: growing(globalCss) });
+
+                await visible(shown.stage.getByRole('button', { name: 'More' }));
+                await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+
+                const before = await stageHeight(shown);
+
+                await shown.stage.getByRole('button', { name: 'More' }).click();
+                await visible(shown.stage.getByText('More content'));
+                await until(async () => (await stageHeight(shown)) >= before + 600, `the stage is 600px higher than ${before}px`);
+            });
+        }
+
+        it('settles when the content follows the height of the stage (body { min-height: 100vh })', async () => {
+            const shown = await host.render({ title: 'Full height', source: growing('body { min-height: 100vh; }') });
+
+            await visible(shown.stage.getByRole('button', { name: 'More' }));
+            await shown.page.waitForTimeout(1000);
+
+            const height = await stageHeight(shown);
+            const reports = shown.sizes.length;
+
+            await shown.page.waitForTimeout(1000);
+            expect(await stageHeight(shown)).toBe(height);
+            expect(shown.sizes).toHaveLength(reports);
+            expect(height).toBeLessThan(600);
+        });
+
+        it('stays within a maximum, whatever height the code in the stage reports', async () => {
+            const shown = await host.render({ title: 'Fake heights', source: FAKE_HEIGHT });
+            const heights: number[] = [];
+
+            await visible(shown.stage.getByText('Fake heights'));
+            for (let sample = 0; sample < 20; sample++) {
+                heights.push(await stageHeight(shown));
+                await shown.page.waitForTimeout(25);
+            }
+            expect(Math.max(...heights)).toBeLessThanOrEqual(10_000);
+        });
     });
 
     it('stands in for the storage that an opaque origin denies, before the code of the app runs', async () => {

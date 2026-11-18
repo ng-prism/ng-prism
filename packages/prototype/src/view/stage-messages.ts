@@ -4,6 +4,12 @@
  * stage reports back.
  */
 
+/**
+ * The highest the stage gets, in CSS px: content beyond it scrolls inside the stage. It bounds the height that the
+ * stage reports, which code in the stage can fake as well.
+ */
+export const MAX_STAGE_HEIGHT = 10_000;
+
 /** View → stage: the runtime's global styles, and the scripts to run as classic scripts in this order before the mount. */
 export interface StageLoad {
     type: 'prism-stage-load';

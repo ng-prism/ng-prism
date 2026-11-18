@@ -1,4 +1,4 @@
-import { isStageReport, type StageLoad, type StageReport } from './stage-messages.js';
+import { isStageReport, MAX_STAGE_HEIGHT, type StageLoad, type StageReport } from './stage-messages.js';
 import runner from './stage-runner.js?script';
 
 /** The widths the toolbar offers, in CSS px. */
@@ -99,7 +99,9 @@ export function createStage(): Stage {
                 pending = undefined;
                 break;
             case 'height':
-                height = report.height;
+                // The prototype's code runs in the stage too and can post anything.
+                if (!Number.isFinite(report.height)) break;
+                height = Math.min(Math.max(Math.ceil(report.height), 0), MAX_STAGE_HEIGHT);
                 layout();
                 break;
             case 'mounted':
