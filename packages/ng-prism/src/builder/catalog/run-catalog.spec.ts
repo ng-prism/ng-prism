@@ -3,6 +3,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import type { BuilderContext } from '@angular-devkit/architect';
 import type { CatalogLocalInfo, PrismCatalog } from '../../catalog/index.js';
+import { createTokensPackage } from './__test-utils__/tokens-package.js';
 import { runCatalog } from './run-catalog.js';
 import type { CatalogBuilderSchema } from './schema.js';
 
@@ -242,6 +243,142 @@ describe('runCatalog', () => {
             const { catalog } = await runCatalog(options, context);
 
             expect(Object.keys(catalog)).toEqual(['formatVersion', 'generator', 'library', 'entryPoints', 'guides', 'rules', 'components', 'services', 'pipes', 'types']);
+        });
+    });
+
+    describe('tokens', () => {
+        function configure(catalogConfig: Record<string, unknown>): void {
+            writeFileSync(join(tmp, 'ng-prism.config.ts'), `export default { catalog: ${JSON.stringify(catalogConfig)} };`, 'utf-8');
+        }
+
+        /** The token files of the fixture package, in the built package of the library. */
+        function buildTokenFiles(files?: Record<string, string>): void {
+            const tokensPackage = createTokensPackage(files);
+
+            cpSync(tokensPackage.dir, pkgDir, { recursive: true });
+            tokensPackage.cleanup();
+        }
+
+        it('writes the tokens of the package into the catalog, named by the package and read from the built files', async () => {
+            buildTokenFiles();
+            configure({ tokens: ['styles/_tokens.scss', 'styles/theme.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog.tokens?.map(({ name }) => name)).toEqual([
+                '$fx-color-brand',
+                '$fx-space-small',
+                '$fx-space-large',
+                '--surface',
+                '--text',
+                '--space-unit',
+                '--surface'
+            ]);
+            expect(catalog.tokens?.[2]).toStrictEqual({
+                name: '$fx-space-large',
+                value: '32px',
+                kind: 'size',
+                usage: 'tokens.$fx-space-large',
+                use: "@use 'my-lib/styles/tokens';",
+                file: 'styles/_tokens.scss'
+            });
+            expect(readJson<PrismCatalog>(join(pkgDir, 'ng-prism/catalog.json')).tokens).toEqual(catalog.tokens);
+            expect(readJson<PrismCatalog>(join(cacheDir, 'catalog.json')).tokens).toEqual(catalog.tokens);
+            // After the setup, before the rules and the classes.
+            expect(Object.keys(catalog)).toEqual([
+                'formatVersion',
+                'generator',
+                'library',
+                'entryPoints',
+                'guides',
+                'tokens',
+                'rules',
+                'components',
+                'services',
+                'pipes',
+                'types'
+            ]);
+            expect(context.logger.warn).not.toHaveBeenCalled();
+        });
+
+        it('names the SCSS tokens after the name of the package, not the folder it was built into', async () => {
+            writeFileSync(join(tmp, 'lib', 'package.json'), JSON.stringify({ name: '@acme/ui', version: '1.2.3' }), 'utf-8');
+            buildTokenFiles();
+            configure({ tokens: ['styles/_tokens.scss'] });
+
+            const { catalog } = await runCatalog({ ...options, libraryImportPath: undefined }, context);
+
+            expect(catalog.tokens?.map(({ use }) => use)).toEqual(Array(3).fill("@use '@acme/ui/styles/tokens';"));
+        });
+
+        it('reads CSS tokens without sass, and leaves tokens out of the catalog when the files have none', async () => {
+            buildTokenFiles({ 'styles/empty.css': 'body { color: red; }' });
+            configure({ tokens: ['styles/empty.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog).not.toHaveProperty('tokens');
+            expect(readFileSync(join(pkgDir, 'ng-prism/catalog.json'), 'utf-8')).not.toContain('"tokens"');
+        });
+
+        it('leaves a token file out with a warning when the package does not have it, and reads the others', async () => {
+            buildTokenFiles();
+            configure({ tokens: ['styles/missing.scss', 'styles/theme.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog.tokens?.map(({ file }) => file)).toEqual(Array(4).fill('styles/theme.css'));
+            expect(context.logger.warn).toHaveBeenCalledWith(
+                `⚠ ng-prism: catalog.tokens: styles/missing.scss is not in the package at ${pkgDir}, so apps cannot load it; it is left out.`
+            );
+        });
+
+        it('leaves the tokens out with a warning when the library is not built yet', async () => {
+            rmSync(pkgDir, { recursive: true, force: true });
+            configure({ tokens: ['styles/_tokens.scss'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog).not.toHaveProperty('tokens');
+            expect(context.logger.warn).toHaveBeenCalledWith(expect.stringContaining(`catalog.tokens: styles/_tokens.scss is not in the package at ${pkgDir}`));
+        });
+
+        it('warns about a token file that Sass cannot compile, and still writes the catalog', async () => {
+            buildTokenFiles({ 'styles/_broken.scss': "@use 'does-not-exist';\n$a: 1px;\n" });
+            configure({ tokens: ['styles/_broken.scss', 'styles/theme.css'] });
+
+            const { catalog } = await runCatalog(options, context);
+
+            expect(catalog.tokens?.map(({ file }) => file)).toEqual(Array(4).fill('styles/theme.css'));
+            expect(context.logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^⚠ ng-prism: catalog\.tokens: Sass cannot compile styles\/_broken\.scss/));
+        });
+
+        it('fails on a token path that leaves the package before it writes anything', async () => {
+            configure({ tokens: ['../outside.scss'] });
+
+            await expect(runCatalog(options, context)).rejects.toThrow('catalog.tokens');
+            expect(existsSync(join(tmp, 'ng-prism-cache'))).toBe(false);
+            expect(existsSync(join(pkgDir, 'ng-prism'))).toBe(false);
+        });
+
+        it('fails with what to install when there are SCSS tokens and no sass, before it writes anything', async () => {
+            buildTokenFiles();
+            configure({ tokens: ['styles/_tokens.scss'] });
+            jest.resetModules();
+            jest.doMock('sass', () => {
+                throw Object.assign(new Error("Cannot find module 'sass'"), { code: 'MODULE_NOT_FOUND' });
+            });
+
+            try {
+                const { runCatalog: runWithoutSass } = await import('./run-catalog.js');
+
+                await expect(runWithoutSass(options, context)).rejects.toThrow('catalog.tokens needs sass: install it with npm i -D sass');
+                expect(existsSync(join(tmp, 'ng-prism-cache'))).toBe(false);
+                expect(existsSync(join(pkgDir, 'ng-prism'))).toBe(false);
+            } finally {
+                jest.dontMock('sass');
+                jest.resetModules();
+            }
         });
     });
 

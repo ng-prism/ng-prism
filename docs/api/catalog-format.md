@@ -36,6 +36,7 @@ interface PrismCatalog {
     guides: { id: string; title: string; file: string }[];
     styles?: string[];
     setup?: CatalogSetup[];
+    tokens?: CatalogToken[];
     rules: { id: string; text: string; source: 'derived' }[];
     components: CatalogComponent[];
     services: CatalogService[];
@@ -53,6 +54,7 @@ interface PrismCatalog {
 | `guides`        | The guides of [`catalog.guides`](api/ng-prism-config.md#catalog). `id` is the file name without `.md`, `title` the first `#` heading or the `id` without one, `file` the path relative to `catalog.json`, `guides/<id>.md`                                                                                                                                                               |
 | `styles`        | The global stylesheets of the library that an app loads for the components to look right, from [`catalog.styles`](api/ng-prism-config.md#catalog): paths inside the published package, relative to its root, with forward slashes, such as `assets/fonts-bundled.css`. Only those that are in the package folder when the catalog is written. Missing when there are none, since 22.10.0 |
 | `setup`         | What an app has to provide at the top level for the components to work, from [`catalog.setup`](api/ng-prism-config.md#catalog), see [`CatalogSetup`](#catalogsetup). Missing when the library lists none, since 22.10.0                                                                                                                                                                  |
+| `tokens`        | The design tokens of the library, from [`catalog.tokens`](api/ng-prism-config.md#catalog), see [`CatalogToken`](#catalogtoken). Missing when the library lists no token file, or its files have no token, since 22.10.0                                                                                                                                                                  |
 | `rules`         | The usage rules that follow from the data, see [Derived rules](guide/agent-catalog.md#derived-rules). `source` is always `'derived'`                                                                                                                                                                                                                                                     |
 | `components`    | Every showcased component and directive, see [`CatalogComponent`](#catalogcomponent). A part is not in the list: it sits in the `parts` of its parent                                                                                                                                                                                                                                    |
 | `services`      | Every showcased service, see [`CatalogService`](#catalogservice)                                                                                                                                                                                                                                                                                                                         |
@@ -256,6 +258,54 @@ interface CatalogSetup {
 ```
 
 The builder checks every `from` and every name against what the entry points export, and stops when one is missing, see [Build Warnings › Catalog](api/build-warnings.md#catalog).
+
+## `CatalogToken`
+
+A design token of the library: a CSS custom property or a top-level SCSS variable of a file that `catalog.tokens` of the [config](api/ng-prism-config.md#catalog) names. It lets an agent point to `tokens.$mpg-spacing-small` instead of a hard `16px`.
+
+```typescript
+type CatalogTokenKind = 'color' | 'size' | 'font' | 'shadow' | 'other';
+
+interface CatalogToken {
+    name: string;
+    value: string;
+    kind: CatalogTokenKind;
+    usage: string;
+    use?: string;
+    selector?: string;
+    description?: string;
+    file: string;
+}
+```
+
+| Field         | Description                                                                                                                                                                                                                                                               |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`        | `--brand` for a custom property, `$mpg-spacing-small` for an SCSS variable, as written in the file                                                                                                                                                                        |
+| `value`       | SCSS: the value Sass resolves, so `$large: $small * 2` is `32px`. CSS: as written, with its whitespace collapsed and without `!important`                                                                                                                                 |
+| `kind`        | What the value is, see [below](#kinds-of-tokens)                                                                                                                                                                                                                          |
+| `usage`       | What to write to use the token: `var(--brand)`, or the variable behind the namespace of its file, `tokens.$mpg-spacing-small`                                                                                                                                             |
+| `use`         | SCSS only: the rule that loads the file under the namespace `usage` goes by, `@use '@softgarden/sg-ui-lib/assets/tokens';`. The path is the name of the library's package (`library.name`), the folder of the file and its name without a partial's `_` and its extension |
+| `selector`    | CSS only: where the custom property is set, such as `:root`, `.dark` or `@media (prefers-color-scheme: dark) :root`. A name that several rules set is one token per rule                                                                                                  |
+| `description` | SCSS only: the comment lines right above the variable, with no blank line between                                                                                                                                                                                         |
+| `file`        | The file the token is in: a path inside the published package, relative to its root, with forward slashes                                                                                                                                                                 |
+
+An SCSS file lists the variables it assigns itself at its top level, in the order it writes them: not those it only loads with `@use` or `@forward`, not those in a block, not those that start with `-` or `_`, and not one that is `null`. A variable that is assigned twice is one token. A file lists its tokens in the order of `catalog.tokens`.
+
+### Kinds of tokens
+
+`kind` follows from the name and the value, in this order:
+
+| Kind     | When                                                                                                                                                                                                                                                 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `color`  | The value is a hex (`#fff`, `#ffff`, `#ffffff`, `#ffffffff`), a function `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` or `color()`, `transparent` or `currentColor`. A named color such as `red` is `other` |
+| `shadow` | The name has `shadow` in it, or the value is made of lengths and colors, with `inset`, and has both: `0 2px 4px rgba(0, 0, 0, 0.2)`. `1px solid #ccc` is no shadow                                                                                   |
+| `size`   | One to four lengths in `px`, `rem`, `em`, `%`, `vw`, `vh`, `vmin`, `vmax`, `ch`, `ex` or `pt`, or `0`: `16px`, `24px 24px 0 0`                                                                                                                       |
+| `font`   | The name has `font-family` in it, or the value is a list with a quoted name or a generic family in it (`'Inter', sans-serif`), or a generic family alone                                                                                             |
+| `other`  | Everything else, such as an easing, a duration or a map                                                                                                                                                                                              |
+
+The `kind` is a hint for the reader, not a type: a value that is a `calc()` or a `var()` is `other`.
+
+The builder needs `sass` to read an SCSS file, see [`catalog`](api/ng-prism-config.md#catalog) in the config.
 
 ## `CatalogLocalInfo`
 

@@ -9,5 +9,7 @@ export type {
     CatalogPipe,
     CatalogService,
     CatalogSetup,
+    CatalogToken,
+    CatalogTokenKind,
     PrismCatalog
 } from './catalog.types.js';

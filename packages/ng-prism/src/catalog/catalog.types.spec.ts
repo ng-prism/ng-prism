@@ -1,4 +1,4 @@
-import type { CatalogLocalInfo, PrismCatalog } from './index.js';
+import type { CatalogLocalInfo, CatalogToken, CatalogTokenKind, PrismCatalog } from './index.js';
 
 describe('the @ng-prism/core/catalog entry point', () => {
     it('describes a catalog as types alone, so a consumer needs no runtime from core', async () => {
@@ -53,6 +53,38 @@ describe('the @ng-prism/core/catalog entry point', () => {
         } satisfies PrismCatalog;
 
         expect(catalog.setup).toHaveLength(1);
+    });
+
+    it('accepts the design tokens of a library, in SCSS and in CSS', () => {
+        const tokens = [
+            {
+                name: '$mpg-spacing-small',
+                value: '16px',
+                kind: 'size',
+                usage: 'tokens.$mpg-spacing-small',
+                use: "@use '@acme/ui/assets/tokens';",
+                description: 'The small space.',
+                file: 'assets/_tokens.scss'
+            },
+            { name: '--surface', value: '#fff', kind: 'color', usage: 'var(--surface)', selector: ':root', file: 'assets/theme.css' }
+        ] satisfies CatalogToken[];
+        const catalog = {
+            formatVersion: 1,
+            generator: { name: '@ng-prism/core', version: '22.10.0' },
+            library: { name: 'my-lib' },
+            entryPoints: [],
+            guides: [],
+            tokens,
+            rules: [],
+            components: [],
+            services: [],
+            pipes: [],
+            types: []
+        } satisfies PrismCatalog;
+        const kinds: CatalogTokenKind[] = ['color', 'size', 'font', 'shadow', 'other'];
+
+        expect(catalog.tokens).toHaveLength(2);
+        expect(kinds).toContain(tokens[0].kind);
     });
 
     it('accepts the local info next to catalog.json', () => {

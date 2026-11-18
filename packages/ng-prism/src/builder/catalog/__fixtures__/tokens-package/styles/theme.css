@@ -1,0 +1,12 @@
+/* Colours of the theme, set on the root and switched by the scheme of the system. */
+:root {
+    --surface: #fff;
+    --text: #091e42;
+    --space-unit: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --surface: #1b1f23;
+    }
+}

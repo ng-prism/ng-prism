@@ -1,3 +1,4 @@
+import type { CatalogToken } from '../../catalog/index.js';
 import type { ScannedPipe } from '../../plugin/pipe.types.js';
 import type { ComponentApi, InputMeta, PrismManifest, ScannedComponent } from '../../plugin/plugin.types.js';
 import type { ApiTypeDoc, ScannedService } from '../../plugin/service.types.js';
@@ -221,6 +222,37 @@ describe('buildCatalog', () => {
             expect(empty).not.toHaveProperty('styles');
             expect(empty).not.toHaveProperty('setup');
             // The same bytes as a catalog built without the fields: existing catalogs stay as they are.
+            expect(JSON.stringify(empty)).toBe(JSON.stringify(catalog));
+        }
+    });
+
+    it('passes the tokens through, after the setup, and leaves them out when empty', () => {
+        const tokens: CatalogToken[] = [
+            { name: '$fx-space-small', value: '16px', kind: 'size', usage: 'tokens.$fx-space-small', use: "@use 'my-lib/styles/tokens';", file: 'styles/_tokens.scss' },
+            { name: '--surface', value: '#fff', kind: 'color', usage: 'var(--surface)', selector: ':root', file: 'styles/theme.css' }
+        ];
+        const configured = buildCatalog({ ...INPUT, styles: ['a.css'], setup: [{ provider: 'provideIcons', from: 'my-lib/icons' }], tokens });
+
+        expect(configured.tokens).toEqual(tokens);
+        expect(Object.keys(configured)).toEqual([
+            'formatVersion',
+            'generator',
+            'library',
+            'entryPoints',
+            'guides',
+            'styles',
+            'setup',
+            'tokens',
+            'rules',
+            'components',
+            'services',
+            'pipes',
+            'types'
+        ]);
+
+        for (const empty of [buildCatalog({ ...INPUT, tokens: [] }), buildCatalog({ ...INPUT, tokens: undefined })]) {
+            expect(empty).not.toHaveProperty('tokens');
+            // The same bytes as a catalog built without the field: existing catalogs stay as they are.
             expect(JSON.stringify(empty)).toBe(JSON.stringify(catalog));
         }
     });

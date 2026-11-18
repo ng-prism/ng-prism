@@ -11,6 +11,7 @@ import { buildCatalog } from './build-catalog.js';
 import { checkSetup } from './check-setup.js';
 import { checkPackageFiles } from './package-files.js';
 import { type GuideFile, readGuides } from './read-guides.js';
+import { readTokens } from './read-tokens.js';
 import type { CatalogBuilderSchema } from './schema.js';
 
 export interface CatalogResult {
@@ -69,17 +70,22 @@ export async function runCatalog(options: CatalogBuilderSchema, context: Builder
 
     const packageDir = resolvePackageDir(options, workspaceRoot, libraryRoot);
     const styles = checkPackageFiles(config.catalog?.styles ?? [], packageDir, 'catalog.styles');
+    const tokenFiles = checkPackageFiles(config.catalog?.tokens ?? [], packageDir, 'catalog.tokens');
+    const library = readLibrary(packageJson, libraryImportPath);
+    // Tokens are read from the built package, like the styles are checked against it. No sass, no catalog: it stops here, before anything is written.
+    const tokens = packageDir === undefined ? { tokens: [], warnings: [] } : await readTokens(tokenFiles.kept, { packageDir, libraryName: library.name });
 
-    for (const warning of styles.warnings) context.logger.warn(`⚠ ng-prism: ${warning}`);
+    for (const warning of [...styles.warnings, ...tokenFiles.warnings, ...tokens.warnings]) context.logger.warn(`⚠ ng-prism: ${warning}`);
 
     const catalog = buildCatalog({
         manifest: { components: nestParts(components), services, pipes },
-        library: readLibrary(packageJson, libraryImportPath),
+        library,
         // The entry point of the package's `.` comes with `primary`, unless it is the one a root ng-package.json without a `dest` names.
         entryPoints: entryPoints.map(({ importPath, primary }) => ({ importPath, primary: primary === true || importPath === libraryImportPath })),
         guides,
         styles: styles.kept,
         setup,
+        tokens: tokens.tokens,
         generatorVersion: createRequire(import.meta.url)('@ng-prism/core/package.json').version
     });
     const catalogJson = `${JSON.stringify(catalog, null, 2)}\n`;

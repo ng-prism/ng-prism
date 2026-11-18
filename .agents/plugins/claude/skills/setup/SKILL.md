@@ -100,11 +100,12 @@ the Node way, without tsconfig `paths`.
   `window.__PRISM_MANIFEST__`. Only a fallback: a declared `bg`, a pick in the tools menu and a simulated color scheme
   beat it, and the pill doesn't call it recommended.
 - `strictShowcase` (default `false`): a dropped `@Showcase` value fails the build instead of warning.
-- `catalog: { guides, styles, setup }` (since 22.10, experimental): Markdown guides for the library's catalog, see Agent
-  catalog; `styles`, global stylesheets as paths inside the published package (`['assets/fonts-bundled.css']`, a missing
-  file is left out with a warning); `setup`, what an app provides at the top level, as references to exports of the
-  library (`{ provider, from, args?: { name, from }[] }`, `from` an entry point; a name it doesn't export fails the
-  target). The styleguide ignores it.
+- `catalog: { guides, styles, setup, tokens }` (since 22.10, experimental): Markdown guides for the library's catalog,
+  see Agent catalog; `styles`, global stylesheets as paths inside the published package
+  (`['assets/fonts-bundled.css']`, a missing file is left out with a warning); `setup`, what an app provides at the top
+  level, as references to exports of the library (`{ provider, from, args?: { name, from }[] }`, `from` an entry point;
+  a name it doesn't export fails the target); `tokens`, the files with the library's design tokens, as paths inside the
+  published package (`['assets/_tokens.scss']`, see Agent catalog). The styleguide ignores it.
 
 `ui`, `appComponent`, `themeStylesheet` and `headless` are in the typings, but nothing has ever read them; they are
 deprecated (removed in 23.0.0) and the build prints a notice while one is set. Don't use them, and suggest removing
@@ -250,6 +251,23 @@ Paths are relative to the config file's directory and must end in `.md`. A guide
 (two must not share one), its title its first `#` heading; it is copied to `ng-prism/guides/<id>.md`. A guide that is
 not Markdown, can't be read or shares its file name stops the target before it writes anything. Libraries that share a
 config share its guides; give each its own config through `configFile` for separate ones.
+
+**Design tokens.** A library with design tokens lists the files that hold them, as paths inside the published package
+like `styles`, so run the target after the build:
+
+```ts
+export default defineConfig({
+    catalog: { tokens: ['assets/_tokens.scss', 'assets/theme.css'] }
+});
+```
+
+Every custom property of a `.css` file is a token, per rule that sets it (`selector` says where, with the `@media`
+condition in front), used as `var(--x)`. Every top-level variable of a `.scss` file is one, with the value Sass
+resolves, the comment lines right above it as `description`, and the `@use` rule that loads the file in `use`, used as
+`<namespace>.$name`; variables the file only loads, ones in blocks and private ones (`$-x`, `$_x`) are no tokens. Each
+has a `kind` (`color`, `size`, `font`, `shadow`, `other`). An SCSS file needs `sass` in the workspace
+(`npm i -D sass`, an optional peer of `@ng-prism/core`): without it the target stops and says so. A path that is not in
+the package folder, a file that is not `.css` or `.scss`, and one that Sass cannot compile are left out with a warning.
 
 `strictShowcase` fails `prism-catalog` too, and counts the diagnostics of services and pipes there even when no plugin
 shows them, since the catalog always reads them.

@@ -17,6 +17,7 @@ One catalog per library, with every class that carries `@Showcase`:
 - **Services and pipes:** their API and `setup`, as their API page shows it.
 - **Types:** the exported types that the inputs, outputs and methods reach.
 - **Guides** that you write, and **rules** that follow from the data, see [Guides](#guides) and [Derived rules](#derived-rules).
+- **Styles, setup and design tokens** of the library, when its config names them, see [Styles and setup for prototypes](#styles-and-setup-for-prototypes) and [Design tokens](#design-tokens).
 
 It comes from the same scan as the styleguide, so the two cannot disagree. It leaves out what only the styleguide uses, such as states, backgrounds and plugin data, and every source path. The format is described in [Catalog Format](api/catalog-format.md).
 
@@ -180,6 +181,44 @@ export default defineConfig({
 ```
 
 `setup` means `provideSguiIcons(completeIconsSet)` in the app's providers. The builder checks it against what the entry points of the scan export: a `from` that is no entry point of the library, and a name that its entry point does not export, are errors that stop the run before it writes anything, since a wrong setup would break every prototype that follows it. It checks `styles` against the package folder: a path with a leading `/` or a `..` is an error as well, and a file that is not in the package folder (a library that is not built yet, or a path that is only in the source tree) is left out with a warning, because an app could not load it. Run the target after the library's build, as for the rest of the catalog. The messages are under [Build Warnings › Catalog](api/build-warnings.md#catalog), the shape in [Catalog Format](api/catalog-format.md#catalogsetup).
+
+## Design tokens
+
+A library that has design tokens can publish them in the catalog, so that an agent that styles something writes `tokens.$mpg-spacing-small` instead of a hard `16px`, and a tool that renders the library's components knows which values belong to the design. It is optional, like `styles` and `setup`, and a library without it writes the catalog it always did.
+
+`tokens` lists the files that hold them, as paths inside the published package, relative to its root, with forward slashes:
+
+- Every **custom property** of a `.css` file is a token, per rule that sets it: `--surface` under `:root` and under `@media (prefers-color-scheme: dark) :root` are two tokens. To use one, write `var(--surface)`.
+- Every **top-level variable** of a `.scss` file is a token: not the variables the file only loads with `@use`, not those in a block, not private ones with a leading `-` or `_`. Its value is what Sass makes of it, so `$large: $small * 2` is `32px`, and the comment lines right above it become its description. The catalog also holds the `@use` rule that loads the file, and the token is used behind its namespace.
+
+For sg-ui-lib, which ships `assets/_tokens.scss` (it starts with `@use './colours' as *;` and sets `$mpg-spacing-small: 16px;` and the like) and has apps load it with `@use '@softgarden/sg-ui-lib/assets/tokens';`, that reads:
+
+```typescript
+import { defineConfig } from '@ng-prism/core/config';
+
+export default defineConfig({
+    catalog: {
+        tokens: ['assets/_tokens.scss']
+    }
+});
+```
+
+The catalog then holds, for each variable of the file:
+
+```json
+{
+    "name": "$mpg-spacing-small",
+    "value": "16px",
+    "kind": "size",
+    "usage": "tokens.$mpg-spacing-small",
+    "use": "@use '@softgarden/sg-ui-lib/assets/tokens';",
+    "file": "assets/_tokens.scss"
+}
+```
+
+`kind` says whether the value is a color, a size, a font or a shadow, and `other` for the rest, see [Catalog Format](api/catalog-format.md#kinds-of-tokens).
+
+The builder reads the files from the package folder, like `styles`, so run the target after the library's build: a path that is not there is left out with a warning, and one with a leading `/` or a `..` stops the run. Reading an SCSS file needs `sass` in the workspace, an optional peer dependency of `@ng-prism/core` that is only loaded for them: without it the builder stops and says to run `npm i -D sass`. A file that is neither CSS nor SCSS, or that Sass cannot compile, is left out with a warning. The messages are under [Build Warnings › Catalog](api/build-warnings.md#catalog), the shape in [Catalog Format](api/catalog-format.md#catalogtoken).
 
 ## In the same workspace
 

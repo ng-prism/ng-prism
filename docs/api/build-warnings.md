@@ -1233,6 +1233,53 @@ Notice · `builder/catalog/package-files.ts`
 - **Cause:** the file of an entry of `catalog.styles` is not in the package folder: the library is not built yet, the path is the one in the source tree, or the folder is not known, see [No package folder is known](#no-package-folder-is-known). The catalog is written without the entry.
 - **Fix:** run the target after `ng build <library>`, and give the path as it is in the built package. A stylesheet that `ng-package.json` does not copy through `assets` is not in the package.
 
+### A token file outside the package
+
+```
+ng-prism: catalog.tokens lists "<path>", which is not a path inside the package. Paths are relative to the package's root, with no leading "/" and no "..".
+```
+
+Error · `builder/catalog/package-files.ts`
+
+- **Cause:** an entry of [`catalog.tokens`](api/ng-prism-config.md#catalog) starts with `/`, with a backslash or with a drive letter, or has a `..` segment, so it is no file of the published package. Nothing is written.
+- **Fix:** give the path inside the package, such as `assets/_tokens.scss`.
+
+### A token file that is not in the package
+
+```
+⚠ ng-prism: catalog.tokens: <path> is not in the package at <folder>, so apps cannot load it; it is left out.
+⚠ ng-prism: catalog.tokens: <path> is not in the package (no package folder is known), so apps cannot load it; it is left out.
+```
+
+Notice · `builder/catalog/package-files.ts`
+
+- **Cause:** the file of an entry of `catalog.tokens` is not in the package folder, for the reasons of [A style that is not in the package](#a-style-that-is-not-in-the-package). The tokens are read from the built package, so the catalog is written without the ones of that file.
+- **Fix:** run the target after `ng build <library>`, and give the path as it is in the built package. A file that `ng-package.json` does not copy through `assets` is not in the package.
+
+### Sass is not installed
+
+```
+ng-prism: catalog.tokens needs sass: install it with npm i -D sass
+```
+
+Error · `builder/catalog/read-tokens.ts`
+
+- **Cause:** `catalog.tokens` lists a `.scss` file, and the workspace has no `sass` (1.70 or later) for the builder to load. It is an optional peer dependency of `@ng-prism/core`, needed for nothing else. Nothing is written, since the catalog would miss the tokens that were asked for. `.css` token files need no Sass.
+- **Fix:** run `npm i -D sass` in the workspace.
+
+### A token file that cannot be used
+
+```
+⚠ ng-prism: catalog.tokens: <path> is neither a .css nor a .scss file, so its tokens are left out.
+⚠ ng-prism: catalog.tokens: <path> cannot be read, so its tokens are left out: <reason>
+⚠ ng-prism: catalog.tokens: Sass cannot compile <path>, so its variables are left out: <reason>
+```
+
+Notice · `builder/catalog/read-tokens.ts`
+
+- **Cause:** a file of `catalog.tokens` has another extension (the indented `.sass` syntax is not read either), cannot be read, or Sass reports an error when it loads it, such as an `@use` of a module that it cannot find. Only that file is left out, and the others are still read.
+- **Fix:** list `.css` and `.scss` files, and for a Sass error correct the file. A `@use` of another module is looked up next to the file, and from the package's root.
+
 ## Plugins
 
 Messages of the plugins in the config and of their build hooks. See [Writing a Plugin](plugins/writing-plugins.md) and [NgPrismPlugin](api/ng-prism-plugin.md).

@@ -9,6 +9,32 @@
     "guides": [],
     "styles": ["styles/global.css"],
     "setup": [{ "provider": "provideFixtureIcons", "from": "fixture-lib/icons", "args": [{ "name": "FIXTURE_ICONS", "from": "fixture-lib/icons" }] }],
+    "tokens": [
+        {
+            "name": "$fx-space-small",
+            "value": "16px",
+            "kind": "size",
+            "usage": "tokens.$fx-space-small",
+            "use": "@use 'fixture-lib/styles/tokens';",
+            "file": "styles/_tokens.scss"
+        },
+        {
+            "name": "$fx-space-gap",
+            "value": "16px",
+            "kind": "size",
+            "usage": "tokens.$fx-space-gap",
+            "use": "@use 'fixture-lib/styles/tokens';",
+            "file": "styles/_tokens.scss"
+        },
+        {
+            "name": "$fx-color-brand",
+            "value": "#0055ff",
+            "kind": "color",
+            "usage": "tokens.$fx-color-brand",
+            "use": "@use 'fixture-lib/styles/tokens';",
+            "file": "styles/_tokens.scss"
+        }
+    ],
     "rules": [],
     "components": [
         {

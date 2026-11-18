@@ -40,6 +40,14 @@ export interface PrismCatalog {
      * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
      */
     setup?: CatalogSetup[];
+    /**
+     * The design tokens of the library: the CSS custom properties and the top-level SCSS variables of the files that
+     * `catalog.tokens` names, so that an agent can point to `tokens.$mpg-spacing-small` or `var(--surface)` instead of a
+     * hard `16px`. Not set when the library lists no token file, or its files have no token.
+     *
+     * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    tokens?: CatalogToken[];
     /** Usage rules that follow from the data, such as the entry point a class has to be imported from. */
     rules: { id: string; text: string; source: 'derived' }[];
     components: CatalogComponent[];
@@ -68,6 +76,37 @@ export interface CatalogSetup {
     from: string;
     /** Exports passed to it as arguments, in order. */
     args?: { name: string; from: string }[];
+}
+
+/**
+ * What a design token is, by its name and value: `'other'` for what the others do not fit, such as an easing or a map.
+ *
+ * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+ */
+export type CatalogTokenKind = 'color' | 'size' | 'font' | 'shadow' | 'other';
+
+/**
+ * A design token of the library: a CSS custom property or a top-level SCSS variable of a file that
+ * `catalog.tokens` names.
+ *
+ * @experimental Experimental until 23.0.0: the shape may change in a 22.x minor release. Since 22.10.0.
+ */
+export interface CatalogToken {
+    /** `'--brand'` for a custom property, `'$mpg-spacing-small'` for an SCSS variable, as written in the file. */
+    name: string;
+    /** SCSS: the value Sass resolves, so that `$large: $small * 2` is `32px`. CSS: as written, with its whitespace collapsed. */
+    value: string;
+    kind: CatalogTokenKind;
+    /** What to write to use it: `'var(--brand)'` for a custom property, `'tokens.$mpg-spacing-small'` for an SCSS variable. */
+    usage: string;
+    /** SCSS: the rule that loads its file, `"@use '@softgarden/sg-ui-lib/assets/tokens';"`, whose namespace `usage` goes by. */
+    use?: string;
+    /** CSS: where the custom property is set, `':root'`, `'.dark'` or `'@media (prefers-color-scheme: dark) :root'`. */
+    selector?: string;
+    /** SCSS: the comment lines right above the variable. */
+    description?: string;
+    /** The file the token is in: a path inside the published package, relative to its root, with forward slashes. */
+    file: string;
 }
 
 /**

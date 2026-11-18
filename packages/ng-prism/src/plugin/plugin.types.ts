@@ -677,6 +677,7 @@ export interface NgPrismConfig {
      * catalog: {
      *   guides: ['docs/conventions.md'],
      *   styles: ['assets/fonts-bundled.css'],
+     *   tokens: ['assets/_tokens.scss'],
      *   setup: [{ provider: 'provideIcons', from: '@acme/ui/icon', args: [{ name: 'ALL_ICONS', from: '@acme/ui/icon-data' }] }]
      * }
      * ```
@@ -705,5 +706,14 @@ export interface NgPrismConfig {
          * stops the builder, since a wrong setup would break every prototype. Since 22.10.0.
          */
         setup?: CatalogSetup[];
+        /**
+         * The files with the library's design tokens, so that an agent can use `tokens.$spacing-small` or
+         * `var(--surface)` instead of a hard `16px`: `.css` files, of which every custom property is a token, and
+         * `.scss` files, of which every top-level variable is, with the value Sass resolves. Paths inside the
+         * published package, relative to its root, with forward slashes, like `styles`, so run the builder after the
+         * library's build. Reading an SCSS file needs `sass` in the workspace (`npm i -D sass`): without it the
+         * builder stops. Since 22.10.0.
+         */
+        tokens?: string[];
     };
 }
