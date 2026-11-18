@@ -55,7 +55,7 @@ const CACHE_FILE = /^app-catalog-[0-9a-f]{64}\.json$/;
  * the server has to answer meanwhile. Its result is kept in `cache/app-catalog-<key>.json`, the key a SHA-256 of the
  * contents of the tsconfig and the configs it extends, the path, modification time and size of each `.ts`, `.html`,
  * `.scss`, `.sass` and `.css` file below `sourceRoot`, `scan.exclude` and the version of this package. A new scan
- * replaces the cached catalog of an older key.
+ * replaces the cached catalog of an older key; one that cannot be cached is kept, with a warning.
  *
  * @throws Error when the scan fails, with what the scan says.
  */
@@ -77,7 +77,18 @@ export async function appCatalogSource(input: AppSourceInput): Promise<AppCatalo
 
     const scanned = await scanInWorker(request);
 
-    writeCached(workDir.cache, file, scanned);
+    try {
+        writeCached(workDir.cache, file, scanned);
+    } catch (error) {
+        // The scan is good without its cache: only the next start takes longer.
+        const reason = error instanceof Error ? error.message : String(error);
+
+        return {
+            ...scanned,
+            warnings: [...scanned.warnings, `The catalog of the app could not be cached in ${workDir.cache} (${reason}): the next start scans the app again.`],
+            fromCache: false
+        };
+    }
     return { ...scanned, fromCache: false };
 }
 

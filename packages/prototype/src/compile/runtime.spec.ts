@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as esbuild from 'esbuild';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
@@ -309,6 +309,24 @@ describe('buildRuntime', () => {
             );
         } finally {
             rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('keeps a runtime that cannot be cached, and says so in a warning', async () => {
+        const workDir = prepareWorkDir(tempDir('runtime-read-only'));
+
+        // A cache folder the server may not write to.
+        chmodSync(workDir.cache, 0o555);
+        try {
+            const runtime = await buildRuntime(variant({ workDir }));
+
+            expect(runtime.fromCache).toBe(false);
+            expect(runtime.modules).toContain('fixture-lib');
+            expect(runtime.warnings).toEqual(
+                expect.arrayContaining([expect.stringMatching(/^The runtime of the prototypes could not be cached in .*: the next start builds it again\.$/)])
+            );
+        } finally {
+            chmodSync(workDir.cache, 0o755);
         }
     });
 

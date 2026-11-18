@@ -1,7 +1,8 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
+import { makeTempDir } from '../__test-utils__/tree.js';
 import { readAngularProject } from '../app/angular-project.js';
 import { readPrototypeConfig } from '../app/prototype-config.js';
 import { loadToolchain } from '../app/toolchain.js';
@@ -68,6 +69,26 @@ describe('appCatalogSource', () => {
         // readApi: false, as measured on a real app: no methods, which only the API read gives.
         expect(badge?.methods).toBeUndefined();
         expect(cachedFiles()).toHaveLength(1);
+    });
+
+    it('keeps a scan whose catalog cannot be cached, and says so in a warning', async () => {
+        const folder = makeTempDir('app-source-read-only');
+        const workDir = prepareWorkDir(folder);
+
+        // A cache folder the server may not write to.
+        chmodSync(workDir.cache, 0o555);
+        try {
+            const found = await appCatalogSource({ ...input, workDir });
+
+            expect(found.fromCache).toBe(false);
+            expect(found.catalog.components.some(({ className }) => className === 'BadgeComponent')).toBe(true);
+            expect(found.warnings).toEqual(
+                expect.arrayContaining([expect.stringMatching(/^The catalog of the app could not be cached in .*: the next start scans the app again\.$/)])
+            );
+        } finally {
+            chmodSync(workDir.cache, 0o755);
+            rmSync(folder, { recursive: true, force: true });
+        }
     });
 
     it('reuses the cached app catalog while nothing it is built from changed', async () => {

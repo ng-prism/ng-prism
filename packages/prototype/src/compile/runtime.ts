@@ -108,7 +108,7 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
 /**
  * Builds the runtime of the prototypes, or reads it from `cache/runtime-<key>.json` of the work folder when nothing it
  * is built from changed: the key (see `runtimeCacheKey`), and every stylesheet the build read, partials included (see
- * `readCachedRuntime`).
+ * `readCachedRuntime`). A runtime that cannot be cached is kept, with a warning.
  *
  * The bundle holds Angular (`@angular/core`, `common`, `common/http`, `forms`, `platform-browser`, and `router`,
  * `animations` and `platform-browser/animations` when installed), RxJS, every entry point of the libraries and the
@@ -155,7 +155,18 @@ export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
     ]);
     const runtime = { ...bundle, css: styles.css, zone: polyfills.zone, warnings: [...bundle.warnings, ...styles.warnings] };
 
-    writeCachedRuntime(workDir.cache, key, runtime, [...styles.loadedFiles, ...polyfills.appFiles]);
+    try {
+        writeCachedRuntime(workDir.cache, key, runtime, [...styles.loadedFiles, ...polyfills.appFiles]);
+    } catch (error) {
+        // The runtime is good without its cache: only the next start takes longer.
+        const reason = error instanceof Error ? error.message : String(error);
+
+        return {
+            ...runtime,
+            warnings: [...runtime.warnings, `The runtime of the prototypes could not be cached in ${workDir.cache} (${reason}): the next start builds it again.`],
+            fromCache: false
+        };
+    }
     return { ...runtime, fromCache: false };
 }
 
