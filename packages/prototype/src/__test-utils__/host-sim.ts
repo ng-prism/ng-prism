@@ -104,8 +104,11 @@ window.__showView = async ({ html, input, result, hostContext, width }) => {
  * Each shown view gets a page of its own, as a chat shows each tool call in a view of its own: the view's iframe with
  * `sandbox="allow-scripts"` (no `allow-same-origin`, no `allow-forms`) and {@link SPEC_CSP}, connected to the host page
  * by ext-apps' `AppBridge` and `PostMessageTransport`. The view's tool calls go to the client.
+ *
+ * With `specCsp: false`, the view gets no CSP from the host, as Claude Desktop gives none that restricts it: only the
+ * view's and the stage's own policies hold.
  */
-export async function openHostSim(root: string): Promise<HostSim> {
+export async function openHostSim(root: string, { specCsp = true }: { specCsp?: boolean } = {}): Promise<HostSim> {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 
     await (await createPrototypeServer({ root, version: '0.0.0-test' })).connect(serverTransport);
@@ -117,7 +120,7 @@ export async function openHostSim(root: string): Promise<HostSim> {
 
     const [resource, hostScript, browser] = await Promise.all([client.readResource({ uri: VIEW_URI }), bundleHostScript(), chromium.launch()]);
     const content = resource.contents[0];
-    const html = 'text' in content ? withCsp(content.text) : '';
+    const html = 'text' in content ? (specCsp ? withCsp(content.text) : content.text) : '';
     const pages: Page[] = [];
 
     async function show(result: CallToolResult, options: ShowOptions = {}): Promise<ShownView> {

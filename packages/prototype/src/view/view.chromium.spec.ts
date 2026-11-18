@@ -1,4 +1,6 @@
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import type { Locator } from 'playwright';
@@ -295,6 +297,29 @@ const COUNTER = prototype(
     '    protected readonly count = signal(0);',
     '}'
 );
+
+/**
+ * A prototype whose code tries to send something to `base` once it is shown, each way the network could be reached
+ * from the stage: `fetch`, an image, a beacon and a navigation of the stage.
+ */
+function leakingPrototype(base: string): string {
+    return prototype(
+        "import { Component, OnInit, signal } from '@angular/core';",
+        '',
+        "@Component({ selector: 'proto-leak', template: '<p>Tried: {{ tried() }}</p>' })",
+        'export default class Prototype implements OnInit {',
+        '    protected readonly tried = signal(0);',
+        '',
+        '    ngOnInit(): void {',
+        `        fetch('${base}/fetch').catch(() => undefined);`,
+        `        new Image().src = '${base}/image';`,
+        `        navigator.sendBeacon('${base}/beacon', 'page text');`,
+        `        setTimeout(() => location.assign('${base}/navigate'), 100);`,
+        '        this.tried.set(4);',
+        '    }',
+        '}'
+    );
+}
 
 /** The logo in the header of the frame: an image as large as its picture, 120 × 40, which it has only once it has loaded. */
 const LOGO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#05f"/></svg>')}`;
@@ -1210,6 +1235,45 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             } finally {
                 host.client.callTool = callTool;
             }
+        });
+
+        describe('in a host that gives the view no CSP, as Claude Desktop does', () => {
+            let open: HostSim;
+            let server: Server;
+            /** The requests that reached the server, by path. */
+            const reached: string[] = [];
+
+            beforeAll(async () => {
+                server = createServer((request, response) => {
+                    reached.push(request.url ?? '');
+                    response.end('ok');
+                });
+                await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+                open = await openHostSim(fixture.root, { specCsp: false });
+            }, 180_000);
+
+            afterAll(async () => {
+                await open?.close();
+                await new Promise((resolve) => server?.close(resolve));
+            });
+
+            it('lets no request of a framed prototype leave the stage: no fetch, no image, no beacon, no navigation', async () => {
+                const { port } = server.address() as AddressInfo;
+                const shown = await open.render({ title: 'Leak', source: leakingPrototype(`http://127.0.0.1:${port}`), frame: framed });
+
+                await visible(shown.stage.locator('[data-ngp-id="n42"]').getByText('Tried: 4'));
+                // The violations of the stage, before its navigation is refused: Chromium then shows an error page in its place.
+                await until(async () => (await shown.violations()).some((violation) => violation.startsWith('img-src')), 'the stage refused the image');
+
+                const inStage = await shown.violations();
+
+                // After the navigation the prototype asked for.
+                await shown.page.waitForTimeout(1_000);
+                expect(reached).toEqual([]);
+                expect([...inStage, ...(await shown.violations())].map((violation) => violation.split(' ')[0])).toEqual(
+                    expect.arrayContaining(['connect-src', 'img-src', 'frame-src'])
+                );
+            });
         });
     });
 

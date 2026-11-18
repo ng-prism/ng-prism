@@ -10,11 +10,18 @@ export const VIEW_URI = 'ui://ng-prism/prototype.html';
 export const VIEW_MIME = 'text/html;profile=mcp-app';
 
 /**
- * The page of the view: the view's script (`dist/view/view.js`, which carries its CSS), and the runtime of the
- * prototypes as text the view hands to its stage, `#prism-runtime` (the script that sets `window.__prism`) and
- * `#prism-runtime-css` (the global styles). Both are inert where they are: a `<script type="text/plain">` runs nothing
- * and a `<style type="text/plain">` styles nothing, so the view is styled by its own CSS only, and the runtime runs in
- * the stage only.
+ * The view's own policy, beside the host's: no frame may load an address, so that the stage, an `<iframe srcdoc>` (which
+ * loads nothing and is not refused), cannot navigate itself to one and take what a prototype put into the address with
+ * it. The stage's own policy closes the rest (see `STAGE_CSP`).
+ */
+export const VIEW_CSP = "frame-src 'none'";
+
+/**
+ * The page of the view: its policy ({@link VIEW_CSP}), the view's script (`dist/view/view.js`, which carries its CSS),
+ * and the runtime of the prototypes as text the view hands to its stage, `#prism-runtime` (the script that sets
+ * `window.__prism`) and `#prism-runtime-css` (the global styles). Both are inert where they are: a
+ * `<script type="text/plain">` runs nothing and a `<style type="text/plain">` styles nothing, so the view is styled by
+ * its own CSS only, and the runtime runs in the stage only.
  *
  * What would end an element early is masked, without changing what the code does: `</script` and `<!--` (which can
  * keep a later `</script>` from ending the element) in the scripts, `</style` in the styles.
@@ -25,6 +32,7 @@ export function viewHtml(runtime: Pick<Runtime, 'js' | 'css'>, viewScript: strin
         '<html lang="en">',
         '<head>',
         '<meta charset="utf-8">',
+        `<meta http-equiv="Content-Security-Policy" content="${VIEW_CSP}">`,
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         '<title>ng-prism prototype</title>',
         `<style type="text/plain" id="prism-runtime-css">${maskStyle(runtime.css)}</style>`,

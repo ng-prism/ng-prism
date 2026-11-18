@@ -30,6 +30,14 @@ describe('viewHtml', () => {
         expect(scripts.map((script) => script.textContent)).toEqual(['window.__view = 1;']);
     });
 
+    it('lets no frame of the page load an address, before anything else of its head', () => {
+        const document = parse(viewHtml({ js: '', css: '' }, ''));
+        const policy = document.querySelector('meta[http-equiv="Content-Security-Policy"]');
+
+        expect(policy?.getAttribute('content')).toBe("frame-src 'none'");
+        expect([...document.head.children].indexOf(policy as Element)).toBeLessThan(document.head.children.length - 2);
+    });
+
     it('masks what would end the runtime early, and the runtime still does the same', () => {
         const js = 'window.__probe = ["</script>", "</SCRIPT >", "<!-- <script>", /<\\/script>/.source, `</script>`];';
         const css = '.a::before { content: "</style>"; }';
