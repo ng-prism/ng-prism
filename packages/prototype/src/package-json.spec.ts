@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 
 interface Manifest {
     version?: string;
+    types?: string;
     engines?: { node?: string };
     bin?: Record<string, string>;
     exports?: Record<string, unknown>;
@@ -38,6 +39,10 @@ describe('package.json of @ng-prism/prototype', () => {
 
         expect(own.peerDependencies?.['@angular/compiler']).toBe('>=20.0.0');
         expect(core.peerDependencies?.['@angular/compiler']).toBe(own.peerDependencies?.['@angular/compiler']);
+    });
+
+    it('names its types at the top level too, for an app whose tsconfig resolves modules the node10 way', () => {
+        expect(own.types).toBe('./dist/index.d.ts');
     });
 
     it('lists what the view imports under dependencies, where the declared-deps check looks', () => {
