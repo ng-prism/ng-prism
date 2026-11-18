@@ -205,7 +205,10 @@ The prototype runs in the **stage**, an iframe of its own inside the view, and a
 - **A full-height shell uses `100vh`.** The prototype is mounted into a `<div data-prism-stage>` with `display: flow-root`, and the `height: 100%` chain of `html` and `body` ends at that wrapper, so a shell with `height: 100%` is only as high as its content. Use `height: 100vh` or `min-height: 100vh`. For the same reason, a selector such as `body > …` and the margin of the first element see the wrapper.
 - **A decorative `position: fixed` makes the stage a full screen high.** A fixed background or a floating action button is laid out against the screen, so the stage shows the whole screen to keep it in view. An overlay of the CDK, a dialog or a menu, is a fixed box too: when it opens below the content, the stage grows to the full screen height to show it.
 - **A closed menu that stays in the flow adds blank space.** One hidden with `visibility: hidden` or `opacity: 0` still takes its room, as in the app. Take it out of the flow.
-- **A dropdown can be cut off.** The stage measures the content in its box. A dropdown positioned absolutely under a trigger with no positioned ancestor, as PrimeNG's `appendTo="body"` makes it, and one that only shows on `:hover` or `:focus-within` and is gone when the stage is measured, is cut off at the bottom of the stage. Give the trigger `position: relative`, or use an overlay.
+- **A dropdown can be cut off.** The stage measures the content in its box, `<div data-prism-stage>`, and what goes beyond it is cut off at the bottom of the stage:
+    - An overlay that a library appends to `body`, such as PrimeNG's with `appendTo="body"` or ng-select's and ng-bootstrap's with `container="body"`, is outside that box. Append it to the component itself (PrimeNG's `appendTo="self"`) or to a container inside the prototype.
+    - A dropdown positioned absolutely under a trigger with no positioned ancestor is placed against the page instead of the trigger. Give the trigger `position: relative`; that helps only such a dropdown, not an overlay appended to `body`.
+    - A dropdown that only shows on `:hover` or `:focus-within` is gone when the stage is measured. Open it with a click, or use an overlay.
 
 ## Limits
 
