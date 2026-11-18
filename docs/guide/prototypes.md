@@ -106,7 +106,7 @@ The bar follows the theme of Claude. The prototype does not: it looks as it does
 
 The **Hints** panel lists what the server found in the prototype, each with its kind:
 
-- **Token:** a hard value in the prototype's styles, a color or a size, equals a design token of a library, such as `16px` and `tokens.$mpg-spacing-small`. The hint names the token to use.
+- **Token:** a hard value in the prototype's styles, a color or a size, equals a design token of a library, such as `16px` and `tokens.$mpg-spacing-small`. The hint names the token to use. Where a prototype's styles are plain CSS, it names an SCSS token as its value with the token in a comment, see [The style language of a prototype](#the-style-language-of-a-prototype).
 - **Template:** a finding of the same template check that `check_template` runs, such as a value that an input does not take, or a required input that is not set. It starts with its severity, `error`, `warning` or `hint`.
 - **Compiler:** a warning of the Angular compiler.
 
@@ -263,6 +263,10 @@ export default {
 - **The interceptor** answers the calls a screen makes with sample data. A call it does not know goes on and fails, since there is no network.
 
 The other fields, `styles`, `frame` and `scan`, and what the file may contain are in [`ng-prism.prototype.ts`](api/prototype-config.md).
+
+### The style language of a prototype
+
+A prototype writes its `styles` inline, and in which language depends on the app. It is the `inlineStyleLanguage` of the build target when angular.json sets one. When it sets none and the component schematic writes `.scss` or `.sass` files (`style` of `@schematics/angular:component` in the project's `schematics`, else the workspace's), a prototype is written in that language, like the app's stylesheets: the server compiles the prototype's styles in it, while the inline styles of the app's own components stay plain CSS, as the Angular CLI builds them. Claude is told that the styles then go into the component's `.scss` file (`styleUrl`) when the code moves into the app. Otherwise a prototype writes plain CSS. The server then refuses SCSS in its styles (`@use`, `$variables`), which the browser would drop without a word, and only a token that is a CSS custom property, `var(--…)`, can be used there: a hint names an SCSS token as its value with the token in a comment, `16px /* tokens.$mpg-spacing-small */`.
 
 ### Set up frames
 

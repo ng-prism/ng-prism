@@ -337,6 +337,10 @@ an object literal (`satisfies PrototypeConfig` is fine, `defineConfig(...)` or a
 no constant, import, call, spread, shorthand property or `${}` template. A mistake shows in the chat; the next request
 prepares the app again, without a restart.
 
+A prototype writes its inline `styles` in the build target's `inlineStyleLanguage` when angular.json sets one, else in
+SCSS or Sass when the component schematic (`@schematics/angular:component` `style`) writes such files, else in plain
+CSS, where SCSS fails its compile and an SCSS token is written as its value with the token in a comment.
+
 When a designer's Claude does not know a library's components, that library publishes no catalog or is not in the
 app's `dependencies` or `devDependencies`. Components of the workspace's own libraries read from their sources are left
 out. The designer's setup, frames, the limits of the stage and what stays local are in `guide/prototypes.md`.
