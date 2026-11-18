@@ -328,7 +328,9 @@ export default {
 - `scan: { exclude }`: globs relative to the app root for the app's own components the scan leaves out.
 - `frame: { url, redact }`: the page of the running app that the server opens in Chrome for the designer to take as a
   frame (a page a prototype is shown in), and `redact` rules (`{ pattern, flags?, replacement }` or
-  `{ selector, replacement }`) applied to its text when it is taken.
+  `{ selector, replacement }`) applied to its text when it is taken. A pattern sees each text node on its own, so a
+  name split across elements (`Max <b>Mustermann</b>`) needs a selector rule. Without Google Chrome, the window is
+  Playwright's Chromium: `npx playwright-core install chromium` in the app.
 
 The server reads `styles`, `frame` and `scan` without running the file, so they must be literals: the default export is
 an object literal (`satisfies PrototypeConfig` is fine, `defineConfig(...)` or a variable is not), and those three hold
@@ -337,7 +339,7 @@ prepares the app again, without a restart.
 
 When a designer's Claude does not know a library's components, that library publishes no catalog or is not in the
 app's `dependencies` or `devDependencies`. Components of the workspace's own libraries read from their sources are left
-out. The designer's setup, the limits of the stage and what stays local are in `guide/prototypes.md`.
+out. The designer's setup, frames, the limits of the stage and what stays local are in `guide/prototypes.md`.
 
 ## Upgrading
 

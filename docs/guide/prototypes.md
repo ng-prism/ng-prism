@@ -96,6 +96,7 @@ The bar above the prototype has:
 
 - **The title and the version**, such as `Sign up · v2`.
 - **Desktop, Tablet and Mobile.** The prototype is laid out like a browser window of that width, 1280, 768 or 375 px, so its media queries react. When the chat is narrower than the width, the prototype is scaled down to fit.
+- **Frame**, for a prototype shown in a page of the app: it hides the page and shows it again, see [Frames](#frames).
 - **Hints** with the number of hints, and **Code**, each opening a panel below the prototype.
 - **Fullscreen**, when Claude Desktop offers it: the prototype then takes what the chat window has.
 
@@ -132,18 +133,71 @@ Hand the code from the **Code** panel to a developer. It compiled with the app's
 - **Mocks** stand for components that cannot be imported. A developer replaces them with the real thing or with what the app has.
 - **`export const providers`** in the code holds fakes for this one prototype, such as a service that answers with sample data. They are not meant for the app.
 
+## Frames
+
+A prototype can be shown inside a real page of the app, in place of a part of it: the new filter bar in the candidate list as it is today, with the app's header, navigation and data around it. Such a page is a **frame**. You take it once in a Chrome window that the server opens, and Claude renders as many prototypes into it as you like.
+
+### Take a page
+
+1. Ask Claude: **"Open the app, I want to take a page."** A Chrome window opens at the address a developer set up for it (see [Set up frames](#set-up-frames)). Without one, it opens empty, and you go to the app yourself.
+2. Log in. The window has a profile of its own and keeps the login for the next time.
+3. Open the page and set it up the way the prototype needs it: open a menu, set the filters, choose the tab.
+4. Click **Take this page** in the bar at the top of the window. The bar says when the page is taken, and you can set up and take another one.
+5. Tell Claude that you took it.
+
+The server takes the page at the three widths of the view, 1280, 768 and 375 px, each in a window 800 px high, as a copy that does nothing: its HTML, the CSS it uses, and its images and fonts, without any of its scripts. The frame is named after the component of the page's route: a page whose route shows `app-candidates-page` becomes **Candidates Page**, and a second one **Candidates Page 2**. Ask Claude which frames there are.
+
+### Pick the area
+
+Claude shows the frame in the chat. The area a prototype will replace has a blue outline with its name. The server suggests the content of the page's route, which is usually everything but the app's header and navigation. An area is named after its landmark, such as **Main content**, **Navigation** or **Sidebar**, else after its first heading, else after its component.
+
+- **Point** at the page: the area under the pointer gets a dashed orange outline with its name. **Click** to choose it.
+- **Larger** chooses the area around the chosen one, **Smaller** the largest area inside it.
+- **Fits** saves the chosen area. Prototypes in this frame go there from now on.
+
+You can also tell Claude in words which part you mean, such as "the list on the right, without the filters". It finds the area in the page's structure and saves it. Ask it to show the frame again to see its choice.
+
+### Render a prototype into it
+
+Ask for a prototype in the frame: **"Render the new filter bar in the Candidates Page frame."** The view shows the page with the area emptied and the prototype in its place, live as always.
+
+- **Frame** in the bar hides the page and shows the prototype alone, and shows the page again. The prototype keeps its state.
+- **Desktop, Tablet and Mobile** show the page as it was taken at that width, with the prototype in it. The stage is 800 px high at each width, the height of the window the page was taken in.
+- The page around the prototype is a copy without scripts: nothing on it reacts, and its links lead nowhere.
+
+### What Claude sees of a frame
+
+Claude never sees the page. It knows a frame by its name and its **structure**: the tags of the elements, their roles, landmarks, heading levels, classes and sizes. It never gets a text, an image, the value of an attribute or the page's address. When you click **Fits**, Claude learns the tag and the size of the area, such as `main (1040×740)`. The name on the outline, which can be a heading of the page, stays in the chat.
+
+The page itself goes to the view in the chat, and only after the redaction that a developer sets up, see [Set up frames](#set-up-frames). Take pages with a test account and sample data where you can: what the page shows, the chat shows too, and a screenshot of the chat shows it as well.
+
+### What a frame leaves out
+
+A frame is a copy, and some things do not survive it:
+
+- **Content in a shadow DOM**, which some web components keep their content in, is not taken: such a component stays empty. Angular's own components are not affected.
+- **Images from `blob:` addresses** and **icons from an external SVG sprite** (`<use href="/sprite.svg#check">`) are missing. Icon fonts and inline SVG work.
+- **Large images and fonts** are left out: an image over 256 KiB, a font over 512 KiB, and the largest images of a width that weighs more than 6 MiB. An image shows as a grey box, and text without its font in a system font.
+- **`@import` inside a stylesheet from another domain** is not followed.
+- **A menu that only opens on hover**, in CSS alone, closes when you move the pointer to the bar to take the page. Open it with a click if it has one.
+- **An `iframe`, `canvas`, `video`, `embed` or `object`** is an empty box of its size.
+- **Sizes in `rem`** are measured against the font size of the stage's root element, 16 px, not against the one of the app's page. A page that sets `html { font-size: 62.5% }` looks larger in the frame.
+- **`@scope` rules** of the page are not limited to the frame: they also reach a prototype in it where their scope matches.
+- **Fonts as `data:` URLs** need a host that allows them, as for prototypes, see [Limits](#limits).
+
 ## What stays on your machine
 
-- The server runs on your computer, in the checkout of the app. It talks to Claude Desktop over stdio and has no code that connects to the network.
+- The server runs on your computer, in the checkout of the app. It talks to Claude Desktop over stdio. It reaches the network only through the Chrome window it opens for frames, which loads the app like any browser, and through which it fetches the stylesheets, images and fonts of a page you take.
 - Everything it writes goes to `.ng-prism/prototype/` in the app: the files of the prototypes, and a cache so that the next start is faster. The folder has a `.gitignore` of its own, so none of it reaches the repository. Delete it when the server is not running, and the server builds it again.
-- What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks. The compiled prototype, which can be megabytes, goes to the view and not to the model, and nothing of what the prototype shows is sent back.
+- Frames are in `.ng-prism/prototype/frames/`, a folder for each, with the page's HTML and CSS at each width and its structure. The Chrome window's profile, with your login to the app, is in `.ng-prism/prototype/browser/`. Delete a frame's folder to remove the frame, and the profile, while the server is not running, to log the window out.
+- What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks, and of a frame its name and structure, see [What Claude sees of a frame](#what-claude-sees-of-a-frame). The compiled prototype, which can be megabytes, and the page of a frame go to the view and not to the model, and nothing of what the prototype shows is sent back.
 - A prototype lives in the chat. The server keeps the last 20 of a run in memory, and a view of an earlier run that asks for its prototype after a restart says to render it again.
 
 ## How the stage behaves
 
-The prototype runs in the **stage**, a frame of its own inside the view, and a few things behave differently from the app:
+The prototype runs in the **stage**, an iframe of its own inside the view, and a few things behave differently from the app:
 
-- **The stage is at most one screen high.** It is laid out at the height of a screen of the chosen width, Desktop 800 px, Tablet 1024 and Mobile 812, and shown as high as the prototype needs, at least 150 px. Taller content scrolls inside the stage, as on that screen. `vh` units resolve against the screen height, not against what is shown.
+- **The stage is at most one screen high.** It is laid out at the height of a screen of the chosen width, Desktop 800 px, Tablet 1024 and Mobile 812, and shown as high as the prototype needs, at least 150 px. Taller content scrolls inside the stage, as on that screen. `vh` units resolve against the screen height, not against what is shown. In a [frame](#frames), the screen is 800 px high at every width, as the window was when the page was taken.
 - **A full-height shell uses `100vh`.** The prototype is mounted into a `<div data-prism-stage>` with `display: flow-root`, and the `height: 100%` chain of `html` and `body` ends at that wrapper, so a shell with `height: 100%` is only as high as its content. Use `height: 100vh` or `min-height: 100vh`. For the same reason, a selector such as `body > …` and the margin of the first element see the wrapper.
 - **A decorative `position: fixed` makes the stage a full screen high.** A fixed background or a floating action button is laid out against the screen, so the stage shows the whole screen to keep it in view. An overlay of the CDK, a dialog or a menu, is a fixed box too: when it opens below the content, the stage grows to the full screen height to show it.
 - **A closed menu that stays in the flow adds blank space.** One hidden with `visibility: hidden` or `opacity: 0` still takes its room, as in the app. Take it out of the flow.
@@ -154,12 +208,13 @@ The prototype runs in the **stage**, a frame of its own inside the view, and a f
 - **Claude Desktop is the host that is tested.** The view follows the standard for MCP Apps, so another host that shows them should work, and none has been tried. claude.ai in the browser cannot start a server on your computer, and Claude Code does not show MCP Apps.
 - **Angular CLI workspaces and libraries from npm.** An Nx workspace is not supported yet, and neither is a library that the app's workspace builds from its own sources: its components are left out.
 - **Angular 20 or later**, with the app's own compiler.
-- **The stage has an origin of its own.** `localStorage` and `sessionStorage` are in memory and gone with the stage. Cookies and IndexedDB do not work. A plain link navigates the stage away from the prototype: use a button for what should happen in place.
+- **The stage has an origin of its own.** `localStorage` and `sessionStorage` are in memory and gone with the stage. Cookies and IndexedDB do not work.
+- **Links do not navigate.** A click on a link runs what the prototype does on it, such as a `(click)` or a `routerLink`, and the stage stays where it is. A link to an element of the same page (`href="#details"`) scrolls to it.
 - **No network.** A request cannot leave the view under the sandbox that the standard gives it, so a prototype fakes its data, in the component or in `providers`.
 - **Forms submit without a page load.** `(ngSubmit)` runs, and nothing navigates.
 - **Fonts that come as `data:` URLs** are used in Claude Desktop today. The server inlines the fonts of the libraries and of the app that way, and a host that blocks them shows system fonts: the prototype works, but looks different.
 - **One file, one component.** A prototype is a standalone component with its template and styles written inline, and state that stays local.
-- **No data of the running app.** A prototype shows the data that Claude wrote into it.
+- **No data of the running app.** A prototype shows the data that Claude wrote into it. A [frame](#frames) around it shows the page as it was when you took it.
 
 ## For developers
 
@@ -205,7 +260,35 @@ export default {
 - **The NgRx store** is the app's own reducers with a starting state. Leave effects out, so that nothing calls a server.
 - **The interceptor** answers the calls a screen makes with sample data. A call it does not know goes on and fails, since there is no network.
 
-The other fields, `styles` and `scan`, and what the file may contain are in [`ng-prism.prototype.ts`](api/prototype-config.md).
+The other fields, `styles`, `frame` and `scan`, and what the file may contain are in [`ng-prism.prototype.ts`](api/prototype-config.md).
+
+### Set up frames
+
+The Chrome window in which a designer takes a [frame](#frames) is set up by `frame` in `ng-prism.prototype.ts`:
+
+```typescript
+export default {
+    frame: {
+        url: 'https://staging.example.com',
+        redact: [
+            { pattern: '[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+', replacement: 'name@example.com' },
+            { selector: '.candidate-card__name', replacement: 'Jane Doe' }
+        ]
+    }
+} satisfies PrototypeConfig;
+```
+
+- **`url`** is the page the window opens, the staging system for instance, or its login. Without it, the window opens empty and the designer goes to the app by hand.
+- **`redact`** replaces what must not reach the chat. It runs in the browser when a page is taken, before anything of the page leaves it, so the frame on disk and in the chat holds only the replacement. Redact the names, email addresses and other personal data the pages show, or let designers take pages with a test account and sample data.
+
+A redaction rule is one of two kinds:
+
+- **A `pattern` rule** is a regular expression. It is applied to each text node of the page on its own, and to the attributes `alt`, `title`, `placeholder`, `value`, `aria-label`, `aria-description` and `aria-valuetext`. A text that the page splits across elements, such as a name with a bold surname, `Max <b>Mustermann</b>`, is two text nodes, and no pattern sees it whole: write a `selector` rule for the element around it. The pattern rules are applied to the page's address as well.
+- **A `selector` rule** replaces everything inside each element the CSS selector matches with the replacement, as text, however the text was split into elements. It leaves the attributes of the element as they are: the value of a field or the `alt` of an image needs a `pattern` rule.
+
+The window is the **Google Chrome** installed on the designer's computer, with a profile of its own in `.ng-prism/prototype/browser/` that keeps the login. Without Chrome, the server takes Playwright's Chromium, which has to be downloaded once with `npx playwright-core install chromium` in the app. When neither is there, Claude says so. The window closes when the server does.
+
+The fields and their rules are in [`frame`](api/prototype-config.md#frame).
 
 ### For library teams
 

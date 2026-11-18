@@ -95,17 +95,19 @@ export default {
 
 **Type** `{ url?: string; redact?: RedactRule[] }` · **Default** `{ redact: [] }`
 
-The frame is a page of the running app that a prototype is shown in, in place of an area of it. The designer takes it in a Chrome window that the server opens (the tool `open_frame_browser`). The shape:
+The frame is a page of the running app that a prototype is shown in, in place of an area of it. The designer takes it in a Chrome window that the server opens (the tool `open_frame_browser`), the installed Google Chrome or else Playwright's Chromium (`npx playwright-core install chromium`). The shape:
 
 - **`url`** is the page that window opens, the staging system for instance. A string. Without it, the designer goes to the app by hand.
 - **`redact`** is a list of replacements for the text of the page, applied in the browser when the page is taken, before it is stored and before the designer sees it in the chat: each is a [`RedactRule`](#redactrule).
+
+How a designer takes a frame, picks its area and renders a prototype into it, and what a frame leaves out, is in [Prototypes › Frames](guide/prototypes.md#frames), with examples of redaction in [Set up frames](guide/prototypes.md#set-up-frames).
 
 ### `RedactRule`
 
 One of two forms:
 
-- `{ pattern, flags?, replacement }`: `pattern` is the source of a regular expression, with `flags` as in `new RegExp(pattern, flags)`. A `pattern` that is no valid regular expression is an error. Write a backslash twice, since it is a string: `'Max \\w+'`.
-- `{ selector, replacement }`: `selector` is a CSS selector, a non-empty string, whose elements get the replacement as their text.
+- `{ pattern, flags?, replacement }`: `pattern` is the source of a regular expression, with `flags` as in `new RegExp(pattern, flags)`; every match is replaced (the `g` flag is added). A `pattern` that is no valid regular expression is an error. Write a backslash twice, since it is a string: `'Max \\w+'`. It is applied to each text node of the page on its own, to the attributes `alt`, `title`, `placeholder`, `value`, `aria-label`, `aria-description` and `aria-valuetext`, and to the page's address. A text split across elements (`Max <b>Mustermann</b>`) is no match: use a `selector` rule.
+- `{ selector, replacement }`: `selector` is a CSS selector, a non-empty string, whose elements get the replacement as their whole content, as text. Their attributes stay as they are.
 
 A rule has a `pattern` or a `selector`, and not both. `replacement` is a string, and an empty one removes the text.
 
