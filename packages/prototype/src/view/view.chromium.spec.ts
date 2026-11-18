@@ -1041,7 +1041,7 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             await shown.view.getByRole('button', { name: 'Fits' }).click();
             await until(async () => savedArea(picked) === 'n6', 'frame.json holds the area');
             await until(async () => shown.modelContexts.length > 0, 'the model is told the area');
-            expect(shown.modelContexts).toEqual(['Frame area chosen: main (1040×740)']);
+            expect(shown.modelContexts).toEqual([`Frame area of ${picked} chosen: main (1040×740)`]);
             expect(await shown.view.getByRole('button', { name: 'Fits' }).getAttribute('aria-pressed')).toBe('true');
             expect(shown.errors).toEqual([]);
             expect((await shown.violations()).filter((violation) => !violation.startsWith('font-src data'))).toEqual([]);
@@ -1106,7 +1106,8 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             expect(await outline(shown, 'selected').textContent()).toBe('Candidates of Max Mustermann');
             await shown.view.getByRole('button', { name: 'Fits' }).click();
             await until(async () => shown.modelContexts.length > 0, 'the model is told the area');
-            expect(shown.modelContexts).toEqual(['Frame area chosen: app-candidates-page (1040×368)']);
+            // The frame by the name the model knows it by from list_frames: with two frames, it can tell which.
+            expect(shown.modelContexts).toEqual([`Frame area of ${picked} chosen: app-candidates-page (1040×368)`]);
             expect(shown.modelContexts.join('\n')).not.toMatch(/Mustermann|Candidates of|Open positions|staging/);
             await until(async () => savedArea(picked) === 'n42', 'frame.json holds the area');
         });

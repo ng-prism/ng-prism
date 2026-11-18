@@ -170,7 +170,7 @@ Ask for a prototype in the frame: **"Render the new filter bar in the Candidates
 
 ### What Claude sees of a frame
 
-Claude never sees the page. It knows a frame by its name and its **structure**: the tags of the elements, their roles, landmarks, heading levels, classes and sizes. It never gets a text, an image, the value of an attribute or the page's address. When you click **Fits**, Claude learns the tag and the size of the area, such as `main (1040×740)`. The name on the outline, which can be a heading of the page, stays in the chat.
+Claude never sees the page. It knows a frame by its name and its **structure**: the tags of the elements, their roles, landmarks, heading levels, classes and sizes. It never gets a text, an image, the value of an attribute or the page's address. When you click **Fits**, Claude learns the name of the frame and the tag and the size of the area, such as `Frame area of Candidates Page chosen: main (1040×740)`. The name on the outline, which can be a heading of the page, stays in the chat.
 
 The page itself goes to the view in the chat, and only after the redaction that a developer sets up, see [Set up frames](#set-up-frames). Take pages with a test account and sample data where you can: what the page shows, the chat shows too, and a screenshot of the chat shows it as well.
 

@@ -31,7 +31,8 @@ export interface FramePicking {
 /**
  * The picking of a frame's area: the area chosen and the structure it moves along (Larger, Smaller), the outline in the
  * stage, Larger, Smaller and Fits in the toolbar, and the saving of an area (`save_frame_area`). When the area is
- * saved, the model learns its tag and size, never the label the stage shows, which may be a heading of the page.
+ * saved, the model learns the frame's name, the area's tag and size, never the label the stage shows, which may be a
+ * heading of the page.
  */
 export function createFramePicking({ app, stage, toolbar }: { app: App; stage: Stage; toolbar: Toolbar }): FramePicking {
     let picked: Picked | undefined;
@@ -73,7 +74,8 @@ export function createFramePicking({ app, stage, toolbar }: { app: App; stage: S
             toolbar.showStatus('Saved');
         }
         if (app.getHostCapabilities()?.updateModelContext === undefined) return;
-        await app.updateModelContext({ content: [{ type: 'text', text: `Frame area chosen: ${areas.describe(area)}` }] }).catch(() => undefined);
+        // The frame by the name the model knows from list_frames, never a text of the page.
+        await app.updateModelContext({ content: [{ type: 'text', text: `Frame area of ${name} chosen: ${areas.describe(area)}` }] }).catch(() => undefined);
     }
 
     return {
