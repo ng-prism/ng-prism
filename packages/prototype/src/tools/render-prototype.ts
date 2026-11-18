@@ -3,6 +3,7 @@ import type { createServer, DiscoveredCatalog } from '@ng-prism/mcp';
 import * as z from 'zod/v4';
 import { PrototypeSetupError } from '../app/angular-project.js';
 import type { CompileResult, CompilerMessage } from '../compile/prototype-compiler.js';
+import { createFrameStore } from '../frame/frame-store.js';
 import { collectHints } from '../hints/collect-hints.js';
 import { findMocks } from '../hints/mocks.js';
 import { readPrototypeParts } from '../hints/prototype-parts.js';
@@ -10,6 +11,7 @@ import { type Prepared, setupFailure } from '../prepare.js';
 import type { Hint, PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
 import { VIEW_URI } from '../view-html.js';
 import { BundleStore } from './bundle-store.js';
+import { describeNode, frameArea } from './frame-tools.js';
 
 type McpServer = ReturnType<typeof createServer>;
 
@@ -46,6 +48,9 @@ interface ToolResult {
  *
  * Within one run of the server, the prototypes are `p1`, `p2`, … and the versions count per title. The bundles of the
  * last {@link KEPT_BUNDLES} prototypes stay in memory.
+ *
+ * A prototype with a `frame` names the frame and its area in its view (see `frameArea`); the view gets the page with
+ * `get_frame` (frame-tools.ts).
  */
 export function registerPrototypeTools(server: McpServer, { ready, catalogs }: PrototypeToolsInput): void {
     const session = randomBytes(4).toString('hex');
@@ -72,15 +77,21 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
                 'rebuild a `private` app component as a mock whose root element has `data-prism-mock="<ClassName>"`. Keep state local (signals, a form, setTimeout for a request), and put mocks of services for this prototype into `export const providers = [...]` in the same file. ' +
                 "The file is compiled with the app's compiler options plus strictTemplates. When it does not compile, the result lists the errors with their lines: fix them and call again. " +
                 'When it renders, the result lists hints (design tokens a hard value equals, findings of the template check, compiler warnings) and the mocks: apply what fits. The designer sees the prototype and its code in the chat. ' +
-                'Give a new version of the same screen the same title.',
+                'Give a new version of the same screen the same title. With `frame`, the prototype is shown inside a page of the app that the designer took (see open_frame_browser and list_frames).',
             inputSchema: z.object({
                 title: z.string().optional().describe(`A short name of the screen, shown above it. Versions count per title. Default "${DEFAULT_TITLE}".`),
-                source: z.string().describe('The TypeScript file of the prototype: a standalone component as its default export.')
+                source: z.string().describe('The TypeScript file of the prototype: a standalone component as its default export.'),
+                frame: z
+                    .string()
+                    .optional()
+                    .describe(
+                        'The name of a frame, as list_frames gives it: the prototype is shown in that page, in place of the area chosen for it (select_frame_area), else the suggested one.'
+                    )
             }),
             annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
             _meta: { ui: { resourceUri: VIEW_URI }, 'ui/resourceUri': VIEW_URI }
         },
-        async ({ title, source }): Promise<ToolResult> => {
+        async ({ title, source, frame: frameName }): Promise<ToolResult> => {
             let prepared: Prepared;
 
             try {
@@ -88,6 +99,11 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             } catch (error) {
                 return failure(`${setupFailure(error)}\nOnce this is fixed, call render_prototype again: the next call prepares the app again, without a restart.`);
             }
+
+            // Before the compile, which takes its time: a frame that is not there fails at once.
+            const frame = frameName === undefined ? undefined : frameArea(createFrameStore(prepared.workDir.frames), frameName);
+
+            if (typeof frame === 'string') return failure(frame);
 
             const id = `p${(count += 1)}`;
             let result: CompileResult;
@@ -116,7 +132,8 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
                 source,
                 hints: collectHints({ parts, catalogs: catalogs(), compilerWarnings: result.warnings }),
                 mocks: parts.template === undefined ? [] : findMocks(parts.template),
-                layer: result.layer.version
+                layer: result.layer.version,
+                ...(frame !== undefined && { frame: { name: frame.name, area: frame.area } })
             };
 
             versions.set(name, version);
@@ -124,6 +141,7 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
 
             const text = [
                 `Rendered "${name}" v${version} in the chat (compiled in ${result.ms} ms).`,
+                ...(frame === undefined ? [] : [`Shown in place of ${describeNode(frame.node)} of the frame ${frame.name}.`]),
                 ...(view.hints.length > 0 ? ['Hints:', ...view.hints.map(hintLine)] : []),
                 ...(parts.template === undefined
                     ? [

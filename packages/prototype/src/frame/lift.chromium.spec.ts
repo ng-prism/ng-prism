@@ -259,7 +259,7 @@ describe('the frame browser', () => {
         expect(structure).not.toMatch(/candidate-12345|data-|href|src|alt|title|aria-/);
     });
 
-    it('names a frame after its path, so that what the store lists holds no page data either', () => {
+    it('names a frame after the component of its route, so that what the store lists holds no page data either', () => {
         const store = createFrameStore(workDir.frames);
         const name = store.save(frame);
 
@@ -267,7 +267,8 @@ describe('the frame browser', () => {
 
         const listed = JSON.stringify(store.list());
 
-        expect(name).toBe('Candidates · Profile');
+        expect(name).toBe('Candidate Page');
+        expect(listed).not.toContain('candidates');
         for (const data of PAGE_DATA) expect(listed).not.toContain(data);
     });
 

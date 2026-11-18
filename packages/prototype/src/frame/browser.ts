@@ -28,7 +28,8 @@ const MISSING_BROWSER =
 /**
  * The window the designer takes frames in: a visible Chrome with its own profile in `.ng-prism/prototype/browser/`,
  * which keeps a login from one session to the next, and the guide bar at the top of each page (guide-bar.ts). Its
- * button lifts the page (lift.ts) and hands the frame to the `onTake` listeners; the bar then says how it went.
+ * button lifts the page (lift.ts) and hands the frame to the `onTake` listeners; the bar then says how it went, and a
+ * take that failed is said on stderr too, in one line.
  *
  * `launch` opens the browser with the profile; the default is {@link launchChrome}.
  */
@@ -49,7 +50,8 @@ export function createFrameBrowser(input: { workDir: WorkDir; config: PrototypeC
             }
         });
         try {
-            await started.exposeBinding(GUIDE_BAR.binding, ({ page }) => take(page));
+            // The binding is exposed to every frame of a page: an iframe of it (a third party's, say) must not take it.
+            await started.exposeBinding(GUIDE_BAR.binding, ({ page, frame }) => (frame === page.mainFrame() ? take(page) : undefined));
             await started.addInitScript(guideBar, GUIDE_BAR);
         } catch (error) {
             await started.close().catch(() => undefined);
@@ -72,6 +74,8 @@ export function createFrameBrowser(input: { workDir: WorkDir; config: PrototypeC
         } catch (error) {
             const message = `This page could not be taken: ${error instanceof Error ? error.message : String(error)}`;
 
+            // For the log of the chat client as well (stdout belongs to the protocol): a listener that cannot store the frame, say.
+            process.stderr.write(`ng-prism-prototype: ${message.replace(/\s*[\r\n]+\s*/g, ' ')}\n`);
             await page.evaluate(showGuide, { control: GUIDE_BAR.control, message }).catch(() => undefined);
         } finally {
             taking = false;

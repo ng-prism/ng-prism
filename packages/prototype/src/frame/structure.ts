@@ -1,38 +1,10 @@
 /// <reference lib="dom" />
+import type { FrameLandmark, FrameNode, FrameStructure } from '../shared/frame-structure.js';
 import type { RedactRule } from '../shared/prototype-config.types.js';
 import type { redactText as RedactText } from './redact.js';
 
-/** A landmark of the page, from an element's role or its tag (`<nav>` is `navigation`). */
-export type FrameLandmark = 'banner' | 'navigation' | 'main' | 'complementary' | 'contentinfo' | 'search' | 'form' | 'region';
-
-/**
- * An element of a lifted page, as the model sees it: what it is and how large, never what it says. Of its attributes
- * only `class` and `role`; no text, no image, no other attribute value.
- */
-export interface FrameNode {
-    /** The element's `data-ngp-id` in the frame's HTML (`n42`): what an area of the frame is named by. */
-    id: string;
-    /** The element's tag, a component's selector for a component (`app-candidate-card`). */
-    tag: string;
-    /** An explicit ARIA role, one of the roles ARIA knows. */
-    role?: string;
-    landmark?: FrameLandmark;
-    heading?: 1 | 2 | 3 | 4 | 5 | 6;
-    /** At most five of its classes, without Angular's own (`ng-star-inserted`, `ng-valid`, …). */
-    classes?: string[];
-    /** Its size at the width of 1280 px, in CSS px. */
-    size: { width: number; height: number };
-    /** A `<router-outlet>`: the element after it is the content of the route. */
-    outlet?: true;
-    children?: FrameNode[];
-}
-
-/** The elements of a lifted page that can be seen, at 1280 px: `body` at the root. */
-export interface FrameStructure {
-    root: FrameNode;
-    /** Set when nodes were left out to stay within the limit, the deepest first. */
-    truncated?: true;
-}
+// The types live in shared/, where the view takes them from too.
+export type { FrameLandmark, FrameNode, FrameStructure };
 
 /** What `describeStructure` needs to know; all of it plain data, as it is sent into the page. */
 export interface StructureOptions {

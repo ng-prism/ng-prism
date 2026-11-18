@@ -128,7 +128,10 @@ describe('createPrototypeServer', () => {
         expect(tool('render_prototype')._meta).toEqual({ ui: { resourceUri: 'ui://ng-prism/prototype.html' }, 'ui/resourceUri': 'ui://ng-prism/prototype.html' });
         expect(tool('get_prototype_bundle')._meta).toMatchObject({ ui: { visibility: ['app'] } });
         expect(names).toEqual(expect.arrayContaining(['list_libraries', 'search', 'get_component', 'get_guide', 'check_template', 'get_tokens']));
-        expect(Object.keys(tool('render_prototype').inputSchema.properties ?? {})).toEqual(['title', 'source']);
+        expect(names).toEqual(
+            expect.arrayContaining(['open_frame_browser', 'list_frames', 'show_frame', 'get_frame_structure', 'select_frame_area', 'get_frame', 'save_frame_area'])
+        );
+        expect(Object.keys(tool('render_prototype').inputSchema.properties ?? {})).toEqual(['title', 'source', 'frame']);
         expect(tool('get_prototype_bundle').inputSchema).toMatchObject({ required: ['id', 'session'] });
     });
 
@@ -144,6 +147,15 @@ describe('createPrototypeServer', () => {
         expect(instructions).toContain('export const providers');
         expect(instructions).toContain('render_prototype');
         expect(instructions).toContain('get_tokens');
+    });
+
+    it('explains frames in its instructions: how the designer takes one, and that the model never sees the page', () => {
+        const instructions = client.getInstructions() ?? '';
+
+        for (const tool of ['open_frame_browser', 'list_frames', 'show_frame', 'get_frame_structure', 'select_frame_area']) expect(instructions).toContain(tool);
+        expect(instructions).toContain('Take this page');
+        expect(instructions).toMatch(/`frame`/);
+        expect(instructions).toMatch(/never see/);
     });
 
     it('serves the view as an MCP app with the runtime inside', async () => {

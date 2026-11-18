@@ -3,6 +3,7 @@ import { createServer, type DiscoveredCatalog, findCatalogs } from '@ng-prism/mc
 import { PrototypeSetupError, readAngularProject } from './app/angular-project.js';
 import { prototypeInstructions } from './instructions.js';
 import { prepare, type Prepared, preparing, setupFailure } from './prepare.js';
+import { registerFrameTools } from './tools/frame-tools.js';
 import { registerPrototypeTools } from './tools/render-prototype.js';
 import { unavailableViewHtml, VIEW_MIME, VIEW_URI, viewHtml } from './view-html.js';
 
@@ -22,13 +23,14 @@ export interface PrototypeServerOptions {
 
 /**
  * The MCP server of the prototypes, not yet attached to a transport: the catalog tools of `@ng-prism/mcp`, with the
- * app's own catalog as the source `app` beside the libraries, `render_prototype` and the view it shows its result in.
+ * app's own catalog as the source `app` beside the libraries, `render_prototype` and the view it shows its result in,
+ * and the tools of the frames, pages of the app that a prototype is shown in (frame-tools.ts).
  *
  * It returns before the app is prepared (see `prepare`), which takes seconds and on a large app longer than a client
- * waits for a server to start: the catalog tools answer at once, and the prototype tools and the view wait for the
- * preparation. When it fails, they answer with what keeps it from working, and the catalog tools go on; the next
- * prototype tool call or read of the view prepares the app again (see `preparing`), so a fix in the app's files needs no
- * restart.
+ * waits for a server to start: the catalog tools answer at once, and the prototype and frame tools and the view wait
+ * for the preparation. When it fails, they answer with what keeps it from working, and the catalog tools go on; the
+ * next prototype tool call or read of the view prepares the app again (see `preparing`), so a fix in the app's files
+ * needs no restart. The Chrome of the frames is closed with the server.
  *
  * @experimental Experimental until 23.0.0: the tools and their answers may change in a 22.x minor release.
  */
@@ -73,6 +75,7 @@ export async function createPrototypeServer({ root, project, version }: Prototyp
         }
     );
     registerPrototypeTools(server, { ready: () => preparation.ready(), catalogs: () => [...appCatalogs(), ...findCatalogs(appRoot).catalogs] });
+    registerFrameTools(server, { ready: () => preparation.ready() });
     return server;
 }
 

@@ -1,6 +1,6 @@
 /**
  * What the prototype server tells the agent after the instructions of the catalog tools: the app as a source of
- * components, and how a prototype is made.
+ * components, how a prototype is made, and how it is shown inside a page of the app (a frame).
  *
  * The catalog tools build their part once, at the start, from the catalogs found then; the app is scanned in the
  * background and comes later, so that part may say no catalog was found. This part therefore describes the app as a
@@ -20,6 +20,12 @@ export function prototypeInstructions(app: string | undefined): string {
         '2. Write one TypeScript file: a standalone component exported as default (`export default class …`), with `template` and `styles` written inline, so that the server can check them. Import library components from the import path their catalog gives, app components by their `importPath`. Keep state local: signals, a form, setTimeout for a request.',
         "3. Mocks of services for this one prototype go into `export const providers = [...]` in the same file; the app's global setup (ng-prism.prototype.ts) and the setup of the libraries come by themselves.",
         '4. Call `render_prototype` with the file as `source` and a short `title`; give a new version of the same screen the same title.',
-        '5. When it does not compile, the result lists the errors with their lines: fix them and call again. When it renders, apply the hints that fit (a design token instead of a hard value, a finding of the template check) and tell the designer which parts are mocks.'
+        '5. When it does not compile, the result lists the errors with their lines: fix them and call again. When it renders, apply the hints that fit (a design token instead of a hard value, a finding of the template check) and tell the designer which parts are mocks.',
+        '',
+        'A prototype can also be shown inside a page of the running app, a frame, in place of an area of it (the content of the route, say):',
+        '1. `open_frame_browser` opens Chrome at the app (`frame.url` of ng-prism.prototype.ts, or a `url` you pass). The designer logs in, opens the page, sets it up and clicks "Take this page"; once they say so, `list_frames` lists the frame by name.',
+        '2. `show_frame` shows the frame in the chat with the suggested area outlined. The designer picks another area there, or tells you which one: find it in `get_frame_structure` and save it with `select_frame_area`.',
+        '3. `render_prototype` with `frame` set to the name shows the prototype in place of that area. A component tag in the structure (`app-candidate-card`) is a component of the app, which the catalog tools find.',
+        'You never see the page itself: no text, no images, no address, only its structure (tags, landmarks, headings, classes, sizes). Ask the designer when you need to know what the page shows.'
     ].join('\n');
 }

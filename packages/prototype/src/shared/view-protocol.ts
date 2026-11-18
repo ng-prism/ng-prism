@@ -1,13 +1,17 @@
 /**
  * What the server and the view of the chat hand each other: the structured content of a tool that shows something in
- * the view (`render_prototype`), and the answers of the tools that only the view calls (`get_prototype_bundle`). The
- * server and the view both import this file, so it imports nothing.
+ * the view (`render_prototype`, `show_frame`), and the answers of the tools that only the view calls
+ * (`get_prototype_bundle`, `get_frame`). The server and the view both import this file, so it imports nothing but the
+ * other files of shared/, which import nothing.
  *
- * The model sees the structured content of `render_prototype` too, so `PrototypeView` holds no code: the view asks for
- * the bundle, which can be megabytes, with `get_prototype_bundle`, which the model does not see.
+ * The model sees the structured content of `render_prototype` and `show_frame` too, so `PrototypeView` holds no code
+ * and neither of them anything of a frame but its name and the ids of areas: the view asks for the bundle, which can be
+ * megabytes, with `get_prototype_bundle`, and for the page of a frame, which shows real data, with `get_frame`; the
+ * model sees neither.
  *
  * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
  */
+import type { FrameStructure } from './frame-structure.js';
 
 /** What the server tells next to a compiled prototype, beyond the compiler's errors. */
 export interface Hint {
@@ -38,15 +42,41 @@ export interface PrototypeView {
     mocks: string[];
     /** The version of the app layer that the bundle takes the app's code from (see `PrototypeBundle.layer`). */
     layer: string;
-    /** The frame the prototype is shown in, and the area of it the prototype replaces. */
+    /**
+     * The frame the prototype is shown in (`render_prototype` with `frame`), and the area of it the prototype replaces:
+     * the id of a node of its structure, the one chosen for the frame, else the one the server suggests. The view gets
+     * the frame with `get_frame`.
+     */
     frame?: { name: string; area: string };
 }
 
-/** The structured content of a tool that shows a frame to pick an area of. */
+/** The structured content of `show_frame`, which shows a frame to pick an area of. The view gets the frame with `get_frame`. */
 export interface FrameView {
     mode: 'frame';
     name: string;
-    /** The area the server suggests. */
+    /** The area the server suggests, the content of the route: the id of a node of the frame's structure. */
+    suggested: string;
+}
+
+/**
+ * The structured content of `get_frame`, which only the view calls: the page the designer took, at each width, with the
+ * real data it shows (redacted by the config's rules only). The model never sees it.
+ */
+export interface FrameContent {
+    name: string;
+    /** The address the page was taken at, without query and hash, an id in the path as `:id`; a slug or other id may be left. */
+    url: string;
+    /**
+     * The page at each width of the view, widest first. `html` is one element, `div.ngp-frame`, whose elements carry
+     * their id in `data-ngp-id` (one that only a narrower width adds has none); `css` is scoped under `.ngp-frame`. No
+     * scripts; images and fonts are inline.
+     */
+    widths: { width: number; html: string; css: string }[];
+    /** The nodes an area can be: the parent of an area and its children are the areas next to it in size. */
+    structure: FrameStructure;
+    /** The area a prototype replaces: the one chosen for the frame, else `suggested`. */
+    area: string;
+    /** The area the server suggests, the content of the route. */
     suggested: string;
 }
 

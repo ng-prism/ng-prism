@@ -1,7 +1,52 @@
 import type { BrowserContext, BrowserType } from 'playwright-core';
-import { launchChrome } from './browser.js';
+import type { WorkDir } from '../app/work-dir.js';
+import { createFrameBrowser, launchChrome } from './browser.js';
+import { GUIDE_BAR, showGuide } from './guide-bar.js';
 
 type Launch = BrowserType['launchPersistentContext'];
+
+/** What `exposeBinding` hands the binding: the page and the frame of the document that called it. */
+interface BindingSource {
+    context: unknown;
+    page: unknown;
+    frame: unknown;
+}
+
+/**
+ * A browser context with one page, as far as `createFrameBrowser` uses it, and the binding the guide bar calls. The
+ * page cannot be lifted: `context()`, the first thing a lift asks for, throws an error of two lines.
+ */
+function fakeContext(): { context: BrowserContext; page: { context: jest.Mock; evaluate: jest.Mock }; mainFrame: object; call(frame: unknown): Promise<unknown> } {
+    let binding: ((source: BindingSource) => unknown) | undefined;
+    const mainFrame = {};
+    const page = {
+        url: () => 'about:blank',
+        mainFrame: () => mainFrame,
+        bringToFront: async () => undefined,
+        evaluate: jest.fn(async () => undefined),
+        context: jest.fn(() => {
+            throw new Error('The page went away.\nTarget closed');
+        })
+    };
+    const context = {
+        on: () => context,
+        exposeBinding: async (_name: string, callback: (source: BindingSource) => unknown) => {
+            binding = callback;
+        },
+        addInitScript: async () => undefined,
+        pages: () => [page],
+        close: async () => undefined
+    };
+
+    return {
+        context: context as unknown as BrowserContext,
+        page,
+        mainFrame,
+        call: async (frame) => binding?.({ context, page, frame })
+    };
+}
+
+const WORK_DIR: WorkDir = { base: '/app/.ng-prism/prototype', work: '', cache: '', frames: '', browser: '/app/.ng-prism/prototype/browser' };
 
 /** A `chromium` whose `launchPersistentContext` answers each call with the next of `results`: a context, or an error. */
 function fakeChromium(...results: (string | Error)[]): { chromium: Pick<BrowserType, 'launchPersistentContext'>; calls: Parameters<Launch>[] } {
@@ -52,5 +97,54 @@ describe('launchChrome', () => {
 
         await expect(launchChrome('/profile', chromium)).rejects.toBe(inUse);
         expect(calls).toHaveLength(1);
+    });
+});
+
+describe('createFrameBrowser', () => {
+    let stderr: jest.SpyInstance;
+
+    beforeEach(() => {
+        stderr = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    });
+
+    afterEach(() => {
+        stderr.mockRestore();
+    });
+
+    async function opened(): Promise<ReturnType<typeof fakeContext>> {
+        const fake = fakeContext();
+        const browser = createFrameBrowser({
+            workDir: WORK_DIR,
+            config: { hasProviders: false, frame: { redact: [] }, scan: { exclude: [] } },
+            launch: async () => fake.context
+        });
+
+        await browser.open();
+        // The guide bar went into the page that was open before the init script.
+        fake.page.evaluate.mockClear();
+        return fake;
+    }
+
+    it('takes a page only when the page itself calls, not a frame inside it', async () => {
+        const fake = await opened();
+
+        // An iframe of the page, a third party's say, cannot start a take.
+        await fake.call({});
+        expect(fake.page.context).not.toHaveBeenCalled();
+        expect(fake.page.evaluate).not.toHaveBeenCalled();
+
+        await fake.call(fake.mainFrame);
+        expect(fake.page.context).toHaveBeenCalled();
+    });
+
+    it('says why a take failed in the guide bar, and on stderr in one line', async () => {
+        const fake = await opened();
+
+        await fake.call(fake.mainFrame);
+        expect(fake.page.evaluate).toHaveBeenCalledWith(showGuide, {
+            control: GUIDE_BAR.control,
+            message: 'This page could not be taken: The page went away.\nTarget closed'
+        });
+        expect(stderr.mock.calls).toEqual([['ng-prism-prototype: This page could not be taken: The page went away. Target closed\n']]);
     });
 });

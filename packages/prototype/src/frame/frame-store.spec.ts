@@ -14,8 +14,11 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
 });
 
-/** A frame as the lift hands it over, taken at `url`. */
-function frame(url: string, takenAt = '2026-11-18T10:00:00.000Z'): LiftedFrame {
+/**
+ * A frame as the lift hands it over, taken at `url`: its `main` holds a router-outlet and the component of the route,
+ * `routed`, or nothing when `routed` is `null`.
+ */
+function frame(url: string, { takenAt = '2026-11-18T10:00:00.000Z', routed = 'app-candidate-page' }: { takenAt?: string; routed?: string | null } = {}): LiftedFrame {
     return {
         url,
         takenAt,
@@ -29,7 +32,20 @@ function frame(url: string, takenAt = '2026-11-18T10:00:00.000Z'): LiftedFrame {
                 id: 'n1',
                 tag: 'body',
                 size: { width: 1280, height: 900 },
-                children: [{ id: 'n2', tag: 'main', landmark: 'main', size: { width: 1280, height: 800 } }]
+                children: [
+                    {
+                        id: 'n2',
+                        tag: 'main',
+                        landmark: 'main',
+                        size: { width: 1280, height: 800 },
+                        ...(routed !== null && {
+                            children: [
+                                { id: 'n3', tag: 'router-outlet', size: { width: 0, height: 0 }, outlet: true as const },
+                                { id: 'n4', tag: routed, size: { width: 1280, height: 800 } }
+                            ]
+                        })
+                    }
+                ]
             }
         },
         dropped: { images: 1, fonts: 0 }
@@ -37,29 +53,40 @@ function frame(url: string, takenAt = '2026-11-18T10:00:00.000Z'): LiftedFrame {
 }
 
 describe('createFrameStore', () => {
-    it('names a frame after its path and keeps names unique', () => {
+    it('names a frame after the component of its route and keeps names unique', () => {
         const store = createFrameStore(dir);
+        const taken = frame('https://staging.example.com/candidates/:id/profile', { routed: 'app-candidate-detail-page' });
 
-        expect(store.save(frame('https://staging.example.com/candidates/:id/profile'))).toBe('Candidates · Profile');
-        expect(store.save(frame('https://staging.example.com/candidates/:id/profile'))).toBe('Candidates · Profile 2');
-        expect(store.save(frame('https://staging.example.com/candidates/:id/profile'))).toBe('Candidates · Profile 3');
+        expect(store.save(taken)).toBe('Candidate Detail Page');
+        expect(store.save(taken)).toBe('Candidate Detail Page 2');
+        expect(store.save(taken)).toBe('Candidate Detail Page 3');
     });
 
-    it('makes words of the segments and calls the root Home', () => {
+    it('calls a frame Page when the area it suggests is no component', () => {
         const store = createFrameStore(dir);
 
-        expect(store.save(frame('https://app.example.com/job-ads/:id/edit_form'))).toBe('Job Ads · Edit Form');
-        expect(store.save(frame('https://app.example.com/caf%C3%A9'))).toBe('Café');
-        expect(store.save(frame('https://app.example.com/'))).toBe('Home');
+        expect(store.save(frame('https://app.example.com/', { routed: null }))).toBe('Page');
+        expect(store.save(frame('https://app.example.com/jobs', { routed: 'section' }))).toBe('Page 2');
+    });
+
+    it('never names a frame after its address, which can hold a name or an id that masking keeps', () => {
+        const store = createFrameStore(dir);
+        const names = [
+            'https://staging.example.com/candidates/max-mustermann',
+            'https://staging.example.com/candidates/cand_8f3K2xQ',
+            'https://staging.example.com/people/Max%20Mustermann'
+        ].map((url) => store.save(frame(url)));
+
+        expect(names).toEqual(['Candidate Page', 'Candidate Page 2', 'Candidate Page 3']);
+        expect(JSON.stringify(store.list())).not.toMatch(/max|Mustermann|cand_8f3K2xQ|candidates|people/i);
     });
 
     it('masks what it stores, even a url that came unmasked', () => {
         const store = createFrameStore(dir);
         const name = store.save(frame('https://staging.example.com/candidates/12345/profile?name=Max#cv'));
 
-        expect(name).toBe('Candidates · Profile');
-        expect(store.list()[0].url).toBe('https://staging.example.com/candidates/:id/profile');
         expect(store.read(name)?.url).toBe('https://staging.example.com/candidates/:id/profile');
+        expect(readFileSync(join(dir, 'candidate-page', 'frame.json'), 'utf-8')).not.toMatch(/12345|Max|#cv/);
     });
 
     it('keeps each frame in a folder: frame.json and the html of each width', () => {
@@ -67,7 +94,7 @@ describe('createFrameStore', () => {
 
         store.save(frame('https://app.example.com/candidates/:id/profile'));
 
-        const folder = join(dir, 'candidates-profile');
+        const folder = join(dir, 'candidate-page');
 
         expect(existsSync(join(folder, 'frame.json'))).toBe(true);
         expect(readFileSync(join(folder, '1280.html'), 'utf-8')).toContain('<main data-ngp-id="n2">');
@@ -83,15 +110,15 @@ describe('createFrameStore', () => {
         expect(store.read('Nothing')).toBeUndefined();
     });
 
-    it('lists the frames, the latest first, with the url and time they were taken', () => {
+    it('lists the frames, the latest first, with the time they were taken and without their address', () => {
         const store = createFrameStore(dir);
 
-        store.save(frame('https://app.example.com/candidates', '2026-11-18T09:00:00.000Z'));
-        store.save(frame('https://app.example.com/jobs', '2026-11-18T11:00:00.000Z'));
+        store.save(frame('https://app.example.com/candidates', { takenAt: '2026-11-18T09:00:00.000Z', routed: 'app-candidates-page' }));
+        store.save(frame('https://app.example.com/jobs', { takenAt: '2026-11-18T11:00:00.000Z', routed: 'app-jobs-page' }));
 
         expect(store.list()).toEqual([
-            { name: 'Jobs', url: 'https://app.example.com/jobs', takenAt: '2026-11-18T11:00:00.000Z' },
-            { name: 'Candidates', url: 'https://app.example.com/candidates', takenAt: '2026-11-18T09:00:00.000Z' }
+            { name: 'Jobs Page', takenAt: '2026-11-18T11:00:00.000Z' },
+            { name: 'Candidates Page', takenAt: '2026-11-18T09:00:00.000Z' }
         ]);
     });
 
