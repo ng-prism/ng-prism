@@ -61,7 +61,8 @@ export function liftPageScript(input: LiftPageInput): string {
  *    `noscript`, `template`, `style`, `link`, comments, event handlers and Angular's `ng-reflect-*`.
  * 4. Redacts the clone, before anything of it leaves the page: `selector` rules replace the text of the elements they
  *    match in the live page, `pattern` rules the text and the attributes `alt`, `title`, `placeholder`, `value` and
- *    `aria-label` (and `aria-description`, `aria-valuetext`). The live page is not changed.
+ *    `aria-label` (and `aria-description`, `aria-valuetext`). The live page is not changed. A `selector` that does not
+ *    parse fails the lift before anything else, with an error that names it: it would redact nothing.
  * 5. Gives back the clone as the frame's root element: a `div.ngp-frame` with the classes and attributes of `html` and
  *    `body`, which the scoped CSS names as the root.
  *
@@ -80,6 +81,17 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
     const selectors = input.redact.filter((rule): rule is { selector: string; replacement: string } => 'selector' in rule);
     const assets: PageAsset[] = [];
     const assetIndex = new Map<string, number>();
+
+    // A rule that is no selector would match nothing and let its text through: such a page is not taken at all.
+    for (const rule of selectors) {
+        try {
+            document.createDocumentFragment().querySelector(rule.selector);
+        } catch {
+            throw new Error(
+                `The redaction rule { selector: ${JSON.stringify(rule.selector)} } is no valid CSS selector, so the page is not taken: fix it in the frame.redact of ng-prism.prototype.ts.`
+            );
+        }
+    }
 
     const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -140,14 +152,10 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
     const marked: Element[] = [];
 
     selectors.forEach((rule, index) => {
-        let matches: Element[] = [];
+        // Each selector parses (checked above).
+        const matches = Array.from(document.body.querySelectorAll(rule.selector));
 
-        try {
-            matches = Array.from(document.body.querySelectorAll(rule.selector));
-            if (document.body.matches(rule.selector)) matches.push(document.body);
-        } catch {
-            matches = [];
-        }
+        if (document.body.matches(rule.selector)) matches.push(document.body);
         for (const element of matches) {
             element.setAttribute(REDACT_MARK, String(index));
             marked.push(element);

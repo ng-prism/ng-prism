@@ -9,7 +9,7 @@ import { prepareWorkDir, type WorkDir } from '../app/work-dir.js';
 import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
 import { createFrameBrowser, type FrameBrowser } from './browser.js';
 import { createFrameStore } from './frame-store.js';
-import type { LiftedPage } from './lift-page.js';
+import { type LiftedPage, liftPageScript } from './lift-page.js';
 import type { LiftedFrame } from './lift.js';
 import type { FrameNode } from './structure.js';
 
@@ -363,6 +363,16 @@ describe('the frame browser', () => {
         expect(lifted.html).toMatch(/<h1 class="candidate-name" data-ngp-id="n\d+">Name<\/h1>/);
         expect(lifted.structure?.root.tag).toBe('body');
         expect(await page.locator('#ng-prism-guide').count()).toBe(1);
+    });
+
+    it('lifts nothing with a selector rule that is no selector, and names the rule, so that no text escapes it', async () => {
+        const redact = [...REDACT, { selector: '.secret-id[', replacement: 'Candidate ID' }];
+
+        await expect(page.evaluate(liftPageScript({ first: true, redact, foreignSheets: {}, guideId: 'ng-prism-guide', idAttribute: 'data-ngp-id' }))).rejects.toThrow(
+            'The redaction rule { selector: ".secret-id[" } is no valid CSS selector, so the page is not taken: fix it in the frame.redact of ng-prism.prototype.ts.'
+        );
+        // Refused before the page got its ids.
+        expect(await page.locator('[data-ngp-id]').count()).toBe(0);
     });
 
     it('closes', async () => {
