@@ -19,8 +19,8 @@ export interface ServerOptions {
     name?: string;
     /**
      * Catalogs that do not come from discovery, such as that of the app's own components (`source: 'app'`). Every tool
-     * and the instructions put them before the catalogs found in `root`, and ask for them on every call, so that a
-     * catalog that changes is seen.
+     * puts them before the catalogs found in `root` and asks for them on every call, so that a catalog that changes or
+     * arrives later is seen. The instructions are built once, when the server is created, from what this gives then.
      */
     extraCatalogs?: () => DiscoveredCatalog[];
     /** Text appended to the generated instructions, after a blank line, for what a server with more tools tells the agent. */
