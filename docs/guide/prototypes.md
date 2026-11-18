@@ -162,7 +162,9 @@ You can also tell Claude in words which part you mean, such as "the list on the 
 Ask for a prototype in the frame: **"Render the new filter bar in the Candidates Page frame."** The view shows the page with the area emptied and the prototype in its place, live as always.
 
 - **Frame** in the bar hides the page and shows the prototype alone, and shows the page again. The prototype keeps its state.
-- **Desktop, Tablet and Mobile** show the page as it was taken at that width, with the prototype in it. The stage is 800 px high at each width, the height of the window the page was taken in.
+- **Desktop, Tablet and Mobile** show the page as it was taken at that width, with the prototype in it. The stage is 800 px high at each width, the height of the window the page was taken in. A width whose page does not show the area, such as a sidebar that the narrow page hides, shows the prototype alone, and **Frame** is off there.
+- An area that shows nothing inside it, such as an image or a field, gives its place to a box of its size, which holds the prototype.
+- If the frame cannot be loaded, the prototype shows alone, and the bar says why.
 - The page around the prototype is a copy without scripts: nothing on it reacts, and its links lead nowhere.
 
 ### What Claude sees of a frame
@@ -175,13 +177,13 @@ The page itself goes to the view in the chat, and only after the redaction that 
 
 A frame is a copy, and some things do not survive it:
 
-- **Content in a shadow DOM**, which some web components keep their content in, is not taken: such a component stays empty. Angular's own components are not affected.
+- **Content in a shadow DOM**, which some web components keep their content in, is not taken: such a component stays empty. Angular components are not affected, unless they use `ViewEncapsulation.ShadowDom`.
 - **Images from `blob:` addresses** and **icons from an external SVG sprite** (`<use href="/sprite.svg#check">`) are missing. Icon fonts and inline SVG work.
 - **Large images and fonts** are left out: an image over 256 KiB, a font over 512 KiB, and the largest images of a width that weighs more than 6 MiB. An image shows as a grey box, and text without its font in a system font.
 - **`@import` inside a stylesheet from another domain** is not followed.
 - **A menu that only opens on hover**, in CSS alone, closes when you move the pointer to the bar to take the page. Open it with a click if it has one.
 - **An `iframe`, `canvas`, `video`, `embed` or `object`** is an empty box of its size.
-- **Sizes in `rem`** are measured against the font size of the stage's root element, 16 px, not against the one of the app's page. A page that sets `html { font-size: 62.5% }` looks larger in the frame.
+- **Sizes in `rem`** are measured against the font size of the stage's root element, not against the one of the app's page. While you pick an area, the stage loads none of the app's styles and its root has the browser's 16 px, so a page that sets `html { font-size: 62.5% }` looks larger there. Around a prototype, the stage's root has the size that the app's global styles give it (the `styles` of `ng-prism.prototype.ts`), and the page looks as in the app as long as those are the styles the page has.
 - **`@scope` rules** of the page are not limited to the frame: they also reach a prototype in it where their scope matches.
 - **Fonts as `data:` URLs** need a host that allows them, as for prototypes, see [Limits](#limits).
 

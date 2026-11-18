@@ -50,7 +50,7 @@ export default {
 
 The server reads `styles`, `frame` and `scan` without running the file, so they have to be literal values; `providers` is compiled with the prototype and may be any code. Every field is in [PrototypeConfig](https://ng-prism.github.io/ng-prism/#/api/prototype-config).
 
-- For frames, the server opens a visible Chrome window: the installed Google Chrome, else Playwright's Chromium, which `npx playwright-core install chromium` in the app downloads. The model never sees a frame's page, only its structure (tags, roles, landmarks, heading levels, classes and sizes).
+For frames, the server opens a visible Chrome window: the installed Google Chrome, else Playwright's Chromium, which `npx playwright-core install chromium` in the app downloads. The model never sees a frame's page, only its structure (tags, roles, landmarks, heading levels, classes and sizes).
 
 Everything the server writes goes to `.ng-prism/prototype/` in the app, together with a `.gitignore` that keeps the whole `.ng-prism/` folder out of the repository. The server answers at once and prepares the app in the background, and a failed preparation is tried again by the next request, so fixing the app's files needs no restart.
 
