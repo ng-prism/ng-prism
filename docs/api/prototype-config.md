@@ -73,7 +73,7 @@ The file is compiled with each prototype, so it may import the app's own code. A
 
 **Type** `string[]` · **Default** the `styles` of the build target of the application in `angular.json`
 
-The global stylesheets of the prototypes: paths relative to the app root, with forward slashes. Setting it **replaces** the build target's list, and `styles: []` loads none of the app's own. A stylesheet that the build target loads with `inject: false` is no part of the default, since the page does not load it either.
+The global stylesheets of the prototypes: paths relative to the app root, with forward slashes, or, as in `angular.json`, a file of a package such as `@angular/material/prebuilt-themes/azure-blue.css`, found in the `node_modules` of the app, or through the `exports` of the package, when no file has that path below the app root. Setting it **replaces** the build target's list, and `styles: []` loads none of the app's own. A stylesheet that the build target loads with `inject: false` is no part of the default, since the page does not load it either.
 
 Stylesheets are loaded after those of the libraries (the `styles` of each catalog), in the order given:
 
