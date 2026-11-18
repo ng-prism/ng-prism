@@ -24,6 +24,28 @@
                     "NODE_OPTIONS": "--experimental-vm-modules --disable-warning=ExperimentalWarning"
                 }
             }
+        },
+        "test-chromium": {
+            "executor": "nx:run-commands",
+            "dependsOn": ["build"],
+            "options": {
+                "cwd": "packages/prototype",
+                "command": "jest --config jest.chromium.config.cjs",
+                "env": {
+                    "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node10\",\"module\":\"commonjs\",\"customConditions\":null}",
+                    "NODE_OPTIONS": "--experimental-vm-modules --disable-warning=ExperimentalWarning"
+                }
+            },
+            "inputs": ["default", "^default", { "runtime": "node -p process.platform" }],
+            "cache": true
+        },
+        "typecheck": {
+            "executor": "nx:run-commands",
+            "options": {
+                "command": "node_modules/.bin/tsc --project packages/prototype/tsconfig.view.json"
+            },
+            "inputs": ["default"],
+            "cache": true
         }
     }
 }

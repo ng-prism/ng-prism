@@ -1,0 +1,25 @@
+/* The stage's own styles, before those of the runtime (the libraries' and the app's global styles) and the prototype's.
+   A mock is a part the model rebuilt because the app does not export it: marked, so that nobody takes it for the real one. */
+[data-prism-mock] {
+    position: relative;
+    outline: 2px dashed #d0219c;
+    outline-offset: 2px;
+}
+
+[data-prism-mock]::before {
+    position: absolute;
+    top: -10px;
+    right: 6px;
+    z-index: 2147483647;
+    padding: 0 6px;
+    font:
+        600 10px/16px system-ui,
+        sans-serif;
+    color: #fff;
+    letter-spacing: normal;
+    white-space: nowrap;
+    pointer-events: none;
+    content: 'Mock · ' attr(data-prism-mock);
+    background: #d0219c;
+    border-radius: 3px;
+}
