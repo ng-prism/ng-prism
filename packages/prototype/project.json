@@ -8,7 +8,8 @@
                 "commands": [
                     "node packages/prototype/scripts/clean-dist.mjs",
                     "node_modules/.bin/ngc --project packages/prototype/tsconfig.lib.json",
-                    "node packages/prototype/scripts/bundle-dist.mjs"
+                    "node packages/prototype/scripts/bundle-dist.mjs",
+                    "node packages/prototype/scripts/build-view.mjs"
                 ],
                 "parallel": false
             },
@@ -16,7 +17,7 @@
             "outputs": ["{projectRoot}/dist"]
         },
         "test": {
-            "dependsOn": ["ng-prism:build", "mcp:build"],
+            "dependsOn": ["build"],
             "options": {
                 "env": {
                     "TS_NODE_COMPILER_OPTIONS": "{\"moduleResolution\":\"node10\",\"module\":\"commonjs\",\"customConditions\":null}",

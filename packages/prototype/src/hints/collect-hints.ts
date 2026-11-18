@@ -1,16 +1,11 @@
 import { checkTemplateTool, type DiscoveredCatalog, type TokenHit } from '@ng-prism/mcp';
 import type { CompilerMessage } from '../compile/diagnostics.js';
+import type { Hint } from '../shared/view-protocol.js';
 import type { PrototypeParts } from './prototype-parts.js';
 import { tokenHints } from './token-hints.js';
 
-/** What the server tells next to a compiled prototype, beyond the compiler's errors. */
-export interface Hint {
-    /** `token`: a hard value equals a design token. `template`: a finding of the template check. `compiler`: a warning of the compiler. */
-    kind: 'token' | 'template' | 'compiler';
-    message: string;
-    /** The line in the prototype's file, from 1; for a token the one where the styles begin. Not set when it is not known. */
-    line?: number;
-}
+// The view shows the hints, so their type lives with what the server hands the view.
+export type { Hint } from '../shared/view-protocol.js';
 
 /**
  * The hints for a prototype that compiled: the findings of the template check first, since they are the ones that name

@@ -1,0 +1,11 @@
+body {
+    margin: 0;
+    font:
+        13px/1.5 system-ui,
+        sans-serif;
+}
+
+.prism-view-title {
+    padding: 8px 12px;
+    margin: 0;
+}
