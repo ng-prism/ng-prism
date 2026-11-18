@@ -33,6 +33,13 @@ describe('package.json of @ng-prism/prototype', () => {
         expect(own.peerDependencies?.['@angular/compiler-cli']).toBe('>=20.0.0');
     });
 
+    it("declares @angular/compiler, which the bundled scan of the app's components imports, as a peer like the core does", () => {
+        const core = readJson(join(__dirname, '..', '..', 'ng-prism', 'package.json'));
+
+        expect(own.peerDependencies?.['@angular/compiler']).toBe('>=20.0.0');
+        expect(core.peerDependencies?.['@angular/compiler']).toBe(own.peerDependencies?.['@angular/compiler']);
+    });
+
     it('lists what the view imports under dependencies, where the declared-deps check looks', () => {
         expect(own.dependencies?.['@modelcontextprotocol/ext-apps']).toBeDefined();
         expect(own.devDependencies?.['@modelcontextprotocol/ext-apps']).toBeUndefined();

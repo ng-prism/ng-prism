@@ -48,6 +48,7 @@
         "zod": "^4"
     },
     "peerDependencies": {
+        "@angular/compiler": ">=20.0.0",
         "@angular/compiler-cli": ">=20.0.0",
         "@angular/core": ">=20.0.0",
         "@ng-prism/core": "^22.8.0-0",
