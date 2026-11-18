@@ -117,10 +117,16 @@ export interface GlobalsOptions {
  * namespace, as an ES module with its default export and its named ones (live), so that a default import works from an
  * `.mjs` file too, which esbuild would otherwise hand a CommonJS stand-in as a whole.
  *
+ * An import of an entry point that the runtime left out (`Runtime.dropped`) is an error that names it and why.
+ *
  * Takes the runtime's three lists together, as the runtime names them, so that none can be left out by mistake: without
  * `commonjs`, a default import of a CommonJS file of the runtime would be `undefined`.
  */
-export function globalsPlugin(runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs'>, { layer, standIns }: GlobalsOptions = {}): Plugin {
+export function globalsPlugin(
+    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs'> & Partial<Pick<Runtime, 'dropped'>>,
+    { layer, standIns }: GlobalsOptions = {}
+): Plugin {
+    const dropped = new Map((runtime.dropped ?? []).map(({ module, reason }) => [module, reason]));
     const modules = new Set(runtime.modules);
     const files = new Set(runtime.files);
     const commonjs = new Set(runtime.commonjs);
@@ -139,6 +145,20 @@ export function globalsPlugin(runtime: Pick<Runtime, 'modules' | 'files' | 'comm
     return {
         name: 'ng-prism-runtime-globals',
         setup(build) {
+            if (dropped.size > 0) {
+                // Bundled here, it would fail on what it misses with a message about a file of the package.
+                build.onResolve({ filter: exactly(new Set(dropped.keys())) }, ({ path, kind }) =>
+                    kind === 'entry-point'
+                        ? undefined
+                        : {
+                              errors: [
+                                  {
+                                      text: `${path} is left out of the runtime of the prototypes: ${dropped.get(path)}. A prototype cannot import it: leave it out, or rebuild what it shows as a mock.`
+                                  }
+                              ]
+                          }
+                );
+            }
             if (modules.size > 0) {
                 build.onResolve({ filter: exactly(modules) }, ({ path, kind }) =>
                     kind === 'entry-point' ? undefined : { path: runtimePath('modules', path), namespace: commonjs.has(path) ? COMMONJS_NAMESPACE : RUNTIME_NAMESPACE }

@@ -135,6 +135,14 @@ function isCachedRuntime(value: unknown): value is CachedRuntime {
         strings('files') &&
         strings('commonjs') &&
         strings('bundledPackages') &&
-        strings('warnings')
+        strings('warnings') &&
+        Array.isArray(runtime['dropped']) &&
+        (runtime['dropped'] as unknown[]).every(
+            (entry) =>
+                typeof entry === 'object' &&
+                entry !== null &&
+                typeof (entry as Record<string, unknown>)['module'] === 'string' &&
+                typeof (entry as Record<string, unknown>)['reason'] === 'string'
+        )
     );
 }

@@ -39,8 +39,8 @@ export interface PrototypeCompilerInput {
     toolchain: Toolchain;
     config: PrototypeConfigStatic;
     workDir: WorkDir;
-    /** What a prototype takes from the runtime, and whether the app runs with zone.js. */
-    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone'>;
+    /** What a prototype takes from the runtime, what the runtime left out, and whether the app runs with zone.js. */
+    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone' | 'dropped'>;
     /** The app's catalog, which explains an app component that a prototype cannot use; `undefined` while it is scanned. */
     appCatalog: () => AppCatalog | undefined;
 }

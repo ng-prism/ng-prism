@@ -77,7 +77,7 @@ export interface AppLayersInput {
     /** The work folder, real, where the prototypes are. */
     work: string;
     /** The runtime that the layer takes Angular, the libraries and their files from. */
-    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone'>;
+    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone' | 'dropped'>;
 }
 
 /**

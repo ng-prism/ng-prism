@@ -20,7 +20,17 @@ function keyInput(change: Partial<RuntimeCacheKeyInput> = {}): RuntimeCacheKeyIn
     return { root, sources: [source], styleFiles: [], includePaths: [], polyfills: [], angularVersion: '22.1.7', prototypeVersion: '22.10.0', ...change };
 }
 
-const runtime = { js: 'js', css: 'css', modules: ['lib'], files: ['lib/index.js'], commonjs: [], zone: false, bundledPackages: ['/x/node_modules/lib'], warnings: [] };
+const runtime = {
+    js: 'js',
+    css: 'css',
+    modules: ['lib'],
+    files: ['lib/index.js'],
+    commonjs: [],
+    zone: false,
+    dropped: [],
+    bundledPackages: ['/x/node_modules/lib'],
+    warnings: []
+};
 
 describe('runtimeCacheKey', () => {
     it('stays the same while nothing changes', () => {

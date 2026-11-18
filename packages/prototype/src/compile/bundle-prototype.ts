@@ -21,7 +21,7 @@ export interface AppBundleInput {
     /** The file that TypeScript resolves an import of a source file of the app to, with the app's options; `undefined` when none. */
     resolve(specifier: string, importer: string): string | undefined;
     /** What the bundle takes from the runtime instead of bundling it, and whether the app runs with zone.js. */
-    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone'>;
+    runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs' | 'zone' | 'dropped'>;
     toolchain: Toolchain;
     /** The code the linker returned, by path and modification time, kept from one bundle to the next. */
     linked: Map<string, string>;

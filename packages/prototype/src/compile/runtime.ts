@@ -38,12 +38,25 @@ export interface Runtime {
     commonjs: string[];
     /** Whether the polyfills of the app load zone.js, so that the prototypes run with zone-based change detection. */
     zone: boolean;
+    /**
+     * The entry points of the libraries that are left out because they do not build, as one that imports an optional
+     * peer the app does not install, each with why. A prototype that imports one gets an error that names it.
+     */
+    dropped: DroppedModule[];
     /** The folder of every package whose code is in `js`, absolute, sorted. */
     bundledPackages: string[];
     /** What the user should know: styles that did not compile, assets that were left out, packages that are in it twice. */
     warnings: string[];
     /** Whether the runtime was read from the cache of the work folder rather than built. */
     fromCache: boolean;
+}
+
+/** An entry point of a library that the runtime leaves out (see `Runtime.dropped`). */
+export interface DroppedModule {
+    /** Its specifier, `@acme/ui/charts`. */
+    module: string;
+    /** Why, after "is left out of the runtime of the prototypes:": `it imports chart.js, which is not installed`. */
+    reason: string;
 }
 
 export interface RuntimeInput {
@@ -105,6 +118,10 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
  * (as `@angular/cdk`), and a chunk that an entry point of the app shares with one of the runtime, exist once, here.
  * Partial declarations are linked, `@ng-prism/core` gives decorators that do nothing, and the app's tsconfig `paths`
  * are not followed: the libraries come from `node_modules`.
+ *
+ * When the bundle does not build, each entry point of the libraries is bundled on its own, and those that do not build
+ * either, as a secondary entry point with an optional peer the app does not install, are left out with a warning that
+ * names what they miss (`dropped`); the rest is bundled without them.
  *
  * The prototypes run with zone.js when the polyfills load it, a package `zone.js` or a file such as `src/polyfills.ts`
  * that imports it (see {@link bundlePolyfills}).
@@ -184,19 +201,33 @@ async function bundleRuntime(
     zone: boolean,
     toolchain: Toolchain,
     sources: ComponentSource[]
-): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'commonjs' | 'bundledPackages' | 'warnings'>> {
+): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'commonjs' | 'dropped' | 'bundledPackages' | 'warnings'>> {
     const setup = sources.flatMap((source) => source.setup);
     const installed = await resolveSpecifiers(unique(Object.values(OPTIONAL_MODULES)), root);
-    const modules = unique([
+    const entryPoints = unique(sources.flatMap(({ runtimeModules }) => runtimeModules));
+    const wanted = unique([
         ...ANGULAR_MODULES,
         ...Object.keys(OPTIONAL_MODULES).filter((specifier) => installed.has(OPTIONAL_MODULES[specifier])),
         ...RXJS_MODULES,
-        ...sources.flatMap(({ runtimeModules }) => runtimeModules),
+        ...entryPoints,
         ...setup.flatMap(({ from, args = [] }) => [from, ...args.map((arg) => arg.from)])
     ]);
-    // One cache for both builds: the second one links nothing again.
+    // One cache for all builds: a later one links nothing again.
     const plugins = [showcaseStubPlugin, linkerPlugin(toolchain, new Map())];
-    const first = (await bundle(root, { modules, files: new Map(), commonjs: new Set(), polyfills, zone, setup }, plugins)).metafile;
+    const firstEntry = (modules: string[]): RuntimeEntryInput => ({ modules, files: new Map(), commonjs: new Set(), polyfills, zone, setup });
+    let modules = wanted;
+    let dropped: DroppedModule[] = [];
+    let first: esbuild.Metafile;
+
+    try {
+        first = (await bundle(root, firstEntry(modules), plugins)).metafile;
+    } catch (error) {
+        dropped = await failingEntryPoints(root, entryPoints, zone, plugins);
+        if (dropped.length === 0) throw error;
+        modules = wanted.filter((module) => !dropped.some((left) => left.module === module));
+        first = (await bundle(root, firstEntry(modules), plugins)).metafile;
+    }
+
     const held = nodeModulesFiles(first, root);
     const exposed = unique([...modules, ...(await entryPointsIn(held, root)).sort()]);
     const { files, warnings } = shareableFiles(held);
@@ -208,35 +239,75 @@ async function bundleRuntime(
         modules: exposed,
         files: [...files.keys()].sort(),
         commonjs: [...commonjs].sort(),
+        dropped,
         bundledPackages: unique(nodeModulesFiles(result.metafile, root).map(packageDirOf)).sort(),
-        warnings
+        warnings: [
+            ...dropped.map(
+                ({ module, reason }) =>
+                    `${module} is left out of the runtime of the prototypes: ${reason}. A prototype cannot import it until the app installs what it needs.`
+            ),
+            ...warnings
+        ]
     };
+}
+
+/**
+ * The entry points that do not build on their own, each bundled alone (at the same time), with why: the package that
+ * one imports and that is not installed, else esbuild's first error.
+ */
+async function failingEntryPoints(root: string, entryPoints: string[], zone: boolean, plugins: esbuild.Plugin[]): Promise<DroppedModule[]> {
+    const outcomes = await Promise.all(
+        entryPoints.map(async (module): Promise<DroppedModule | undefined> => {
+            try {
+                await buildBundle(root, { modules: [module], files: new Map(), commonjs: new Set(), polyfills: [], zone, setup: [] }, plugins);
+                return undefined;
+            } catch (error) {
+                return { module, reason: whyNotBuilt(error) };
+            }
+        })
+    );
+
+    return outcomes.filter((outcome): outcome is DroppedModule => outcome !== undefined);
+}
+
+/** Why a bundle failed, after "is left out of the runtime of the prototypes:". */
+function whyNotBuilt(error: unknown): string {
+    const errors = (error as Partial<esbuild.BuildFailure>).errors ?? [];
+    const missing = errors.map(({ text }) => /^Could not resolve "([^"]+)"/.exec(text)?.[1]).find((specifier) => specifier !== undefined);
+
+    if (missing !== undefined) return `it imports ${missing}, which is not installed`;
+    return `it does not build (${errors[0]?.text ?? (error instanceof Error ? error.message : String(error))})`;
 }
 
 type Bundle = esbuild.BuildResult<{ write: false; metafile: true }>;
 
 async function bundle(root: string, entry: RuntimeEntryInput, plugins: esbuild.Plugin[]): Promise<Bundle> {
     try {
-        return await esbuild.build({
-            stdin: { contents: runtimeEntry(entry), resolveDir: root, sourcefile: 'ng-prism-runtime.js', loader: 'js' },
-            ...browserBuildOptions(entry.zone),
-            absWorkingDir: root,
-            bundle: true,
-            format: 'iife',
-            minify: true,
-            // Angular's errors name a class by its name: NG0201 should say DatePipe, not t.
-            keepNames: true,
-            legalComments: 'none',
-            // No tsconfig: its `paths` could send a library to its sources in the workspace instead of the package.
-            tsconfigRaw: {},
-            write: false,
-            metafile: true,
-            logLevel: 'silent',
-            plugins
-        });
+        return await buildBundle(root, entry, plugins);
     } catch (error) {
         throw new PrototypeSetupError(`The runtime of the prototypes (Angular and the libraries) does not build:\n${buildErrors(error)}`);
     }
+}
+
+/** Builds the bundle of the runtime; esbuild's failure as it is. */
+function buildBundle(root: string, entry: RuntimeEntryInput, plugins: esbuild.Plugin[]): Promise<Bundle> {
+    return esbuild.build({
+        stdin: { contents: runtimeEntry(entry), resolveDir: root, sourcefile: 'ng-prism-runtime.js', loader: 'js' },
+        ...browserBuildOptions(entry.zone),
+        absWorkingDir: root,
+        bundle: true,
+        format: 'iife',
+        minify: true,
+        // Angular's errors name a class by its name: NG0201 should say DatePipe, not t.
+        keepNames: true,
+        legalComments: 'none',
+        // No tsconfig: its `paths` could send a library to its sources in the workspace instead of the package.
+        tsconfigRaw: {},
+        write: false,
+        metafile: true,
+        logLevel: 'silent',
+        plugins
+    });
 }
 
 /**

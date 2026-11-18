@@ -265,6 +265,53 @@ describe('buildRuntime', () => {
         }
     });
 
+    it('leaves out an entry point that does not build, names the package it misses, and refuses it to a prototype by name', async () => {
+        const dir = join(fixture.root, 'node_modules/fixture-optional');
+
+        // A secondary entry point with an optional peer that the app does not install.
+        write(join(dir, 'package.json'), {
+            name: 'fixture-optional',
+            version: '1.0.0',
+            exports: { '.': './index.js', './charts': './charts.js' },
+            type: 'module'
+        });
+        write(join(dir, 'index.js'), "export const plain = 'plain';\n");
+        write(join(dir, 'charts.js'), "import { Chart } from 'fixture-chart-peer';\nexport const chart = () => new Chart();\n");
+        try {
+            const other: ComponentSource = {
+                kind: 'library',
+                name: 'fixture-optional',
+                runtimeModules: ['fixture-optional', 'fixture-optional/charts'],
+                setup: [],
+                styles: []
+            };
+            const runtime = await buildRuntime(variant({ sources: [...input.sources, other] }));
+            const page = openPage(runtime);
+
+            try {
+                expect(runtime.modules).toEqual(expect.arrayContaining(['fixture-lib', 'fixture-optional']));
+                expect(runtime.modules).not.toContain('fixture-optional/charts');
+                expect(runtime.warnings).toEqual(
+                    expect.arrayContaining([
+                        expect.stringMatching(
+                            /^fixture-optional\/charts is left out of the runtime of the prototypes: it imports fixture-chart-peer, which is not installed/
+                        )
+                    ])
+                );
+                expect(runtime.dropped).toEqual([{ module: 'fixture-optional/charts', reason: 'it imports fixture-chart-peer, which is not installed' }]);
+                expect(page.prism.modules['fixture-optional']).toMatchObject({ plain: 'plain' });
+            } finally {
+                page.dom.window.close();
+            }
+
+            await expect(bundlePrototype(runtime, "import { chart } from 'fixture-optional/charts';\nexport { chart };\n")).rejects.toThrow(
+                /fixture-optional\/charts is left out of the runtime of the prototypes: it imports fixture-chart-peer/
+            );
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('reuses the cached runtime when nothing changed', async () => {
         await buildRuntime(input);
 
