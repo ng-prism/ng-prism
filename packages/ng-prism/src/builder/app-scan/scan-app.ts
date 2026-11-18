@@ -157,8 +157,21 @@ export function scanApp(options: ScanAppOptions): ScanAppResult {
         );
     }
 
-    for (const { classDecl, shape, fileName } of sourceFiles.flatMap(findClasses(checker))) {
-        const className = classDecl.name?.text ?? 'Anonymous';
+    for (const found of sourceFiles.flatMap(findClasses(checker))) {
+        const className = found.classDecl.name?.text ?? 'Anonymous';
+
+        // A class the scan cannot read is left out on its own: the catalog of the app is worth having without it.
+        try {
+            readClass(found, className);
+        } catch (error) {
+            warnings.add(
+                `${className} (${relativePath(found.fileName)}) is left out of the app's catalog: it cannot be read (${error instanceof Error ? error.message : String(error)}).`
+            );
+        }
+    }
+
+    /** Reads a component, directive or pipe into `components` or `pipes`, with its origin; throws, having added nothing, when it cannot. */
+    function readClass({ classDecl, shape, fileName }: FoundClass, className: string): void {
         const common = { className, filePath: fileName, showcaseConfig: { title: titleOf(className) }, importPath: specifierOf(fileName) };
         const origin: AppClassOrigin = { file: relativePath(fileName), ...importOrigin(classDecl, shape.standalone, modules, specifierOf, relativePath) };
 
@@ -174,7 +187,7 @@ export function scanApp(options: ScanAppOptions): ScanAppResult {
             if (pure !== undefined) pipe.pure = pure;
             pipes.push(pipe);
             pipeOrigins.push(origin);
-            continue;
+            return;
         }
 
         const hierarchy = getClassHierarchy(classDecl, checker);
