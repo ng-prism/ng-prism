@@ -180,6 +180,8 @@ async function bundle(root: string, entry: RuntimeEntryInput, plugins: esbuild.P
             bundle: true,
             format: 'iife',
             minify: true,
+            // Angular's errors name a class by its name: NG0201 should say DatePipe, not t.
+            keepNames: true,
             legalComments: 'none',
             // No tsconfig: its `paths` could send a library to its sources in the workspace instead of the package.
             tsconfigRaw: {},

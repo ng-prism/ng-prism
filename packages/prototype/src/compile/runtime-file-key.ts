@@ -18,10 +18,23 @@ export function runtimeFileKey(path: string): string | undefined {
     return key === '' ? undefined : key;
 }
 
+/**
+ * The real path of each path asked for, for the life of the process: a bundle asks for every file it loads, and a large
+ * app's prototype loads thousands. The links in `node_modules` do not change while the server runs.
+ */
+const realPaths = new Map<string, string>();
+
 function realPath(path: string): string {
-    try {
-        return realpathSync(path);
-    } catch {
-        return path;
+    let real = realPaths.get(path);
+
+    if (real === undefined) {
+        try {
+            // The system's realpath: Node's own walks the path with an lstat for each of its folders.
+            real = realpathSync.native(path);
+        } catch {
+            real = path;
+        }
+        realPaths.set(path, real);
     }
+    return real;
 }
