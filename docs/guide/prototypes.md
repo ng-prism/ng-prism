@@ -150,7 +150,7 @@ The server takes the page at the three widths of the view, 1280, 768 and 375 px,
 
 ### Pick the area
 
-Claude shows the frame in the chat. The area a prototype will replace has a blue outline with its name. The server suggests the content of the page's route, which is usually everything but the app's header and navigation. An area is named after its landmark, such as **Main content**, **Navigation** or **Sidebar**, else after its first heading, else after its component.
+Claude shows the frame in the chat. The area a prototype will replace has a blue outline with its name. The server suggests the content of the page's route, which is usually everything but the app's header and navigation. An area is named after its landmark, such as **Main content**, **Navigation** or **Sidebar**, else after its ARIA role, such as **List**, **Dialog** or **Tab panel**, else after its first heading, else after its component.
 
 - **Point** at the page: the area under the pointer gets a dashed orange outline with its name. **Click** to choose it.
 - **Larger** chooses the area around the chosen one, **Smaller** the largest area inside it.

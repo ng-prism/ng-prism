@@ -27,6 +27,11 @@ const PAGE = `
     <x id="custom-prefix-only"></x>
     <app- id="bare-prefix"></app->
     <div id="plain"><p>Text only</p></div>
+    <ul role="list" id="role-list"><li>One</li></ul>
+    <div role="dialog" id="role-dialog"><h2>Edit candidate</h2></div>
+    <div role="tabpanel" id="role-tabpanel"></div>
+    <div role="presentation" id="role-presentation"><h2>Inside</h2></div>
+    <div role="bogus" id="role-unknown"></div>
 </div>`;
 
 describe('areaName', () => {
@@ -53,6 +58,15 @@ describe('areaName', () => {
         expect(name('plain')).toBe('div');
         expect(name('custom-prefix-only')).toBe('x');
         expect(name('bare-prefix')).toBe('app-');
+    });
+
+    it('names an area by its ARIA role after a landmark and before a heading, as words', () => {
+        expect(name('role-list')).toBe('List');
+        expect(name('role-dialog')).toBe('Dialog');
+        expect(name('role-tabpanel')).toBe('Tab panel');
+        // A role that says nothing of what the area is, or that ARIA does not know, does not count.
+        expect(name('role-presentation')).toBe('Inside');
+        expect(name('role-unknown')).toBe('div');
     });
 
     it('takes the first heading of a component before its tag', () => {

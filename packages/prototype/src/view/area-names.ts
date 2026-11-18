@@ -20,6 +20,47 @@ const TAG_LANDMARKS = new Map([
     ['footer', 'contentinfo']
 ]);
 
+/**
+ * The roles ARIA knows, as the structure of a frame takes them (frame/structure.ts, which runs in the page on its own and
+ * cannot share this list), but the landmarks (named above), `heading` (named by its text) and the roles that say nothing
+ * of what an area is: `none`, `presentation`, `generic`.
+ */
+const ROLES = new Set(
+    (
+        'alert alertdialog application article blockquote button caption cell checkbox code columnheader combobox definition deletion dialog ' +
+        'directory document emphasis feed figure form grid gridcell group img image insertion link list listbox listitem log mark marquee math ' +
+        'menu menubar menuitem menuitemcheckbox menuitemradio meter note option paragraph progressbar radio radiogroup region row rowgroup ' +
+        'rowheader scrollbar searchbox separator slider spinbutton status strong subscript superscript switch tab table tablist tabpanel term ' +
+        'textbox time timer toolbar tooltip tree treegrid treeitem'
+    ).split(' ')
+);
+
+/** The name of a role made of words, or not called by itself; any other role is called by itself, capitalised. */
+const ROLE_NAMES = new Map([
+    ['alertdialog', 'Alert dialog'],
+    ['columnheader', 'Column header'],
+    ['gridcell', 'Grid cell'],
+    ['img', 'Image'],
+    ['listbox', 'List box'],
+    ['listitem', 'List item'],
+    ['menubar', 'Menu bar'],
+    ['menuitem', 'Menu item'],
+    ['menuitemcheckbox', 'Menu item checkbox'],
+    ['menuitemradio', 'Menu item radio'],
+    ['progressbar', 'Progress bar'],
+    ['radiogroup', 'Radio group'],
+    ['rowgroup', 'Row group'],
+    ['rowheader', 'Row header'],
+    ['scrollbar', 'Scroll bar'],
+    ['searchbox', 'Search box'],
+    ['spinbutton', 'Spin button'],
+    ['tablist', 'Tab list'],
+    ['tabpanel', 'Tab panel'],
+    ['textbox', 'Text box'],
+    ['treegrid', 'Tree grid'],
+    ['treeitem', 'Tree item']
+]);
+
 /** The elements inside which a `header` or a `footer` belongs to the section and is no landmark of the page. */
 const SECTIONING = 'article, aside, main, nav, section';
 
@@ -30,8 +71,9 @@ const MAX_LENGTH = 48;
 
 /**
  * What the stage calls an area of a frame in its outline: the name of its landmark (`Main content`, `Navigation`,
- * `Header`, `Sidebar`, `Footer`, `Search`), else the text of the first heading in it (the element itself included),
- * else a component's tag without its prefix as words (`app-candidates-page` → `Candidates Page`), else the tag.
+ * `Header`, `Sidebar`, `Footer`, `Search`), else the name of its ARIA role (`List`, `Dialog`, `Tab panel`), else the
+ * text of the first heading in it (the element itself included), else a component's tag without its prefix as words
+ * (`app-candidates-page` → `Candidates Page`), else the tag.
  *
  * The heading's text is page data: the label shows it to the designer in the stage only, and nothing of it goes to the
  * view's chrome, the server or the model, which know an area by its tag and size.
@@ -40,7 +82,15 @@ export function areaName(element: Element): string {
     const landmark = landmarkOf(element);
 
     if (landmark !== undefined) return landmark;
-    return headingText(element) ?? humanizeTag(element.localName) ?? element.localName;
+    return roleName(element) ?? headingText(element) ?? humanizeTag(element.localName) ?? element.localName;
+}
+
+/** The name of the element's explicit ARIA role, of those in {@link ROLES}. */
+function roleName(element: Element): string | undefined {
+    const role = (element.getAttribute('role') ?? '').trim().toLowerCase().split(/\s+/)[0];
+
+    if (!ROLES.has(role)) return undefined;
+    return ROLE_NAMES.get(role) ?? `${role.charAt(0).toUpperCase()}${role.slice(1)}`;
 }
 
 /**
