@@ -105,6 +105,35 @@ describe('getComponent', () => {
         expect(entryOf(getComponent(catalogs, { name: 'ButtonComponent', library: 'lib-b' })).selector).toBe('b-button');
     });
 
+    it('lists both classes of one catalog that have the same name, as an app has them, and points to the selector to pick one', () => {
+        const catalog = emptyCatalog('app', {
+            components: [
+                component('FooterComponent', 'app-jobs-footer', { importPath: './jobs/footer.component' }),
+                component('FooterComponent', 'app-shell-footer', { importPath: './shell/footer.component' })
+            ]
+        });
+        const catalogs = [discovered(catalog, { source: 'app' })];
+
+        expect(getComponent(catalogs, { name: 'FooterComponent' })).toEqual({
+            error: '"FooterComponent" is the name of 2 entries (see candidates, each with its import path). Call get_component again with the selector of one, or with library, to pick one.',
+            candidates: [
+                expect.objectContaining({ selector: 'app-jobs-footer', importPath: './jobs/footer.component' }),
+                expect.objectContaining({ selector: 'app-shell-footer', importPath: './shell/footer.component' })
+            ]
+        });
+        expect(entryOf(getComponent(catalogs, { name: 'app-shell-footer' })).importPath).toBe('./shell/footer.component');
+    });
+
+    it('points to the class name when a selector or title is ambiguous', () => {
+        const catalog = emptyCatalog('lib', {
+            components: [component('OneComponent', 'lib-one', { title: 'Same' }), component('TwoComponent', 'lib-two', { title: 'Same' })]
+        });
+
+        expect(getComponent([discovered(catalog)], { name: 'same' })).toMatchObject({
+            error: expect.stringContaining('Call get_component again with the class name of one, or with library, to pick one.')
+        });
+    });
+
     it('lists the candidates when two classes of a library share a title', () => {
         const catalog = emptyCatalog('lib', {
             components: [component('OneComponent', 'lib-one', { title: 'Same' }), component('TwoComponent', 'lib-two', { title: 'Same' })]

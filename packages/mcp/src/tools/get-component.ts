@@ -40,8 +40,11 @@ export function getComponent(catalogs: DiscoveredCatalog[], { name, library }: {
 
         if (found.length === 1) return resultOf(found[0]);
         if (found.length > 1) {
+            // Classes of the same name differ by their selector: in an app, both may be in the one catalog of the app.
+            const other = namesOf === classNames ? 'the selector' : 'the class name';
+
             return {
-                error: `"${name}" is the name of ${found.length} entries (see candidates). Call get_component again with the class name, or with library, to pick one.`,
+                error: `"${name}" is the name of ${found.length} entries (see candidates, each with its import path). Call get_component again with ${other} of one, or with library, to pick one.`,
                 candidates: found.map(candidateOf)
             };
         }
