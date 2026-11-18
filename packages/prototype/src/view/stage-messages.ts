@@ -97,7 +97,9 @@ export type StageReport =
     /** How high the view is to show the stage, in CSS px, measured at the screen with the number `seq`. */
     | { type: 'prism-stage'; kind: 'height'; height: number; seq: number }
     /** The designer clicked an area of the frame they pick from: the id of its node in the structure. */
-    | { type: 'prism-stage'; kind: 'picked'; area: string };
+    | { type: 'prism-stage'; kind: 'picked'; area: string }
+    /** Whether the page of the stage's width shows the area of the frame the prototype is in: without it, the prototype shows alone. */
+    | { type: 'prism-stage'; kind: 'area'; found: boolean };
 
 export function isStageReport(data: unknown): data is StageReport {
     return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'prism-stage';

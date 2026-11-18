@@ -55,6 +55,8 @@ export interface StageFrameInput {
     pages: FramePage[];
     /** The area: the element the prototype replaces, or the area outlined as chosen while the designer picks one. */
     area: string;
+    /** Whether the page shows around the prototype at the start (the Frame switch as it is then). */
+    visible: boolean;
     /** While the designer picks an area (`show_frame`): the ids of the structure's nodes. Then nothing is mounted. */
     pick?: string[];
 }
@@ -83,6 +85,8 @@ export interface Stage {
 export interface StageEvents {
     /** The designer clicked an area of the frame they pick from: the id of a node of its structure. */
     picked(area: string): void;
+    /** Whether the page of the width shows the area the prototype is in; without it, the prototype shows alone. */
+    areaFound(found: boolean): void;
 }
 
 /**
@@ -111,7 +115,7 @@ export function createStage(events: StageEvents): Stage {
     /** The styles and scripts the stage runs once its script is ready, with the frame as `framed` has it by that time. */
     let pending: Omit<StageRun, 'frame'> | undefined;
     /** The frame of the stage that runs, and what it shows of it now, at the scale the stage was told last. */
-    let framed: (StageFrameInput & { visible: boolean; scale: number }) | undefined;
+    let framed: (StageFrameInput & { scale: number }) | undefined;
     let readyTimer: ReturnType<typeof setTimeout> | undefined;
     let widthName: StageWidth = 'Desktop';
     let width: number = STAGE_WIDTHS.Desktop;
@@ -225,6 +229,9 @@ export function createStage(events: StageEvents): Stage {
                 // Only while picking, and only an area there is: the code of a prototype runs in the stage too, and can post anything.
                 if (framed?.pick?.includes(report.area) === true) events.picked(report.area);
                 break;
+            case 'area':
+                if (framed !== undefined && framed.pick === undefined) events.areaFound(report.found === true);
+                break;
             case 'height':
                 // Measured at an earlier screen (it crossed a switch on its way), or posted by the prototype's code, which
                 // runs in the stage too and can post anything: a height for another screen, or none.
@@ -284,7 +291,7 @@ export function createStage(events: StageEvents): Stage {
             next.srcdoc = STAGE_DOCUMENT;
             frame = next;
             pending = { css: load.css, scripts: load.scripts };
-            framed = load.frame === undefined ? undefined : { ...load.frame, visible: true, scale: scale() };
+            framed = load.frame === undefined ? undefined : { ...load.frame, scale: scale() };
             screen = { height: screenHeight(), seq: screen.seq + 1 };
             shown = screen.height;
             element.dataset['state'] = 'loading';

@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import type { Locator } from 'playwright';
@@ -295,24 +296,33 @@ const COUNTER = prototype(
     '}'
 );
 
+/** The logo in the header of the frame: an image as large as its picture, 120 × 40, which it has only once it has loaded. */
+const LOGO = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#05f"/></svg>')}`;
+
 /**
  * A page of the app as the lift gives it at `width`: the root `div.ngp-frame` (with a class that names the width) and
- * its scoped CSS. A header, a navigation with a link, and in `main` after the router outlet the routed page, in a
- * wrapper `div` (`n8`) that the structure draws together onto it. The page's heading names a person, as real data does.
+ * its scoped CSS. A header with a logo, a navigation with a link, and in `main` after the router outlet the routed page,
+ * in a wrapper `div` (`n8`) that the structure draws together onto it. The page's heading names a person, as real data
+ * does. `page` is how the routed page is there: shown, hidden by the CSS of the width, or missing, as a page that only
+ * the wider widths have.
  */
-function framePage(width: number): FrameWidth {
+function framePage(width: number, page: 'shown' | 'hidden' | 'missing' = 'shown'): FrameWidth {
     const html = [
         `<div class="ngp-frame w-${width}" data-ngp-id="n1">`,
-        '<header class="top" data-ngp-id="n2">Acme</header>',
+        `<header class="top" data-ngp-id="n2"><img class="logo" alt="" src="${LOGO}" data-ngp-id="n9">Acme</header>`,
         '<div class="layout" data-ngp-id="n3">',
         '<nav data-ngp-id="n4"><a href="/candidates" data-ngp-id="n5">Candidates</a></nav>',
         '<main data-ngp-id="n6">',
         '<router-outlet data-ngp-id="n7"></router-outlet>',
         '<div class="wrap" data-ngp-id="n8">',
-        '<app-candidates-page data-ngp-id="n42">',
-        '<h1 data-ngp-id="n43">Candidates of Max Mustermann</h1>',
-        '<section class="list" data-ngp-id="n44"><h2 data-ngp-id="n45">Open positions</h2><div class="card" data-ngp-id="n46"><span data-ngp-id="n47">Card</span></div></section>',
-        '</app-candidates-page>',
+        ...(page === 'missing'
+            ? ['<p>Open the app on a larger screen.</p>']
+            : [
+                  '<app-candidates-page data-ngp-id="n42">',
+                  '<h1 data-ngp-id="n43">Candidates of Max Mustermann</h1>',
+                  '<section class="list" data-ngp-id="n44"><h2 data-ngp-id="n45">Open positions</h2><div class="card" data-ngp-id="n46"><span data-ngp-id="n47">Card</span></div></section>',
+                  '</app-candidates-page>'
+              ]),
         '</div>',
         '</main>',
         '</div>',
@@ -320,11 +330,11 @@ function framePage(width: number): FrameWidth {
     ].join('');
     const css = [
         '.ngp-frame{margin:0;padding:0;font:16px/1.4 sans-serif}',
-        '.ngp-frame .top{height:60px;color:#fff;background:rgb(1, 2, 3)}',
+        '.ngp-frame .top{display:flex;gap:12px;align-items:center;height:60px;color:#fff;background:rgb(1, 2, 3)}',
         '.ngp-frame .layout{display:flex}',
         `.ngp-frame nav{flex:none;width:${width > 400 ? 240 : 80}px;height:740px;background:#eee}`,
         '.ngp-frame main{flex:1}',
-        '.ngp-frame app-candidates-page{display:block;padding:20px}',
+        `.ngp-frame app-candidates-page{display:${page === 'hidden' ? 'none' : 'block'};padding:20px}`,
         '.ngp-frame h1{margin:0 0 20px}',
         '.ngp-frame .card{height:200px;border:1px solid #ccc}'
     ].join('');
@@ -339,7 +349,14 @@ const FRAME_STRUCTURE: FrameStructure = {
         tag: 'body',
         size: { width: 1280, height: 800 },
         children: [
-            { id: 'n2', tag: 'header', landmark: 'banner', classes: ['top'], size: { width: 1280, height: 60 } },
+            {
+                id: 'n2',
+                tag: 'header',
+                landmark: 'banner',
+                classes: ['top'],
+                size: { width: 1280, height: 60 },
+                children: [{ id: 'n9', tag: 'img', classes: ['logo'], size: { width: 120, height: 40 } }]
+            },
             {
                 id: 'n3',
                 tag: 'div',
@@ -390,9 +407,15 @@ const FRAME_STRUCTURE: FrameStructure = {
 const FRAME: LiftedFrame = {
     url: 'https://staging.example.com/candidates',
     takenAt: '2026-11-18T10:00:00.000Z',
-    widths: FRAME_WIDTHS.map(framePage),
+    widths: FRAME_WIDTHS.map((width) => framePage(width)),
     structure: FRAME_STRUCTURE,
     dropped: { images: 0, fonts: 0 }
+};
+
+/** {@link FRAME} with a routed page that the CSS hides at Tablet and that Mobile does not have. */
+const NARROW_WITHOUT_PAGE: LiftedFrame = {
+    ...FRAME,
+    widths: FRAME_WIDTHS.map((width) => framePage(width, width === 1280 ? 'shown' : width === 768 ? 'hidden' : 'missing'))
 };
 
 /** Waits until the locator shows, up to a few seconds: the view loads the bundle and mounts it after the host's result. */
@@ -881,15 +904,18 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
     });
 
     describe('a frame', () => {
+        /** The folder of the frames in the fixture app. */
+        let frames: string;
         let store: ReturnType<typeof createFrameStore>;
-        /** The frame the specs pick areas of, and the one prototypes are rendered into: the same page, taken twice. */
-        let picked: string;
+        /** The frame prototypes are rendered into, and the same page taken again. A spec that picks an area takes its own. */
         let framed: string;
+        let again: string;
 
         beforeAll(() => {
-            store = createFrameStore(join(fixture.root, '.ng-prism/prototype/frames'));
-            picked = store.save(FRAME);
+            frames = join(fixture.root, '.ng-prism/prototype/frames');
+            store = createFrameStore(frames);
             framed = store.save(FRAME);
+            again = store.save(FRAME);
         });
 
         /** Shows the frame `name` as `show_frame` does, and waits until the stage shows it. */
@@ -905,11 +931,35 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             return store.list().find((frame) => frame.name === name)?.area?.id;
         }
 
+        /** Saves `area` as the area of the frame `name`, as the model does when the designer names it in the chat. */
+        async function selectArea(name: string, area: string): Promise<void> {
+            const selected = await host.client.callTool({ name: 'select_frame_area', arguments: { name, area } });
+
+            expect(selected.isError).toBeFalsy();
+        }
+
         it('is named after its routed component', () => {
-            expect([picked, framed]).toEqual(['Candidates Page', 'Candidates Page 2']);
+            expect([framed, again]).toEqual(['Candidates Page', 'Candidates Page 2']);
+        });
+
+        it('outlines the suggested area when the saved one is no node of the structure, as in a frame.json edited by hand', async () => {
+            const picked = store.save(FRAME);
+            const folder = readdirSync(frames).find(
+                (entry) => (JSON.parse(readFileSync(join(frames, entry, 'frame.json'), 'utf-8')) as { name: string }).name === picked
+            );
+            const file = join(frames, folder ?? '', 'frame.json');
+
+            writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf-8')), area: 'n999' }));
+
+            const shown = await showFrame(picked);
+
+            await untilOutlined(shown, 'selected', 'n42');
+            expect(await shown.view.getByRole('button', { name: 'Fits' }).getAttribute('aria-pressed')).toBe('false');
+            expect(await shown.view.getByRole('button', { name: 'Larger' }).isDisabled()).toBe(false);
         });
 
         it('outlines the suggested area and picks a larger one', async () => {
+            const picked = store.save(FRAME);
             const shown = await showFrame(picked);
             const selected = outline(shown, 'selected');
 
@@ -925,9 +975,11 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
 
             expect(factor).toBeLessThan(0.6);
             expect((await box(selected.locator('.label'))).height * factor).toBeCloseTo(18, 0);
-            await visible(shown.view.getByText('Candidates Page'));
+            await visible(shown.view.getByText(picked));
             expect(await shown.view.getByRole('button', { name: /^Hints/ }).isVisible()).toBe(false);
             expect(await shown.view.getByRole('button', { name: 'Frame' }).isVisible()).toBe(false);
+            // Nothing saved yet: the suggested area is no choice.
+            expect(await shown.view.getByRole('button', { name: 'Fits' }).getAttribute('aria-pressed')).toBe('false');
 
             await shown.view.getByRole('button', { name: 'Larger' }).click();
             await untilOutlined(shown, 'selected', 'n6');
@@ -944,13 +996,18 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
         });
 
         it('outlines the area under the pointer dashed, picks it with a click, and moves along the structure, not the DOM', async () => {
+            const picked = store.save(FRAME);
+
+            await selectArea(picked, 'n6');
+
             const shown = await showFrame(picked);
             const hover = outline(shown, 'hover');
             const larger = shown.view.getByRole('button', { name: 'Larger' });
             const smaller = shown.view.getByRole('button', { name: 'Smaller' });
 
-            // The area the spec above saved, not the suggested one.
+            // The area saved before, not the suggested one, and Fits says that it is saved.
             await untilOutlined(shown, 'selected', 'n6');
+            expect(await shown.view.getByRole('button', { name: 'Fits' }).getAttribute('aria-pressed')).toBe('true');
             // The text of the card is too small to be a node of the structure: the card is the area under the pointer.
             await shown.stage.getByText('Card', { exact: true }).hover();
             await untilOutlined(shown, 'hover', 'n46');
@@ -987,6 +1044,7 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
         });
 
         it('tells the model the tag and the size of the area it saves, never a text of the page', async () => {
+            const picked = store.save(FRAME);
             const shown = await showFrame(picked);
 
             await shown.stage.getByRole('heading', { name: 'Candidates of Max Mustermann' }).click();
@@ -1055,6 +1113,103 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             await shown.page.waitForTimeout(500);
             await visible(shown.stage.locator('nav'));
             await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+        });
+
+        it('shows a prototype in an area that shows no children, an image, in a stand-in of its box', async () => {
+            const name = store.save(FRAME);
+            const area = (shown: ShownView): Locator => shown.stage.locator('[data-ngp-id="n9"]');
+            const header = (shown: ShownView): Promise<{ x: number; y: number; width: number; height: number }> => box(shown.stage.locator('header'));
+
+            await selectArea(name, 'n9');
+
+            const shown = await host.render({ title: 'Counter', source: COUNTER, frame: name });
+
+            await visible(shown.stage.locator('[data-ngp-id="n9"] lib-button'));
+            // Once the logo has loaded, the stand-in takes its box, 120 × 40, and the image leaves the page.
+            await until(async () => (await area(shown).count()) === 1 && (await box(area(shown))).width === 120, 'the stand-in has the box of the logo');
+            expect(await area(shown).evaluate((element) => `${element.localName}.${element.className}`)).toBe('div.logo');
+            expect(await box(area(shown))).toMatchObject({ width: 120, height: 40 });
+            expect(await header(shown)).toMatchObject({ height: 60 });
+            expect(await shown.stage.locator('img.logo').count()).toBe(0);
+
+            const toggle = shown.view.getByRole('button', { name: 'Frame' });
+
+            await toggle.click();
+            await until(async () => (await shown.stage.locator('header').count()) === 0, 'the frame is hidden');
+            await toggle.click();
+            await visible(shown.stage.locator('[data-ngp-id="n9"] lib-button'));
+            await until(async () => (await area(shown).count()) === 1 && (await box(area(shown))).width === 120, 'the stand-in is back, as large as the logo');
+            await shown.view.getByRole('button', { name: 'Mobile' }).click();
+            await visible(shown.stage.locator('.ngp-frame.w-375 [data-ngp-id="n9"] lib-button'));
+            await until(
+                async () => (await area(shown).count()) === 1 && (await box(area(shown))).height === 40,
+                'the stand-in of the Mobile page has the box of its logo'
+            );
+            expect(shown.errors).toEqual([]);
+        });
+
+        it('shows the prototype alone at a width whose page does not show the area, and says so on the Frame switch', async () => {
+            const name = store.save(NARROW_WITHOUT_PAGE);
+            const shown = await host.render({ title: 'Counter', source: COUNTER, frame: name });
+            const toggle = shown.view.getByRole('button', { name: 'Frame' });
+            const alone = async (): Promise<boolean> =>
+                (await shown.stage.locator('.ngp-frame').count()) === 0 && (await shown.stage.locator('lib-button').count()) === 1;
+
+            await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+            await shown.stage.locator('lib-button').click();
+            await visible(shown.stage.getByText('Count: 1'));
+            // Tablet hides the routed page with its CSS, Mobile does not have it.
+            for (const width of ['Tablet', 'Mobile']) {
+                await shown.view.getByRole('button', { name: width }).click();
+                await until(alone, `the prototype shows alone at ${width}`);
+                await until(() => toggle.isDisabled(), `the Frame switch is off at ${width}`);
+                expect(await toggle.getAttribute('aria-pressed')).toBe('false');
+                expect(await toggle.getAttribute('title')).toMatch(/does not show the area/);
+                await visible(shown.stage.getByText('Count: 1'));
+            }
+            await shown.view.getByRole('button', { name: 'Desktop' }).click();
+            await visible(shown.stage.locator('.ngp-frame.w-1280 [data-ngp-id="n42"] lib-button'));
+            await until(async () => !(await toggle.isDisabled()), 'the Frame switch is on again');
+            expect(await toggle.getAttribute('aria-pressed')).toBe('true');
+            await visible(shown.stage.getByText('Count: 1'));
+        });
+
+        it('shows the prototype alone when its frame cannot be loaded, and says so', async () => {
+            const rendered = await host.client.callTool({ name: 'render_prototype', arguments: { title: 'Counter', source: COUNTER, frame: framed } });
+            const view = rendered.structuredContent as unknown as PrototypeView;
+            // A view of the prototype whose frame is gone by the time the view asks for it.
+            const shown = await host.show({ ...rendered, structuredContent: { ...view, frame: { name: 'Gone Page', area: 'n42' } } });
+
+            await visible(shown.stage.locator('lib-button'));
+            await visible(shown.view.getByRole('status').getByText(/^The frame Gone Page could not be loaded: There is no frame named "Gone Page"/));
+            expect(await shown.stage.locator('.ngp-frame').count()).toBe(0);
+            expect(await shown.view.getByRole('button', { name: 'Frame' }).isVisible()).toBe(false);
+            expect(await shown.view.getByRole('alert').count()).toBe(0);
+        });
+
+        it('starts the stage with the frame hidden when the Frame switch is turned off while the prototype loads', async () => {
+            const callTool = host.client.callTool.bind(host.client);
+
+            // The bundle comes late, as from a slow server: the designer turns the frame off before.
+            host.client.callTool = (async (...args: Parameters<typeof callTool>) => {
+                if (args[0].name === 'get_prototype_bundle') await new Promise((resolve) => setTimeout(resolve, 1500));
+                return callTool(...args);
+            }) as typeof host.client.callTool;
+            try {
+                const shown = await host.render({ title: 'Counter', source: COUNTER, frame: framed });
+                const toggle = shown.view.getByRole('button', { name: 'Frame' });
+
+                await visible(toggle);
+                await toggle.click();
+                await visible(shown.stage.locator('lib-button'));
+                await shown.page.waitForTimeout(300);
+                expect(await shown.stage.locator('.ngp-frame').count()).toBe(0);
+                expect(await toggle.getAttribute('aria-pressed')).toBe('false');
+                await toggle.click();
+                await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+            } finally {
+                host.client.callTool = callTool;
+            }
         });
     });
 

@@ -12,7 +12,7 @@
  */
 import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
 import { installLinkGuard } from './link-guard.js';
-import { showFrame, type StageFrame } from './stage-frame.js';
+import { createStageFrame, type StageFrame, type StageFrameEvents } from './stage-frame.js';
 import { observeHeight, type StageHeight } from './stage-height.js';
 import { isStageFrameUpdate, isStageLoad, isStageScreen, STAGE_ROOT_ATTRIBUTE, type StageLoad, type StageReport, type StageScreenSize } from './stage-messages.js';
 import css from './stage.css';
@@ -40,6 +40,11 @@ let screen: StageScreenSize = { height: 0, seq: 0 };
 let heights: StageHeight | undefined;
 /** The frame the stage shows, if the view sent one. */
 let frame: StageFrame | undefined;
+/** What the frame tells the view: the area the designer clicked, and whether the page of the width shows the area. */
+const FRAME_EVENTS: StageFrameEvents = {
+    picked: (area) => post({ type: 'prism-stage', kind: 'picked', area }),
+    areaFound: (found) => post({ type: 'prism-stage', kind: 'area', found })
+};
 
 stage.addEventListener('error', (event) => {
     thrown.push(event.error ?? event.message);
@@ -62,7 +67,7 @@ async function load({ css: runtimeCss, scripts, frame: frameLoad }: StageLoad): 
     if (frameLoad?.pick !== undefined) {
         const root = stageRoot();
 
-        frame = showFrame(root, frameLoad, reportPick);
+        frame = createStageFrame(root, frameLoad, FRAME_EVENTS);
         await shown(root);
         return;
     }
@@ -95,7 +100,7 @@ async function load({ css: runtimeCss, scripts, frame: frameLoad }: StageLoad): 
     // The prototype goes into the root, or into the area of the frame in it.
     const root = stageRoot();
 
-    if (frameLoad !== undefined) frame = showFrame(root, frameLoad, reportPick);
+    if (frameLoad !== undefined) frame = createStageFrame(root, frameLoad, FRAME_EVENTS);
     try {
         await prism.mount(exports.prototype, exports.config, frame?.host ?? root);
     } catch (error) {
@@ -129,11 +134,6 @@ async function shown(root: HTMLElement): Promise<void> {
 
 function fail(message: string): void {
     post({ type: 'prism-stage', kind: 'failed', message });
-}
-
-/** Tells the view the area of the frame the designer clicked. */
-function reportPick(area: string): void {
-    post({ type: 'prism-stage', kind: 'picked', area });
 }
 
 function post(report: StageReport): void {

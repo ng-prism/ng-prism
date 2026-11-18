@@ -138,7 +138,7 @@ button:focus-visible,
     opacity: 0.45;
 }
 
-/* Larger, Smaller and Fits, for a frame to pick an area of, and what Fits did. */
+/* Larger, Smaller and Fits, for a frame to pick an area of; the status says what Fits did, or that a frame was not loaded. */
 .toolbar__picker {
     display: inline-flex;
     gap: 6px;

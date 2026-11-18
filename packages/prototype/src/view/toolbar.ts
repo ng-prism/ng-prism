@@ -32,11 +32,14 @@ export interface Toolbar {
     /** The number of hints on the Hints button; `undefined` hides the button (no prototype yet). */
     showHints(count: number | undefined): void;
     showPanel(name: PanelName, open: boolean): void;
-    /** The Frame switch shows only for a prototype in a frame, pressed while the frame shows around it. */
-    showFrame(available: boolean, on?: boolean): void;
+    /**
+     * The Frame switch shows only for a prototype in a frame (`undefined` hides it), pressed while the frame shows around
+     * the prototype. With `unavailable`, it is off and disabled, and says why in its title.
+     */
+    showFrame(state: { on: boolean; unavailable?: string } | undefined): void;
     /** Larger, Smaller and Fits show only for a frame to pick an area of (`show_frame`); `undefined` hides them. */
     showPicker(state: PickerState | undefined): void;
-    /** What the toolbar says after Fits: that the area is saved, or why it is not; empty says nothing. */
+    /** What the toolbar says: that the area is saved, or why it is not, or that a frame could not be loaded; empty says nothing. */
     showStatus(text: string, kind?: 'done' | 'error'): void;
     /** The Fullscreen button shows only when the host offers that display mode. */
     showFullscreen(available: boolean, active: boolean): void;
@@ -89,15 +92,15 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
     smaller.title = 'The largest area in this one';
     fits.title = 'Show prototypes of this frame in this area';
     fits.setAttribute('aria-pressed', 'false');
+    picker.append(larger, smaller, fits);
     status.className = 'toolbar__status';
     status.setAttribute('role', 'status');
-    picker.append(larger, smaller, fits, status);
     hints.setAttribute('aria-expanded', 'false');
     hints.hidden = true;
     code.setAttribute('aria-expanded', 'false');
     code.hidden = true;
     fullscreen.hidden = true;
-    element.append(brand, title, widths, frame, picker, hints, code, fullscreen);
+    element.append(brand, title, widths, frame, picker, status, hints, code, fullscreen);
 
     return {
         element,
@@ -117,9 +120,11 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
         showPanel(name, open) {
             panelButtons[name].setAttribute('aria-expanded', String(open));
         },
-        showFrame(available, on = false) {
-            frame.hidden = !available;
-            frame.setAttribute('aria-pressed', String(on));
+        showFrame(state) {
+            frame.hidden = state === undefined;
+            frame.disabled = state?.unavailable !== undefined;
+            frame.title = state?.unavailable ?? '';
+            frame.setAttribute('aria-pressed', String(state?.on === true && state.unavailable === undefined));
         },
         showPicker(state) {
             picker.hidden = state === undefined;
@@ -128,6 +133,7 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
             fits.setAttribute('aria-pressed', String(state?.saved === true));
         },
         showStatus(text, kind = 'done') {
+            // In the page while it says nothing, so that a screen reader announces what it says next.
             status.textContent = text;
             status.dataset['kind'] = kind;
         },
