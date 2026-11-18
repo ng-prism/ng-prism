@@ -219,6 +219,28 @@ describe('createPrototypeCompiler', () => {
         expect(bundle).not.toContain('tokens.$');
     });
 
+    it('explains an app component of an NgModule in imports with the module to import instead', async () => {
+        const source = prototype(
+            "import { Component } from '@angular/core';",
+            "import { BadgeComponent } from '@shared/shared.module';",
+            '',
+            "@Component({ selector: 'proto-badge-direct', imports: [BadgeComponent], template: '<app-badge />' })",
+            'export default class Prototype {}'
+        );
+        const found = errors(await compiler.compile({ id: 'p32', source }));
+
+        expect(found).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    code: 'NG2011',
+                    message: expect.stringContaining(
+                        "BadgeComponent is declared in an NgModule: import SharedModule from '@shared/shared.module' instead, and remove BadgeComponent from imports."
+                    )
+                })
+            ])
+        );
+    });
+
     it("compiles a prototype's styles in SCSS and the app's inline styles as CSS in an app that writes .scss files and sets no inlineStyleLanguage", async () => {
         // The shape of an app whose component schematic writes .scss files: its inline styles are plain CSS.
         const scssFiles = createPrototypeCompiler({ ...input, project: { ...input.project, inlineStyleLanguage: 'css', prototypeStyleLanguage: 'scss' } });

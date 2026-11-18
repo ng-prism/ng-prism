@@ -1,5 +1,5 @@
 import { basename, relative } from 'node:path';
-import type { AppCatalog, AppCatalogComponent } from '@ng-prism/core/app-scan';
+import type { AppCatalog, AppCatalogComponent, AppCatalogPipe } from '@ng-prism/core/app-scan';
 import type { Diagnostic } from 'typescript';
 
 type TypeScript = typeof import('typescript');
@@ -30,6 +30,9 @@ const ANGULAR_CODE = /^-99(\d+)$/;
 /** Angular's message for an element that no component or schema of the template knows (NG8001). */
 const UNKNOWN_ELEMENT = /^'([^']+)' is not a known element/;
 
+/** Angular's message for a class of `imports` that is not standalone (NG2011). */
+const NOT_STANDALONE = /^The (?:component|directive|pipe) '([^']+)' appears in 'imports', but is not standalone/;
+
 /**
  * The errors and warnings of `diagnostics` that the prototype's author can act on: those of the prototype's file, of
  * `ng-prism.prototype.ts` and those that belong to no file, such as an option of the tsconfig. Any other file of the app
@@ -37,8 +40,9 @@ const UNKNOWN_ELEMENT = /^'([^']+)' is not a known element/;
  * fault of the prototype's. Suggestions and messages are left out too.
  *
  * A message of the prototype carries its line; one of `ng-prism.prototype.ts` names the file and the line in its text,
- * so that the line is not taken for one of the prototype. An unknown element that is a component of the app gets what
- * to do about it (see {@link explainUnknownElement}).
+ * so that the line is not taken for one of the prototype. An unknown element that is a component of the app, and a
+ * class of the app in `imports` that is not standalone, get what to do about it (see {@link explainUnknownElement} and
+ * {@link explainNotStandalone}).
  */
 export function compilerMessages(diagnostics: readonly Diagnostic[], context: MessageContext): { errors: CompilerMessage[]; warnings: CompilerMessage[] } {
     const { ts } = context;
@@ -88,7 +92,7 @@ export function styleMessages(
 function toMessage(diagnostic: Diagnostic, { ts, prototypeFile, configFile, catalog }: MessageContext): CompilerMessage | undefined {
     const code = codeOf(diagnostic.code);
     const text = ts.flattenDiagnosticMessageText(diagnostic.messageText, '\n');
-    const explanation = code === 'NG8001' ? explainUnknownElement(text, catalog) : undefined;
+    const explanation = code === 'NG8001' ? explainUnknownElement(text, catalog) : code === 'NG2011' ? explainNotStandalone(text, catalog) : undefined;
     const message = explanation === undefined ? text : `${text}\n${explanation}`;
     const { file, start } = diagnostic;
 
@@ -128,16 +132,46 @@ export function explainUnknownElement(message: string, catalog: AppCatalog | und
 }
 
 function explain({ className, importPath, ngModules, private: hidden }: AppCatalogComponent): string {
-    if (hidden !== undefined) {
-        return (
-            `${className} is declared in ${hidden.declaredIn} (${hidden.file}) and no module exports it, so a prototype cannot import it:` +
-            ` rebuild it as a mock whose root element has data-prism-mock="${className}".`
-        );
-    }
+    if (hidden !== undefined) return privateClass(className, hidden);
 
     const module = ngModules?.[0];
 
     return module === undefined ? `Import ${className} from '${importPath}'.` : `Import ${module.className} from '${module.importPath}'.`;
+}
+
+/**
+ * What to do about a class of the prototype's `imports` that is not standalone (`message` is Angular's NG2011), when it
+ * is a component, directive or pipe of the app: import the first module the catalog names in its place, or, when no
+ * module exports it, rebuild it as a mock. `undefined` for any other message, a class that is no class of the app, and
+ * while there is no catalog.
+ */
+export function explainNotStandalone(message: string, catalog: AppCatalog | undefined): string | undefined {
+    const className = NOT_STANDALONE.exec(message)?.[1];
+
+    if (className === undefined || catalog === undefined) return undefined;
+
+    const classes: (AppCatalogComponent | AppCatalogPipe)[] = [...catalog.components, ...(catalog.pipes ?? [])];
+    const explanations = classes
+        .filter((entry) => entry.className === className)
+        .map(({ ngModules, private: hidden }) => {
+            if (hidden !== undefined) return privateClass(className, hidden);
+
+            const module = ngModules?.[0];
+
+            return module === undefined
+                ? undefined
+                : `${className} is declared in an NgModule: import ${module.className} from '${module.importPath}' instead, and remove ${className} from imports.`;
+        })
+        .filter((explanation): explanation is string => explanation !== undefined);
+
+    return explanations.length === 0 ? undefined : [...new Set(explanations)].join('\n');
+}
+
+function privateClass(className: string, hidden: NonNullable<AppCatalogComponent['private']>): string {
+    return (
+        `${className} is declared in ${hidden.declaredIn} (${hidden.file}) and no module exports it, so a prototype cannot import it:` +
+        ` rebuild it as a mock whose root element has data-prism-mock="${className}".`
+    );
 }
 
 /** Whether one of the selectors of a component, such as `app-card, [appCard]` or `app-card:not(.flat)`, names the element `tag`. */
