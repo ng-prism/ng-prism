@@ -1,6 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
+import { EXTENSION_ID, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { createFixtureWorkspace, type FixtureWorkspace } from './__test-utils__/fixture-workspace.js';
 import { makeTempDir, write } from './__test-utils__/tree.js';
@@ -16,7 +17,8 @@ async function connect(root: string): Promise<Client> {
 
     await (await createPrototypeServer({ root, version: '0.0.0-test' })).connect(serverTransport);
 
-    const client = new Client({ name: 'test', version: '1.0.0' });
+    // As Claude Desktop does: a chat that shows MCP Apps says so, and the app-only tools answer it.
+    const client = new Client({ name: 'test', version: '1.0.0' }, { capabilities: { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } } });
 
     await client.connect(clientTransport);
     return client;

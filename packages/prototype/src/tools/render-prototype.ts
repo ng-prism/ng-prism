@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { getUiCapability } from '@modelcontextprotocol/ext-apps/server';
 import type { DiscoveredCatalog } from '@ng-prism/mcp';
 import * as z from 'zod/v4';
 import { PrototypeSetupError } from '../app/angular-project.js';
@@ -24,6 +25,9 @@ export const KEPT_BUNDLES = 20;
 /** How many warnings about the setup the first result lists at most. */
 const MAX_SETUP_WARNINGS = 10;
 
+/** Why `get_prototype_bundle` refuses a chat that shows no MCP Apps. */
+const APPS_ONLY = 'The bundle of a prototype is only for its view, in a chat that displays MCP Apps.';
+
 /** Why `get_prototype_bundle` refuses a prototype of another session, after "The prototype [id]". */
 const EARLIER_RUN = 'belongs to an earlier run of the server, which keeps the bundles in memory only: render it again.';
 
@@ -36,8 +40,9 @@ export interface PrototypeToolsInput {
 
 /**
  * Registers `render_prototype`, the tool of the MCP App that compiles a prototype and shows it in the view, and
- * `get_prototype_bundle`, which only the view calls (`visibility: ['app']`) for the code of what it shows. The code
- * stays out of everything the model sees: a bundle with its app layer can be megabytes.
+ * `get_prototype_bundle`, which only the view calls (`visibility: ['app']`) for the code of what it shows, and which
+ * answers only a chat that shows MCP Apps. The code stays out of everything the model sees: a bundle with its app layer
+ * can be megabytes.
  *
  * Within one run of the server, the prototypes are `p1`, `p2`, … and the versions count per title. The bundles of the
  * last {@link KEPT_BUNDLES} prototypes stay in memory.
@@ -182,6 +187,9 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             _meta: { ui: { resourceUri: VIEW_URI, visibility: ['app'] } }
         },
         ({ id, session: asked }): ToolResult => {
+            // `visibility: ['app']` keeps the tool from the model only in a chat that shows MCP Apps, which says so when
+            // it connects (as get_frame checks it): elsewhere the model could ask for megabytes of code.
+            if (getUiCapability(server.server.getClientCapabilities()) === undefined) return failure(APPS_ONLY);
             if (asked !== session) return failure(`The prototype ${id} ${EARLIER_RUN}`);
 
             const bundle = bundles.get(id);
