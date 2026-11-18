@@ -78,7 +78,7 @@ The global stylesheets of the prototypes: paths relative to the app root, with f
 Stylesheets are loaded after those of the libraries (the `styles` of each catalog), in the order given:
 
 - A `.css` file is taken as it is.
-- A `.scss` or `.sass` file is compiled with Sass, with the `stylePreprocessorOptions.includePaths` of the build target, the `node_modules` of the app and the `pkg:` URLs of its packages. Other kinds, such as `.less`, are left out with a warning.
+- Any other file is compiled with Sass, with the `stylePreprocessorOptions.includePaths` of the build target, the `node_modules` of the app and the `pkg:` URLs of its packages: a `.sass` file as indented Sass, every other extension as SCSS. So `.css`, `.scss` and `.sass` are what is supported. A Less or Stylus file is not recognised as such: Sass reads it as SCSS, leaves it out with a warning when it does not compile, and compiles it as it stands when its syntax happens to be valid SCSS.
 - Images and fonts a stylesheet refers to with `url()` are inlined as `data:` URLs, up to 256 KiB per image and 512 KiB per font. A larger one is left out, and one warning counts them.
 - A stylesheet that is missing or does not compile is left out with a warning, and the others are still used.
 
