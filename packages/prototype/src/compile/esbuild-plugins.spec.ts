@@ -118,6 +118,34 @@ describe('globalsPlugin', () => {
         expect(read()).toEqual(['from the runtime', 'bundled own']);
     });
 
+    it('takes a file that the app layer holds from window.__prism.app.files, by its real path, in the form the layer holds it', async () => {
+        write(join(dir, 'src/tokens.js'), "export const token = 'bundled token';\nexport default 'bundled default';\n");
+        write(join(dir, 'src/legacy.cjs'), "module.exports = function legacy() { return 'bundled legacy'; };\n");
+        write(join(dir, 'src/own.js'), "export const own = 'bundled own';\n");
+        write(
+            join(dir, 'entry.js'),
+            "import title, { token } from './src/tokens.js';\nimport legacy from './src/legacy.cjs';\nimport { own } from './src/own.js';\nexport const read = () => [title, token, legacy(), own];\n"
+        );
+
+        const root = realpathSync(dir);
+        const layer = {
+            keys: new Map([
+                [join(root, 'src/tokens.js'), 'src/tokens.js'],
+                [join(root, 'src/legacy.cjs'), 'src/legacy.cjs']
+            ]),
+            commonjs: new Set(['src/legacy.cjs'])
+        };
+        const standIns = new Set<string>();
+        const code = await bundle('entry.js', [globalsPlugin({ modules: [], files: [], commonjs: [] }, { layer, standIns })]);
+        const files = { 'src/tokens.js': { token: 'from the layer', default: 'layer default' }, 'src/legacy.cjs': () => 'legacy from the layer' };
+        const { read } = await runWith({ modules: {}, files: {}, app: { files } }, code);
+
+        expect(read()).toEqual(['layer default', 'from the layer', 'legacy from the layer', 'bundled own']);
+        expect(code).not.toContain('bundled token');
+        expect(code).not.toContain('bundled legacy');
+        expect([...standIns].sort()).toEqual([...layer.keys.keys()].sort());
+    });
+
     describe('with CommonJS and ES module files the runtime holds', () => {
         /** Files of node_modules that the runtime holds; the rest of the two packages is bundled with the prototype. */
         const HELD = ['cjslib/debounce.js', 'cjslib/flagged.js', 'esmlib/chunk.js'];
@@ -217,7 +245,10 @@ async function iife(entry: string, plugins: esbuild.Plugin[]): Promise<string> {
 }
 
 /** Runs an ES module bundle with `prism` as `window.__prism`, as the runtime in the page provides it, and returns its exports. */
-async function runWith(prism: { modules: Record<string, unknown>; files: Record<string, unknown> }, code: string): Promise<{ read: () => unknown[] }> {
+async function runWith(
+    prism: { modules: Record<string, unknown>; files: Record<string, unknown>; app?: { files: Record<string, unknown> } },
+    code: string
+): Promise<{ read: () => unknown[] }> {
     const scope = globalThis as { window?: unknown };
 
     scope.window = { __prism: prism };

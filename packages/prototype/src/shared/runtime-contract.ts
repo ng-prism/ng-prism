@@ -19,6 +19,13 @@ export interface PrismRuntimeGlobal {
     files: Record<string, unknown>;
     /** Whether the runtime runs with zone.js, as the app does when its build target has it among its `polyfills`. */
     zone: boolean;
+    /**
+     * The app layer, once the view loaded one (after the runtime, before the prototype): the app's code that prototypes
+     * reached, each file by its key (its posix path below the app root, or for a file of `node_modules`, the key it would
+     * have in `files`). A file runs when a prototype first takes it. An ES module is an object with its exports as
+     * getters that says it is one (`__esModule`), a CommonJS module or a JSON file its `module.exports`.
+     */
+    app?: { version: string; files: Record<string, unknown> };
     /** Bootstraps the default export of `prototype` into `host`, destroying the previous app. */
     mount(prototype: Record<string, unknown>, config: Record<string, unknown> | undefined, host: HTMLElement): Promise<void>;
 }

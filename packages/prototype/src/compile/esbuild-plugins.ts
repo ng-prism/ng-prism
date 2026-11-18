@@ -79,46 +79,91 @@ export const showcaseStubPlugin: Plugin = {
 };
 
 /**
- * Takes what the runtime in the page holds from it instead of bundling it, so that a prototype uses the one Angular
- * and the one copy of each library there: a bare import whose specifier is in `modules` from `window.__prism.modules`,
- * and any other import whose file, resolved as usual, has a key in `files` (see {@link runtimeFileKey}) from
- * `window.__prism.files`. That covers a file the runtime reached by another way, such as a chunk that an entry point of
- * a package shares with one in the runtime.
+ * The files of the app layer (see `AppLayer`) as a bundle takes them from `window.__prism.app.files`: the key of each by
+ * its real path, and the keys whose module is CommonJS or JSON, which the layer holds as their `module.exports`.
+ */
+export interface LayerFiles {
+    keys: ReadonlyMap<string, string>;
+    commonjs: ReadonlySet<string>;
+}
+
+export interface GlobalsOptions {
+    /** The app layer, whose files a prototype takes from the page as it takes those of the runtime. */
+    layer?: LayerFiles;
+    /** Collects the real path of each file that the bundle takes from the page rather than bundling it. */
+    standIns?: Set<string>;
+}
+
+/**
+ * Takes what the page holds from it instead of bundling it, so that a prototype uses the one Angular, the one copy of
+ * each library and the one copy of the app's code there: a bare import whose specifier is in `modules` from
+ * `window.__prism.modules`; any other file whose key is in `files` (see {@link runtimeFileKey}) from
+ * `window.__prism.files`, which covers a file the runtime reached by another way, such as a chunk that an entry point of
+ * a package shares with one in the runtime; and a file of the app layer (`layer`, by its real path) from
+ * `window.__prism.app.files`.
  *
- * The importer gets each in the form bundling it would have given: an entry in `commonjs` (`Runtime.commonjs`), which
- * the runtime holds as its `module.exports`, as a CommonJS module with that `module.exports`, so that a `require()`
- * gets it and an `import` follows esbuild's rules for the importer; any other, an ES module namespace, as an ES module
- * with its default export and its named ones (live), so that a default import works from an `.mjs` file too, which
- * esbuild would otherwise hand a CommonJS stand-in as a whole.
+ * A file is taken from the page when esbuild loads it, after esbuild and the plugins after this one resolved the import
+ * as usual: a stand-in at its path takes the module from the page, and its own code is not read. Deciding there, once
+ * per file, rather than resolving each import a second time from within its resolution, keeps a bundle of thousands of
+ * files fast (an app's prototype that reached 1,600 files took 5.5 s that way, 0.6 s this way).
  *
- * Takes the three lists together, as the runtime names them, so that none can be left out by mistake: without
+ * The importer gets each in the form bundling it would have given: an entry in `commonjs` (`Runtime.commonjs`,
+ * `LayerFiles.commonjs`), which the page holds as its `module.exports`, as a CommonJS module with that `module.exports`,
+ * so that a `require()` gets it and an `import` follows esbuild's rules for the importer; any other, an ES module
+ * namespace, as an ES module with its default export and its named ones (live), so that a default import works from an
+ * `.mjs` file too, which esbuild would otherwise hand a CommonJS stand-in as a whole.
+ *
+ * Takes the runtime's three lists together, as the runtime names them, so that none can be left out by mistake: without
  * `commonjs`, a default import of a CommonJS file of the runtime would be `undefined`.
  */
-export function globalsPlugin(runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs'>): Plugin {
+export function globalsPlugin(runtime: Pick<Runtime, 'modules' | 'files' | 'commonjs'>, { layer, standIns }: GlobalsOptions = {}): Plugin {
     const modules = new Set(runtime.modules);
     const files = new Set(runtime.files);
     const commonjs = new Set(runtime.commonjs);
-    const resolving = Symbol('resolving');
-    const standIn = (table: RuntimeTable, key: string): { path: string; namespace: string } => ({
-        path: runtimePath(table, key),
-        namespace: commonjs.has(key) ? COMMONJS_NAMESPACE : RUNTIME_NAMESPACE
-    });
+
+    /** Where the page holds the file at `path`, if it does. */
+    function held(path: string): { table: Table; key: string; commonjs: boolean } | undefined {
+        const key = files.size === 0 ? undefined : runtimeFileKey(path);
+
+        if (key !== undefined && files.has(key)) return { table: 'files', key, commonjs: commonjs.has(key) };
+
+        const layerKey = layer?.keys.get(path);
+
+        return layerKey === undefined ? undefined : { table: 'app', key: layerKey, commonjs: layer?.commonjs.has(layerKey) === true };
+    }
 
     return {
         name: 'ng-prism-runtime-globals',
         setup(build) {
-            build.onResolve({ filter: /.*/ }, async ({ path, kind, importer, namespace, resolveDir, pluginData }) => {
-                // The import of the module's object in the ES module that stands for a runtime module.
-                if (namespace === RUNTIME_NAMESPACE) return { path, namespace: RUNTIME_OBJECT_NAMESPACE };
-                if (pluginData === resolving || kind === 'entry-point') return undefined;
-                if (modules.has(path)) return standIn('modules', path);
-                if (files.size === 0) return undefined;
+            if (modules.size > 0) {
+                build.onResolve({ filter: exactly(modules) }, ({ path, kind }) =>
+                    kind === 'entry-point' ? undefined : { path: runtimePath('modules', path), namespace: commonjs.has(path) ? COMMONJS_NAMESPACE : RUNTIME_NAMESPACE }
+                );
+            }
+            // What the stand-in at a file's own path imports, and the import of the module's object in the ES module that
+            // stands for a module of the page.
+            build.onResolve({ filter: PAGE_IMPORT }, ({ path }) => ({ path: path.slice(PAGE_PREFIX.length), namespace: RUNTIME_NAMESPACE }));
+            build.onResolve({ filter: /.*/, namespace: RUNTIME_NAMESPACE }, ({ path }) => ({ path, namespace: RUNTIME_OBJECT_NAMESPACE }));
+            if (files.size > 0 || (layer !== undefined && layer.keys.size > 0)) {
+                build.onLoad({ filter: SOURCE_FILE, namespace: 'file' }, ({ path }) => {
+                    const file = held(path);
 
-                const resolved = await build.resolve(path, { kind, importer, namespace, resolveDir, pluginData: resolving });
-                const key = resolved.errors.length === 0 && resolved.namespace === 'file' ? runtimeFileKey(resolved.path) : undefined;
+                    if (file === undefined) return undefined;
 
-                return key !== undefined && files.has(key) ? standIn('files', key) : undefined;
-            });
+                    const target = JSON.stringify(PAGE_PREFIX + runtimePath(file.table, file.key));
+
+                    standIns?.add(path);
+                    // A CommonJS stand-in can sit at the file's path. An ES module one imports the one in its own namespace:
+                    // at a path that ends in .mjs, or in a package of type module, esbuild would hand it the object of the
+                    // page by Node's rules, with the whole object as its default export.
+                    return {
+                        contents: file.commonjs
+                            ? runtimeObject(runtimePath(file.table, file.key), false)
+                            : `export * from ${target};\nexport { default } from ${target};\n`,
+                        loader: 'js'
+                    };
+                });
+            }
             build.onLoad({ filter: /.*/, namespace: RUNTIME_NAMESPACE }, ({ path }) => ({
                 contents: `import * as source from ${JSON.stringify(path)};\nexport * from ${JSON.stringify(path)};\nexport default source.default;\n`,
                 loader: 'js'
@@ -129,30 +174,50 @@ export function globalsPlugin(runtime: Pick<Runtime, 'modules' | 'files' | 'comm
     };
 }
 
-type RuntimeTable = 'modules' | 'files';
+/** The registries of the page: `window.__prism.modules` and `.files` of the runtime, `window.__prism.app.files` of the layer. */
+type Table = 'modules' | 'files' | 'app';
+
+/** Where each table is in the page, and what the error says when it lacks an entry. */
+const TABLES: Record<Table, { object: string; missing: string }> = {
+    modules: { object: 'window.__prism.modules', missing: 'The runtime of the prototypes has no module ' },
+    files: { object: 'window.__prism.files', missing: 'The runtime of the prototypes has no file ' },
+    app: { object: '(window.__prism.app || { files: {} }).files', missing: 'The app layer of the prototypes (window.__prism.app) has no file ' }
+};
+
+/** The files a stand-in can take the place of: the JavaScript and JSON of packages, and the app's TypeScript. */
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|json)$/;
+
+/** What the stand-in at a file's own path imports the module of the page by: `ng-prism-page:` and a {@link runtimePath}. */
+const PAGE_PREFIX = 'ng-prism-page:';
+const PAGE_IMPORT = /^ng-prism-page:/;
 
 /** What follows the key in the path of a stand-in: no stand-in may end in `.mjs` (or `.js`), which esbuild reads as its kind of module. */
 const STAND_IN_SUFFIX = ' (runtime)';
 
-/** The path of the stand-in for an entry of `window.__prism.modules` or `.files`: `modules:<specifier> (runtime)`. */
-function runtimePath(table: RuntimeTable, key: string): string {
+/** The path of the stand-in for an entry of a table of the page: `modules:<specifier> (runtime)`, `app:<key> (runtime)`. */
+function runtimePath(table: Table, key: string): string {
     return `${table}:${key}${STAND_IN_SUFFIX}`;
 }
 
 /**
- * The module of the runtime at a path of {@link runtimePath}, as a CommonJS module. An ES module namespace
- * (`namespace`) becomes an object that says it is an ES module (`__esModule`), with the property descriptors of the
- * namespace, so that its getters stay live bindings; a CommonJS module's `module.exports` stays as it is.
+ * The module of the page at a path of {@link runtimePath}, as a CommonJS module. An ES module namespace (`namespace`)
+ * becomes an object that says it is an ES module (`__esModule`), with the property descriptors of the namespace, so that
+ * its getters stay live bindings; a CommonJS module's `module.exports` stays as it is.
  */
 function runtimeObject(path: string, namespace: boolean): string {
     const separator = path.indexOf(':');
-    const table = path.slice(0, separator);
+    const table = TABLES[path.slice(0, separator) as Table];
     const key = JSON.stringify(path.slice(separator + 1, path.length - STAND_IN_SUFFIX.length));
 
     return [
-        `var source = window.__prism.${table}[${key}];`,
-        `if (source === undefined) throw new Error("The runtime of the prototypes has no " + ${JSON.stringify(table === 'modules' ? 'module' : 'file')} + " " + ${key} + ".");`,
+        `var source = ${table.object}[${key}];`,
+        `if (source === undefined) throw new Error(${JSON.stringify(table.missing)} + ${key} + ".");`,
         namespace ? 'module.exports = Object.defineProperties({ __esModule: true }, Object.getOwnPropertyDescriptors(source));' : 'module.exports = source;',
         ''
     ].join('\n');
+}
+
+/** A filter that matches each of `values` and nothing else. */
+function exactly(values: Iterable<string>): RegExp {
+    return new RegExp(`^(?:${[...values].map((value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`);
 }

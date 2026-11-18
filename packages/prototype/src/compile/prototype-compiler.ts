@@ -8,19 +8,22 @@ import { type AngularProject, PrototypeSetupError } from '../app/angular-project
 import type { Toolchain } from '../app/toolchain.js';
 import type { WorkDir } from '../app/work-dir.js';
 import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
-import { bundlePrototype } from './bundle-prototype.js';
+import { type AppLayer, type AppLayers, createAppLayers } from './app-layer.js';
+import { type AppBundleInput, bundlePrototype } from './bundle-prototype.js';
 import { type CompilerMessage, compilerMessages, styleMessages, type StyleProblem } from './diagnostics.js';
 import { createResourceHost, fileVersion, type ResourceHost } from './resource-host.js';
 import type { Runtime } from './runtime.js';
 
+export type { AppLayer } from './app-layer.js';
 export type { CompilerMessage } from './diagnostics.js';
 
 /**
- * The outcome of a compile: the bundle and the warnings, or the errors. `file` is the prototype's file in the work
- * folder, `ms` the time the compile took.
+ * The outcome of a compile: the bundle with the app layer to load before it, and the warnings; or the errors. `layer`
+ * is the layer the bundle was built against, or the empty one when the bundle takes none of its files. `file` is the
+ * prototype's file in the work folder, `ms` the time the compile took.
  */
 export type CompileResult =
-    { ok: true; js: string; warnings: CompilerMessage[]; ms: number; file: string } | { ok: false; errors: CompilerMessage[]; ms: number; file: string };
+    { ok: true; js: string; layer: AppLayer; warnings: CompilerMessage[]; ms: number; file: string } | { ok: false; errors: CompilerMessage[]; ms: number; file: string };
 
 export interface PrototypeCompiler {
     /**
@@ -54,8 +57,10 @@ const ID = /^[\w-]+$/;
  * the prototype and of `ng-prism.prototype.ts` count (see `compilerMessages`); the extended diagnostics are warnings
  * unless the app makes them errors.
  *
- * What compiles is bundled with the code it reaches (see `bundlePrototype`). Compiles run one at a time, in the order
- * they were asked for.
+ * What compiles is bundled with the code it reaches (see `bundlePrototype`), and the app's code among it, with the
+ * packages only the app uses, is bundled once into the app layer, which grows with every prototype that reaches more of
+ * the app (see `createAppLayers`): a prototype after the first that reaches nothing new bundles its own file only.
+ * Compiles run one at a time, in the order they were asked for.
  *
  * @throws PrototypeSetupError when the tsconfig of the app's build target cannot be read.
  */
@@ -78,6 +83,7 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
     /** The JavaScript of each source file of the app, by its real path, as the last compile that changed it emitted it. */
     const emitted = new Map<string, string>();
     const linked = new Map<string, string>();
+    const layers = createAppLayers({ root, work, runtime });
     let previous: NgtscProgram | undefined;
     let queue: Promise<unknown> = Promise.resolve();
 
@@ -107,18 +113,10 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
 
         emit(program, emitted);
 
-        const bundle = await bundlePrototype({
-            root,
-            tsconfig: tsConfig,
-            entries: { prototype: file, config: configFile },
-            emitted,
-            resolve: resolver(ts, options, host),
-            runtime,
-            toolchain,
-            linked
-        });
+        const app: AppBundleInput = { root, tsconfig: tsConfig, emitted, resolve: resolver(ts, options, host), runtime, toolchain, linked };
+        const bundle = await bundleWithLayer(layers, app, { prototype: file, config: configFile });
 
-        return bundle.ok ? done({ ok: true as const, js: bundle.js, warnings: [...messages.warnings, ...styles.warnings] }) : done(bundle);
+        return bundle.ok ? done({ ...bundle, warnings: [...messages.warnings, ...styles.warnings] }) : done(bundle);
     }
 
     return {
@@ -129,6 +127,46 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
             return result;
         }
     };
+}
+
+type LayeredBundle = { ok: true; js: string; layer: AppLayer } | { ok: false; errors: CompilerMessage[] };
+
+/**
+ * Bundles a prototype against the app layer: the current one, rebuilt first when the code of one of its files changed.
+ * When the bundle holds files of the app or of `node_modules` that the layer lacks, the layer is extended by them and
+ * the prototype bundled again, against the new layer: its bundle then holds its own file and little else.
+ *
+ * A layer that does not build any more is replaced once by a new one, from what this prototype reaches: the layer
+ * holds the code that the compiler emitted for each of its files when a prototype last reached it, and that code may
+ * import an app file removed since.
+ */
+async function bundleWithLayer(layers: AppLayers, app: AppBundleInput, entries: { prototype: string; config?: string }, retry = true): Promise<LayeredBundle> {
+    const layerFailed = (failure: { ok: false; errors: CompilerMessage[] }): LayeredBundle | Promise<LayeredBundle> => {
+        if (!retry) return failure;
+        layers.reset();
+        return bundleWithLayer(layers, app, entries, false);
+    };
+    const current = await layers.current(app);
+
+    if (!current.ok) return layerFailed(current);
+
+    let { held } = current;
+    let bundle = await bundlePrototype({ ...app, entries, layer: held });
+
+    if (!bundle.ok) return bundle;
+
+    const extended = await layers.extend(app, bundle.files);
+
+    if (!extended.ok) return layerFailed(extended);
+    if (extended.held !== held) {
+        held = extended.held;
+        bundle = await bundlePrototype({ ...app, entries, layer: held });
+        if (!bundle.ok) return bundle;
+    }
+
+    const takesFromLayer = [...bundle.standIns].some((path) => held.keys.has(path));
+
+    return { ok: true, js: bundle.js, layer: takesFromLayer ? held.layer : layers.empty };
 }
 
 /**

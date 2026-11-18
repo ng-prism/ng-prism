@@ -112,6 +112,7 @@ async function bundlePrototype(runtime: Runtime, source: string): Promise<{ js: 
 
     write(file, source);
 
+    const standIns = new Set<string>();
     const result = await esbuild.build({
         entryPoints: [file],
         absWorkingDir: dir,
@@ -122,13 +123,17 @@ async function bundlePrototype(runtime: Runtime, source: string): Promise<{ js: 
         write: false,
         metafile: true,
         logLevel: 'silent',
-        plugins: [globalsPlugin(runtime), linkerPlugin(input.toolchain, new Map())]
+        plugins: [globalsPlugin(runtime, { standIns }), linkerPlugin(input.toolchain, new Map())]
     });
 
-    // Without the made-up modules of the plugins, such as `ng-prism-runtime:modules:@angular/core`.
-    const inputs = Object.keys(result.metafile.inputs).filter((path) => !/^[\w-]+:/.test(path));
+    // Without the made-up modules of the plugins, such as `ng-prism-runtime:modules:@angular/core`, and without the files
+    // that a stand-in at their own path takes from the runtime.
+    const inputs = Object.keys(result.metafile.inputs)
+        .filter((path) => !/^[\w-]+:/.test(path))
+        .map((path) => resolve(dir, path))
+        .filter((path) => !standIns.has(path));
 
-    return { js: result.outputFiles[0].text, inputs: inputs.map((path) => resolve(dir, path)) };
+    return { js: result.outputFiles[0].text, inputs };
 }
 
 async function loadPrototype(page: Page, runtime: Runtime, source: string): Promise<Record<string, unknown>> {
