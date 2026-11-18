@@ -10,10 +10,12 @@ The scanner is created via `createScanner()` in `src/builder/scanner/scanner.ts`
 const scanner = createScanner({
     entryPoints: [{ entryFile: 'packages/my-lib/src/public-api.ts', importPath: 'my-lib' }]
 });
-const { components, services, pipes, unread, diagnostics } = scanner.scan({ componentApi: true, services: true, pipes: false });
+const { components, services, pipes, unread, diagnostics, exportNames } = scanner.scan({ componentApi: true, services: true, pipes: false });
 ```
 
 Each `scan()` call creates a `ts.Program` with every entry file as a root and resolves the exports of each entry point. `findShowcasedClasses()` classifies the `@Showcase` classes among them once, and `scanComponents()`, `scanServices()` and `scanPipes()` each take that list and keep the classes of their kind. A `@Showcase` class goes to exactly one of the three, see [Services](#services) and [Pipes](#pipes).
+
+`ScanResult.exportNames` holds the names of everything each entry point exports, by its `importPath`: classes, functions, constants and types alike, not only the showcased classes. The `catalog` builder checks `catalog.setup` against it, since a provider function such as `provideSguiIcons` is no showcased class, see [Catalog Builder](architecture/pipeline.md#catalog-builder).
 
 `ScanOptions` says what the scan reads beyond the components, each `true` when not given except `catalogApi`:
 

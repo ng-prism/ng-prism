@@ -7,6 +7,7 @@
     - [Your First Showcase](guide/first-showcase.md)
     - [AI Coding Agents](guide/ai-agents.md)
     - [Agent Catalog](guide/agent-catalog.md)
+    - [Prototypes](guide/prototypes.md)
 
 - **Writing Showcases**
 
@@ -68,6 +69,7 @@
     - [Runtime Services](api/services.md)
     - [Types](api/types.md)
     - [Catalog Format](api/catalog-format.md)
+    - [PrototypeConfig](api/prototype-config.md)
     - [Build Warnings](api/build-warnings.md)
 
 - **Upgrading**

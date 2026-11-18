@@ -6,12 +6,28 @@ MCP server for designers who work in Claude Desktop. They describe a screen in t
 
 ## Start
 
-Claude Desktop starts the server from the checkout of the Angular app:
+Add the package to the app as a dev dependency, `npm i -D @ng-prism/prototype`, and put the server into the config of Claude Desktop (`claude_desktop_config.json`, under **Settings**, **Developer**, **Edit Config**), with absolute paths. Claude Desktop does not know the Node of nvm, fnm or Volta, so `command` is what `which node` prints:
 
-```bash
-npx -y @ng-prism/prototype              # the app or workspace around the current directory
-npx -y @ng-prism/prototype --root <dir> # or the one in <dir>, as given
+```json
+{
+    "mcpServers": {
+        "ng-prism-prototype": {
+            "command": "/Users/anna/.nvm/versions/node/v22.22.3/bin/node",
+            "args": ["/Users/anna/work/acme-app/node_modules/@ng-prism/prototype/dist/bin.js", "--root", "/Users/anna/work/acme-app"]
+        }
+    }
+}
 ```
+
+Quit Claude Desktop and open it again, then ask for a button: the view with `ng-prism` in its bar appears in the chat.
+
+```
+ng-prism-prototype [--root <dir>] [--project <name>]
+```
+
+- `--root <dir>` is the Angular CLI workspace of the app. Without it, the nearest folder from the current one upwards with an `angular.json`, else the current folder.
+- `--project <name>` is the application of `angular.json` to prototype in. Without it, the only one.
+- `--help` prints the usage.
 
 It needs Node.js ^22.22.3, ^24.15.0 or >= 26, and the app's own `node_modules`: the server takes TypeScript, `@angular/compiler-cli` and its linker from there, and compiles with them, so a prototype is built by the same Angular as the app. It does not ship an Angular of its own and it needs no `@ng-prism/core` in the app.
 
@@ -19,22 +35,22 @@ It needs Node.js ^22.22.3, ^24.15.0 or >= 26, and the app's own `node_modules`: 
 
 - An **Angular CLI workspace** (`angular.json`) with **Angular 20 or later**, whose application builds with `@angular/build:application` or one of the `@angular-devkit/build-angular` builders `application`, `browser` and `browser-esbuild`. Nx workspaces are not supported yet. With several applications, `--project <name>` picks one.
 - Libraries that publish a catalog with `@ng-prism/core` (`node_modules/<library>/ng-prism/catalog.json`) provide their components, tokens, styles and setup. A library of the workspace itself, read from its sources, is not supported yet.
-- Optionally, `ng-prism.prototype.ts` in the app's root with `providers`, `styles`, `frame` and `scan`:
+- Optionally, `ng-prism.prototype.ts` in the app's root with `providers`, `styles`, `scan` and `frame`, which is reserved for the frame and does nothing yet:
 
 ```ts
+import { provideRouter } from '@angular/router';
 import type { PrototypeConfig } from '@ng-prism/prototype';
 
 export default {
     providers: [provideRouter([])],
     styles: ['src/styles.scss'],
-    frame: { url: 'https://staging.example.com', redact: [{ pattern: 'Max \\w+', replacement: 'Name' }] },
     scan: { exclude: ['src/app/legacy/**'] }
 } satisfies PrototypeConfig;
 ```
 
-The server reads `styles`, `frame` and `scan` without running the file, so they have to be literal values; `providers` is compiled with the prototype and may be any code.
+The server reads `styles`, `frame` and `scan` without running the file, so they have to be literal values; `providers` is compiled with the prototype and may be any code. Every field is in [PrototypeConfig](https://ng-prism.github.io/ng-prism/#/api/prototype-config).
 
-Everything the server writes goes to `.ng-prism/prototype/` in the app, together with a `.gitignore` that keeps the whole `.ng-prism/` folder out of the repository.
+Everything the server writes goes to `.ng-prism/prototype/` in the app, together with a `.gitignore` that keeps the whole `.ng-prism/` folder out of the repository. The server answers at once and prepares the app in the background, and a failed preparation is tried again by the next request, so fixing the app's files needs no restart.
 
 How to set it up in Claude Desktop, what a designer does in the chat and what the config file takes is in [Prototypes](https://ng-prism.github.io/ng-prism/#/guide/prototypes).
 

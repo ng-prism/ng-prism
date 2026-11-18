@@ -1,0 +1,212 @@
+# Prototypes
+
+> **Experimental until 23.0.0.** The tools, the view in the chat and the config file [`ng-prism.prototype.ts`](api/prototype-config.md) may change in a 22.x minor release.
+
+You describe a screen to Claude in Claude Desktop, and it appears live in the chat, built from the real components of your team's Angular app and its libraries, with their real tokens and styles. You click through it, switch between Desktop, Tablet and Mobile, and hand the code to a developer, who can use it in the app.
+
+`@ng-prism/prototype` makes that work (since 22.10.0). It is a small server that Claude Desktop starts on your computer, in the checkout of the app. It uses no AI of its own: the model is the one in your chat. It compiles what Claude writes with the Angular compiler of the app, with the app's compiler options and strict templates, so a prototype that renders in the chat compiles in the app too.
+
+What Claude knows about the components comes from the [catalogs](guide/agent-catalog.md) that the libraries publish, and from a scan of the app's own components. The first half of this page is for you as a designer. [For developers](#for-developers) at the end is about the config file of the app and the part a library team does.
+
+## Set it up
+
+You can do this alone, with a developer for step 3 and wherever you get stuck. Work through the list in order:
+
+- [ ] **1. Node.js** `^22.22.3`, `^24.15.0` or 26 and later. `node -v` in a terminal shows what you have.
+- [ ] **2. The app's checkout, installed.** Clone the app, and run `npm install` in its folder. It has to be an Angular CLI workspace (it has an `angular.json`) with **Angular 20 or later**. The server takes the compiler from the app's own `node_modules`, so there must be one.
+- [ ] **3. `@ng-prism/prototype` in the app.** A developer adds it once with `npm i -D @ng-prism/prototype` and commits it. The app needs nothing else of ng-prism.
+- [ ] **4. A catalog for each library you want to use.** A library's components, tokens and setup come from the catalog it publishes (`node_modules/<library>/ng-prism/catalog.json`), see [Agent Catalog](guide/agent-catalog.md). Without one, Claude does not know that library. The app's own components need nothing: the server scans them.
+- [ ] **5. An entry in the config of Claude Desktop**, see below.
+- [ ] **6. Quit Claude Desktop completely and open it again.** It reads its config when it starts.
+- [ ] **7. Check that it works**, see [Check it](#check-it).
+
+### Add the server to Claude Desktop
+
+In Claude Desktop, open **Settings**, then **Developer**, then **Edit Config**. That opens `claude_desktop_config.json` (on macOS in `~/Library/Application Support/Claude/`, on Windows in `%APPDATA%\Claude\`). Add the server under `mcpServers`, next to the ones that are there:
+
+```json
+{
+    "mcpServers": {
+        "ng-prism-prototype": {
+            "command": "/Users/anna/.nvm/versions/node/v22.22.3/bin/node",
+            "args": ["/Users/anna/work/acme-app/node_modules/@ng-prism/prototype/dist/bin.js", "--root", "/Users/anna/work/acme-app"]
+        }
+    }
+}
+```
+
+- **`command`** is the **absolute path to `node`**. Claude Desktop is no terminal: it does not know the Node that nvm, fnm or Volta install, and a bare `node` fails to start. In a terminal where `node -v` shows the right version, run `which node` (macOS and Linux) or `where node` (Windows) and paste the result. A path with a version in it, as nvm's, stops working when you remove that version.
+- **The first argument** is the server, `node_modules/@ng-prism/prototype/dist/bin.js` in the app, as an absolute path too.
+- **`--root`** is the folder of the app, the one with the `angular.json`. Without it, the server looks upwards for an `angular.json` from the folder it happens to be started in, which is rarely your app.
+- **`--project <name>`**, as two more arguments, picks the application when `angular.json` has more than one. The server says so when it needs it.
+- On Windows, write the paths with `/` or with doubled backslashes (`C:\\Users\\anna`).
+
+The name `ng-prism-prototype` is yours to choose. Claude Desktop asks before it uses a tool for the first time: allow it.
+
+### Check it
+
+Open a new chat and ask: **Render a button.**
+
+Claude looks up what the app and its libraries have, writes a small component and renders it. The view appears in the chat: a bar with `ng-prism` at its left, the title of the prototype and the widths Desktop, Tablet and Mobile, and below it the button. If it does, everything works.
+
+The server answers at once and prepares the app in the background, and the first prototype waits for that. On a large app, the first time takes a while: on one with more than 1,500 components, the libraries took about 2 seconds and the scan of the app's components between 5 and 27. Both are kept in `.ng-prism/prototype/cache/`, and the next start takes a second or two. A change to the app's source files, or to a library, makes the server read it again at the next start, so after a `git pull` the first prototype is slower again.
+
+### When it does not work
+
+If Claude Desktop shows the server as failed, or Claude says it has no such tool, the path to `node` or to `bin.js` is wrong, or the Node is too old. Claude Desktop writes a log per server: `mcp-server-ng-prism-prototype.log` in `~/Library/Logs/Claude/` on macOS and in `%APPDATA%\Claude\logs\` on Windows.
+
+If the server starts but cannot prepare the app, the view says **ng-prism cannot show prototypes of this app**, and Claude gets the same text as an error. It names what is wrong:
+
+| The message says                                                                         | What it means and what to do                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `… has no angular.json`                                                                  | `--root` is missing or names the wrong folder. It has to be the folder of the app that has the `angular.json`.                                                                                                         |
+| `Nx workspaces are not supported yet`                                                    | The app is an Nx workspace. Only Angular CLI workspaces work for now.                                                                                                                                                  |
+| `… has more than one application`                                                        | Add `"--project", "<name>"` to the arguments, with one of the names the message lists.                                                                                                                                 |
+| `… which ng-prism-prototype does not support`                                            | The app is built with another builder, such as a custom webpack one. The server reads `@angular/build:application` and the `application`, `browser` and `browser-esbuild` builders of `@angular-devkit/build-angular`. |
+| `… needs Angular 20 or later, found …`                                                   | The app's Angular is too old.                                                                                                                                                                                          |
+| `… is not installed in …`                                                                | The app's `node_modules` lacks a package the server takes the compiler from. Run `npm install` in the app.                                                                                                             |
+| `… needs @babel/core …`                                                                  | No copy of the Babel that the Angular linker needs was found. Run `npm install` in the app, or add the `@babel/core` that the message names to its devDependencies.                                                    |
+| `… must be written as literal values`, or any message that names `ng-prism.prototype.ts` | The config file has a value the server cannot read without running the file, or one of the wrong shape. A developer fixes it, see [`ng-prism.prototype.ts`](api/prototype-config.md#literal-values).                   |
+
+Once the cause is fixed, ask Claude for the prototype again: the server prepares the app anew on the next request, without a restart of Claude Desktop. A new library in `package.json` or a new catalog is read at the next start of the server, so quit and open Claude Desktop again for those.
+
+Two things are no failure but look like one:
+
+- **Claude does not know a library's components.** Ask it which libraries it sees. A library appears when it publishes a catalog and is in the `dependencies` or `devDependencies` of the app's `package.json`, see [Where the server finds catalogs](guide/agent-catalog.md#where-the-server-finds-catalogs). A library that belongs to the app's own workspace and is read from its sources is left out, and the first result says so.
+- **A prototype does not compile.** Claude gets the errors with their lines and fixes them itself, usually before you see anything. If it keeps failing, ask for something simpler.
+
+## Your first prototype
+
+Describe the screen the way you would to a colleague: what is on it, which components it uses, what happens when you click.
+
+- "A sign-up form for the careers page: name, email and a password with a show-password toggle. The primary button stays disabled until the form is valid. Use our components."
+- "The applications list when it is empty: our empty state with a call to action, and below it the filter bar."
+
+Claude looks up the components and design tokens it needs, writes one Angular component and renders it. When a hard value in its styles equals a design token, or a template does something the component does not take, the server tells Claude, and it corrects that. It then tells you which parts are [mocks](#mocks).
+
+Change the prototype by asking: "Make the heading smaller and add a second step." Claude renders it again under the same title, and the bar counts the versions: `Sign up · v2`. Every version stays in the chat.
+
+A prototype is interactive: forms validate and submit, tabs, toggles, dialogs and menus work, and local state and timers run. A request to a server is faked, for instance with a timer, because a prototype has no network, see [Limits](#limits).
+
+Claude does not see what the prototype looks like. It works from the code and the hints, so tell it what is wrong on screen: "the card is cut off on Mobile".
+
+## The view
+
+The bar above the prototype has:
+
+- **The title and the version**, such as `Sign up · v2`.
+- **Desktop, Tablet and Mobile.** The prototype is laid out like a browser window of that width, 1280, 768 or 375 px, so its media queries react. When the chat is narrower than the width, the prototype is scaled down to fit.
+- **Hints** with the number of hints, and **Code**, each opening a panel below the prototype.
+- **Fullscreen**, when Claude Desktop offers it: the prototype then takes what the chat window has.
+
+The bar follows the theme of Claude. The prototype does not: it looks as it does in the app, with the global styles of the libraries and of the app, and a white background where those do not set one.
+
+### Hints
+
+The **Hints** panel lists what the server found in the prototype, each with its kind:
+
+- **Token:** a hard value in the prototype's styles, a color or a size, equals a design token of a library, such as `16px` and `tokens.$mpg-spacing-small`. The hint names the token to use.
+- **Template:** a finding of the same template check that `check_template` runs, such as a value that an input does not take, or a required input that is not set. It starts with its severity, `error`, `warning` or `hint`.
+- **Compiler:** a warning of the Angular compiler.
+
+Claude gets the same list and applies what fits. A prototype with no hints says so.
+
+### Code
+
+**Code** shows the TypeScript of the prototype. **Copy** puts it on the clipboard. Where Claude Desktop does not allow that, the code is selected instead, and you press ⌘C or Ctrl+C.
+
+## Mocks
+
+Some components of the app cannot be used in a prototype. In an Angular app, a component declared in an NgModule is open to others only when that module exports it. One that is not exported is **private** to its module, and no other component may import it, however much the prototype wants it. The server tells Claude which entries are private.
+
+Claude then rebuilds what the component shows as plain elements, a **mock**, and marks its root element with `data-prism-mock="<ClassName>"`. In the prototype, a mock has a dashed magenta outline and the label **Mock · ApplicationCardComponent**, so nobody takes it for the real one. The Hints panel lists each mock too: the app keeps the real component to itself.
+
+A component of an NgModule that its module does export is not a mock. The prototype imports the module, with everything it declares and imports. On a large app that can pull in much of the app: the first such prototype compiled in about ten seconds on an app with more than 1,500 components, and the next ones in under a second. A prototype with library components takes about a second the first time and a quarter of a second after that.
+
+## Take the code into the app
+
+Hand the code from the **Code** panel to a developer. It compiled with the app's own compiler, and with strict templates, so it is a good start, and it is no finished code: a developer reviews it.
+
+- **Imports from a library** are as the library's catalog gives them, and work as they are.
+- **Imports of the app's components** use a path alias of the app's `tsconfig` (`@app/…`) or a path below its `baseUrl`, where the app has either, and those work as they are. Where it has neither, they are relative to `.ng-prism/prototype/work/`, the folder the prototypes live in, and have to be changed to the new place of the file.
+- **Mocks** stand for components that cannot be imported. A developer replaces them with the real thing or with what the app has.
+- **`export const providers`** in the code holds fakes for this one prototype, such as a service that answers with sample data. They are not meant for the app.
+
+## What stays on your machine
+
+- The server runs on your computer, in the checkout of the app. It talks to Claude Desktop over stdio and has no code that connects to the network.
+- Everything it writes goes to `.ng-prism/prototype/` in the app: the files of the prototypes, and a cache so that the next start is faster. The folder has a `.gitignore` of its own, so none of it reaches the repository. Delete it when the server is not running, and the server builds it again.
+- What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks. The compiled prototype, which can be megabytes, goes to the view and not to the model, and nothing of what the prototype shows is sent back.
+- A prototype lives in the chat. The server keeps the last 20 of a run in memory, and a view of an earlier run that asks for its prototype after a restart says to render it again.
+
+## How the stage behaves
+
+The prototype runs in the **stage**, a frame of its own inside the view, and a few things behave differently from the app:
+
+- **The stage is at most one screen high.** It is laid out at the height of a screen of the chosen width, Desktop 800 px, Tablet 1024 and Mobile 812, and shown as high as the prototype needs, at least 150 px. Taller content scrolls inside the stage, as on that screen. `vh` units resolve against the screen height, not against what is shown.
+- **A full-height shell uses `100vh`.** The prototype is mounted into a `<div data-prism-stage>` with `display: flow-root`, and the `height: 100%` chain of `html` and `body` ends at that wrapper, so a shell with `height: 100%` is only as high as its content. Use `height: 100vh` or `min-height: 100vh`. For the same reason, a selector such as `body > …` and the margin of the first element see the wrapper.
+- **A decorative `position: fixed` makes the stage a full screen high.** A fixed background or a floating action button is laid out against the screen, so the stage shows the whole screen to keep it in view. An overlay of the CDK, a dialog or a menu, is a fixed box too: when it opens below the content, the stage grows to the full screen height to show it.
+- **A closed menu that stays in the flow adds blank space.** One hidden with `visibility: hidden` or `opacity: 0` still takes its room, as in the app. Take it out of the flow.
+- **A dropdown can be cut off.** The stage measures the content in its box. A dropdown positioned absolutely under a trigger with no positioned ancestor, as PrimeNG's `appendTo="body"` makes it, and one that only shows on `:hover` or `:focus-within` and is gone when the stage is measured, is cut off at the bottom of the stage. Give the trigger `position: relative`, or use an overlay.
+
+## Limits
+
+- **Claude Desktop is the host that is tested.** The view follows the standard for MCP Apps, so another host that shows them should work, and none has been tried. claude.ai in the browser cannot start a server on your computer, and Claude Code does not show MCP Apps.
+- **Angular CLI workspaces and libraries from npm.** An Nx workspace is not supported yet, and neither is a library that the app's workspace builds from its own sources: its components are left out.
+- **Angular 20 or later**, with the app's own compiler.
+- **The stage has an origin of its own.** `localStorage` and `sessionStorage` are in memory and gone with the stage. Cookies and IndexedDB do not work. A plain link navigates the stage away from the prototype: use a button for what should happen in place.
+- **No network.** A request cannot leave the view under the sandbox that the standard gives it, so a prototype fakes its data, in the component or in `providers`.
+- **Forms submit without a page load.** `(ngSubmit)` runs, and nothing navigates.
+- **Fonts that come as `data:` URLs** are used in Claude Desktop today. The server inlines the fonts of the libraries and of the app that way, and a host that blocks them shows system fonts: the prototype works, but looks different.
+- **One file, one component.** A prototype is a standalone component with its template and styles written inline, and state that stays local.
+- **No data of the running app.** A prototype shows the data that Claude wrote into it.
+
+## For developers
+
+### Global setup of the app
+
+A prototype starts with a bare Angular application. Whatever the app sets up at its top level, such as a router, translations, a store or HTTP interceptors, has to be given to it in `ng-prism.prototype.ts`, a file in the app's root that is picked up when it exists. Its `providers` are the application's providers for every prototype, in this order: what each library's catalog names as its [setup](guide/agent-catalog.md#styles-and-setup-for-prototypes), the providers of this file, then those the prototype exports itself. The file is compiled with each prototype, and a mistake in it fails every one.
+
+Do not give it the real backends. Fake what the screens need, as in this file, which gives a router with no routes, ngx-translate with one language from the app's assets, an NgRx store with a starting state and HTTP calls answered with fake data:
+
+```typescript
+import { HttpResponse, type HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import type { PrototypeConfig } from '@ng-prism/prototype';
+import { provideStore } from '@ngrx/store';
+import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
+import { of } from 'rxjs';
+import { reducers } from './src/app/state';
+import en from './src/assets/i18n/en.json';
+
+/** Answers the calls the app makes to its API with fake data; anything else goes on as usual. */
+const fakeApi: HttpInterceptorFn = (request, next) =>
+    request.url.endsWith('/api/applications') ? of(new HttpResponse({ status: 200, body: [{ id: 1, name: 'Jane Doe', stage: 'Interview' }] })) : next(request);
+
+export default {
+    providers: [
+        provideRouter([]),
+        provideTranslateService({
+            lang: 'en',
+            loader: { provide: TranslateLoader, useValue: { getTranslation: () => of(en) } }
+        }),
+        provideStore(reducers, {
+            initialState: { applications: { items: [{ id: 1, name: 'Jane Doe', stage: 'Interview' }], loading: false } }
+        }),
+        provideHttpClient(withInterceptors([fakeApi]))
+    ],
+    styles: ['src/styles.scss'],
+    scan: { exclude: ['src/app/legacy/**'] }
+} satisfies PrototypeConfig;
+```
+
+- **The router** gets no routes. A component with a `routerLink` or an injected `Router` then works, and the link goes nowhere.
+- **ngx-translate** cannot load `assets/i18n/en.json` over HTTP, since a prototype has no network. The JSON is imported and handed over as the loader's answer, which needs `resolveJsonModule` in the app's `tsconfig`.
+- **The NgRx store** is the app's own reducers with a starting state. Leave effects out, so that nothing calls a server.
+- **The interceptor** answers the calls a screen makes with sample data. A call it does not know goes on and fails, since there is no network.
+
+The other fields, `styles` and `scan`, and what the file may contain are in [`ng-prism.prototype.ts`](api/prototype-config.md).
+
+### For library teams
+
+A library team decides what a prototype of its components looks like. Its catalog carries three entries for that, all optional: [`styles`](guide/agent-catalog.md#styles-and-setup-for-prototypes), the global stylesheets the components need, [`setup`](guide/agent-catalog.md#styles-and-setup-for-prototypes), the providers the app has to give them, and [`tokens`](guide/agent-catalog.md#design-tokens), the design tokens Claude should use in place of hard values. They are set in the library's [`catalog`](api/ng-prism-config.md#catalog) config.

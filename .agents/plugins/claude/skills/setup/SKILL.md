@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Use when setting up or configuring ng-prism (@ng-prism/core) in an Angular CLI or Nx workspace - ng add, ng-prism.config.ts, the prism and prism-build targets and their options, adding an official plugin (jsdoc, box-model, figma, perf, coverage, visual-regression), theming the styleguide, publishing a library without its @Showcase decorators, publishing a catalog of the library for AI coding agents (the prism-catalog target, catalog.guides, the @ng-prism/mcp server that reads it in apps), or upgrading ng-prism. Not for writing showcases (skill showcase) or plugins (skill write-plugin), and not for developing ng-prism itself.
+description: Use when setting up or configuring ng-prism (@ng-prism/core) in an Angular CLI or Nx workspace - ng add, ng-prism.config.ts, the prism and prism-build targets and their options, adding an official plugin (jsdoc, box-model, figma, perf, coverage, visual-regression), theming the styleguide, publishing a library without its @Showcase decorators, publishing a catalog of the library for AI coding agents (the prism-catalog target, catalog.guides, the @ng-prism/mcp server that reads it in apps), the prototype chat for designers (@ng-prism/prototype, ng-prism.prototype.ts), or upgrading ng-prism. Not for writing showcases (skill showcase) or plugins (skill write-plugin), and not for developing ng-prism itself.
 ---
 
 # Setting up and configuring ng-prism
@@ -281,6 +281,62 @@ going up to the nearest `angular.json` or `nx.json`, else the nearest `package.j
 works; `--root <dir>` sets the folder as given. When `list_libraries` warns that the root has no `package.json`,
 `angular.json` or `nx.json`, the client was started outside the app: start it in the app, or pass `--root`.
 
+## Prototypes for designers
+
+Since 22.10, experimental until 23.0.0. `@ng-prism/prototype` is a second MCP server, for designers who work in Claude
+Desktop: they describe a screen, and it is shown live in the chat, compiled with the app's own Angular compiler and
+built from the components of the app and of its libraries, with the `styles`, `setup` and `tokens` of their catalogs.
+It runs in the checkout of an Angular CLI workspace (an `angular.json`, no Nx yet) with Angular 20 or later and uses
+libraries from npm that publish a catalog. The app needs `npm i -D @ng-prism/prototype` and no `@ng-prism/core`.
+
+Claude Desktop starts it from `claude_desktop_config.json` (Settings, Developer, Edit Config), with absolute paths:
+Claude Desktop does not know the Node of nvm, fnm or Volta, so `command` is what `which node` prints.
+
+```json
+{
+    "mcpServers": {
+        "ng-prism-prototype": {
+            "command": "/Users/anna/.nvm/versions/node/v22.22.3/bin/node",
+            "args": ["/Users/anna/work/acme-app/node_modules/@ng-prism/prototype/dist/bin.js", "--root", "/Users/anna/work/acme-app"]
+        }
+    }
+}
+```
+
+`--root` is the folder of the `angular.json`; `--project <name>` picks the application when it has several. Node.js
+^22.22.3, ^24.15.0 or >= 26. After a restart of Claude Desktop, asking for a button shows the view with `ng-prism` in
+its bar.
+
+**`ng-prism.prototype.ts`** in the app's root is optional. It holds what a prototype needs at the top level, as the
+app has it, and fakes what needs a network, since a prototype has none:
+
+```ts
+import { provideRouter } from '@angular/router';
+import type { PrototypeConfig } from '@ng-prism/prototype';
+
+export default {
+    providers: [provideRouter([])],
+    styles: ['src/styles.scss'],
+    scan: { exclude: ['src/app/legacy/**'] }
+} satisfies PrototypeConfig;
+```
+
+- `providers`: real code, compiled with every prototype, after the `setup` of the libraries' catalogs. A mistake in the
+  file fails every prototype.
+- `styles`: global stylesheets relative to the app root; default the `styles` of the build target. `styles: []` loads
+  none of the app's own.
+- `scan: { exclude }`: globs relative to the app root for the app's own components the scan leaves out.
+- `frame`: reserved, read and checked but without effect.
+
+The server reads `styles`, `frame` and `scan` without running the file, so they must be literals: the default export is
+an object literal (`satisfies PrototypeConfig` is fine, `defineConfig(...)` or a variable is not), and those three hold
+no constant, import, call, spread, shorthand property or `${}` template. A mistake shows in the chat; the next request
+prepares the app again, without a restart.
+
+When a designer's Claude does not know a library's components, that library publishes no catalog or is not in the
+app's `dependencies` or `devDependencies`. Components of the workspace's own libraries read from their sources are left
+out. The designer's setup, the limits of the stage and what stays local are in `guide/prototypes.md`.
+
 ## Upgrading
 
 - ng-prism's major version follows Angular's. A breaking change within one Angular major ships as a minor release,
@@ -306,6 +362,9 @@ works; `--root <dir>` sets the folder as given. When `list_libraries` warns that
   warn, so search for it). The tools menu's first group is called Background now and its button
   `Background, state, zoom, width and simulate`, which matters only to end-to-end tests that find them by name. See
   `guide/upgrade-notes-22.md#upgrading-to-2280`.
+- 22.10.0 changes nothing in a config: the catalog (`prism-catalog`), the MCP server `@ng-prism/mcp` and the prototype
+  chat `@ng-prism/prototype` are opt-in and experimental until 23.0.0. A library that sets `catalog.tokens` with an
+  `.scss` file needs `sass` (an optional peer of the core). See `guide/upgrade-notes-22.md#upgrading-to-22100`.
 - Update the core and all plugins in one call: `ng update @ng-prism/core @ng-prism/plugin-jsdoc …`.
 - The migrations to v22 (manifest moved to `ng-prism-cache/`, `.ng-prism/` renamed) read `angular.json` only; in an Nx
   workspace apply them by hand following `guide/migration-v22.md`. They need Angular CLI 22 and a Node version it
@@ -318,3 +377,4 @@ works; `--root <dir>` sets the folder as given. When `list_libraries` warns that
 - `guide/theming.md`, `guide/styleguide-ui.md#simulate` (what `colorScheme` serves), `guide/library-publishing.md`,
   `guide/upgrade-notes-22.md`, `guide/migration-v22.md`
 - `guide/agent-catalog.md` (catalog, guides, MCP server setup and tools), `api/catalog-format.md`
+- `guide/prototypes.md` (the prototype chat for designers), `api/prototype-config.md` (`ng-prism.prototype.ts`)
