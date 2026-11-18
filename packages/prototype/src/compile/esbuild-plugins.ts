@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import type { Plugin } from 'esbuild';
 import type { Toolchain } from '../app/toolchain.js';
+import { disabledInBrowser } from './browser-field.js';
 import { runtimeFileKey } from './runtime-file-key.js';
 import type { Runtime } from './runtime.js';
 
@@ -25,13 +26,16 @@ const PARTIAL_DECLARATION = 'ɵɵngDeclare';
 /**
  * Links every JavaScript file with partial declarations (`ɵɵngDeclare…`, as libraries are published) with the Angular
  * linker of the app, run by the Babel that the toolchain found for it. `cache` keeps the linked code by path and
- * modification time, so that a second build, and every prototype after the runtime, links a file only once.
+ * modification time, so that a second build, and every prototype after the runtime, links a file only once. A file
+ * that the `browser` field of its package disables is left to esbuild, which bundles an empty module for it.
  */
 export function linkerPlugin(toolchain: Toolchain, cache: Map<string, string>): Plugin {
     return {
         name: 'ng-prism-angular-linker',
         setup(build) {
             build.onLoad({ filter: /\.m?js$/, namespace: 'file' }, async ({ path }) => {
+                if (disabledInBrowser(path)) return undefined;
+
                 const key = `${path}@${statSync(path).mtimeMs}`;
                 const cached = cache.get(key);
 

@@ -292,6 +292,63 @@ describe('the app layer of the prototypes', () => {
         }
     });
 
+    it('builds a layer from an app file whose package has a browser field that disables a file and a built-in', async () => {
+        const dir = join(fixture.root, 'node_modules/fixture-browser');
+
+        write(join(dir, 'package.json'), {
+            name: 'fixture-browser',
+            version: '1.0.0',
+            main: 'index.js',
+            types: 'index.d.ts',
+            browser: { './node.js': false, fs: false }
+        });
+        write(
+            join(dir, 'index.js'),
+            "var node = require('./node.js');\nvar fs = require('fs');\nmodule.exports = function kinds() { return [typeof node, typeof fs].join(); };\n"
+        );
+        // Code for Node only, which a browser build cannot bundle: crypto is a built-in, and not disabled.
+        write(join(dir, 'node.js'), "module.exports = require('crypto').randomBytes;\n");
+        write(join(dir, 'index.d.ts'), 'declare function kinds(): string;\nexport = kinds;\n');
+        write(
+            join(fixture.root, 'src/app/kinds.component.ts'),
+            [
+                "import { Component } from '@angular/core';",
+                "import kinds from 'fixture-browser';",
+                '',
+                "@Component({ selector: 'app-kinds', template: '<p class=\"kinds\">{{ kinds }}</p>' })",
+                'export class KindsComponent {',
+                '    protected readonly kinds = kinds();',
+                '}',
+                ''
+            ].join('\n')
+        );
+
+        const result = await compile(
+            [
+                "import { Component } from '@angular/core';",
+                "import { KindsComponent } from '../../../src/app/kinds.component';",
+                '',
+                "@Component({ selector: 'proto-kinds', imports: [KindsComponent], template: '<app-kinds />' })",
+                'export default class Prototype {}',
+                ''
+            ].join('\n')
+        );
+        const { page, exports } = pageWith(result);
+
+        try {
+            expect(result.layer.files).toEqual(expect.arrayContaining(['src/app/kinds.component.ts', 'fixture-browser/index.js']));
+            expect(result.layer.files.filter((key) => key.includes('(disabled)') || key.endsWith('node.js'))).toEqual([]);
+
+            await page.prism.mount(exports['prototype'] as Record<string, unknown>, exports['config'] as Record<string, unknown>, page.host);
+            await rendered(page);
+
+            expect(page.host.querySelector('.kinds')?.textContent).toBe('object,object');
+            expect(page.errors).toEqual([]);
+        } finally {
+            page.dom.window.close();
+        }
+    });
+
     it('hands a prototype a CommonJS package of the layer as its module.exports', async () => {
         write(join(fixture.root, 'node_modules/fixture-cjs/package.json'), { name: 'fixture-cjs', version: '1.0.0', main: 'index.js', types: 'index.d.ts' });
         write(join(fixture.root, 'node_modules/fixture-cjs/index.js'), "module.exports = function legacy() { return 'from CommonJS'; };\n");

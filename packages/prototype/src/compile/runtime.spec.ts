@@ -219,6 +219,35 @@ describe('buildRuntime', () => {
         }
     });
 
+    it('leaves out what the browser field of a package disables, a file of its own and a built-in', async () => {
+        const dir = join(fixture.root, 'node_modules/browser-kinds');
+
+        write(join(dir, 'package.json'), { name: 'browser-kinds', version: '1.0.0', main: 'index.js', browser: { './node.js': false, fs: false } });
+        write(
+            join(dir, 'index.js'),
+            "var node = require('./node.js');\nvar fs = require('fs');\nmodule.exports = function kinds() { return [typeof node, typeof fs].join(); };\n"
+        );
+        // Code for Node only, which a browser build cannot bundle: crypto is a built-in, and not disabled.
+        write(join(dir, 'node.js'), "module.exports = require('crypto').randomBytes;\n");
+        try {
+            const other: ComponentSource = { kind: 'library', name: 'other-lib', runtimeModules: ['browser-kinds'], setup: [], styles: [] };
+            const runtime = await buildRuntime(variant({ sources: [...input.sources, other] }));
+            const page = openPage(runtime);
+
+            try {
+                // esbuild names a disabled module `(disabled):<path>`: no file, so nothing a prototype could take.
+                expect(runtime.files).toContain('browser-kinds/index.js');
+                expect(runtime.files.filter((key) => key.startsWith('browser-kinds/'))).toEqual(['browser-kinds/index.js']);
+                expect(runtime.files.filter((key) => key.includes('(disabled)'))).toEqual([]);
+                expect((page.prism.modules['browser-kinds'] as () => string)()).toBe('object,object');
+            } finally {
+                page.dom.window.close();
+            }
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
     it('shares no file of a package that is in it twice, and says so', async () => {
         const nested = join(fixture.root, 'node_modules/fixture-lib/node_modules/fixture-shared');
 

@@ -4,6 +4,7 @@ import * as esbuild from 'esbuild';
 import type { Toolchain } from '../app/toolchain.js';
 import type { CompilerMessage } from './diagnostics.js';
 import { globalsPlugin, type LayerFiles, linkerPlugin, showcaseStubPlugin } from './esbuild-plugins.js';
+import { metafileFiles } from './metafile-files.js';
 import { browserBuildOptions, type Runtime } from './runtime.js';
 
 /** The name under which the bundle of a prototype puts its exports in the page: `window.__prismPrototype`. */
@@ -104,11 +105,10 @@ export async function bundleApp(input: AppBundleInput, entry: AppBundleEntry): P
             logLevel: 'silent',
             plugins: [globalsPlugin(runtime, { layer: entry.layer, standIns }), appSourcesPlugin(input), showcaseStubPlugin, linkerPlugin(toolchain, linked)]
         });
-        // Without the entry, the modules that the plugins made up (`namespace:path`) and the stand-ins.
-        const inputs = Object.entries(result.metafile.inputs)
-            .filter(([path]) => path !== entry.sourcefile && !/^[\w-]+:/.test(path))
-            .map(([path, { format }]) => ({ path: resolvePath(root, path), commonjs: format === 'cjs' || path.endsWith('.json') }))
-            .filter(({ path }) => !standIns.has(path));
+        // The files on disk (see metafileFiles), without the entry and the stand-ins.
+        const inputs = [...metafileFiles(result.metafile, root)]
+            .filter(([path]) => path !== resolvePath(root, entry.sourcefile) && !standIns.has(path))
+            .map(([path, { format }]) => ({ path, commonjs: format === 'cjs' || path.endsWith('.json') }));
 
         return {
             ok: true,

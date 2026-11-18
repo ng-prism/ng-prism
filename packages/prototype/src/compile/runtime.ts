@@ -8,6 +8,7 @@ import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js'
 import type { ComponentSource } from '../sources/component-source.js';
 import { linkerPlugin, showcaseStubPlugin } from './esbuild-plugins.js';
 import { compileGlobalStyles } from './global-styles.js';
+import { metafileFiles } from './metafile-files.js';
 import { readCachedRuntime, runtimeCacheKey, writeCachedRuntime } from './runtime-cache.js';
 import { runtimeEntry, type RuntimeEntryInput } from './runtime-entry.js';
 import { runtimeFileKey } from './runtime-file-key.js';
@@ -238,11 +239,7 @@ function commonjsEntries(
     moduleFiles: ReadonlyMap<string, string>,
     files: ReadonlyMap<string, string>
 ): Set<string> {
-    const commonjs = new Set(
-        Object.entries(metafile.inputs)
-            .filter(([input, { format }]) => (format === 'cjs' || input.endsWith('.json')) && !/^[\w-]+:/.test(input))
-            .map(([input]) => resolve(root, input))
-    );
+    const commonjs = new Set([...metafileFiles(metafile, root)].filter(([path, { format }]) => format === 'cjs' || path.endsWith('.json')).map(([path]) => path));
 
     return new Set([
         ...modules.filter((specifier) => commonjs.has(moduleFiles.get(specifier) ?? '')),
@@ -291,15 +288,9 @@ async function entryPointsIn(held: string[], root: string): Promise<string[]> {
     return candidates.filter((specifier) => files.has(resolved.get(specifier) ?? ''));
 }
 
-/** The files of the bundle below `node_modules`, absolute. */
+/** The files of the bundle below `node_modules`, absolute (see `metafileFiles`: no made-up or disabled module among them). */
 function nodeModulesFiles(metafile: esbuild.Metafile, root: string): string[] {
-    return (
-        Object.keys(metafile.inputs)
-            // `<stdin>`, and `namespace:path` of a module that a plugin made up, as the stub of @ng-prism/core.
-            .filter((input) => !input.startsWith('<') && !/^[\w-]+:/.test(input))
-            .map((input) => resolve(root, input))
-            .filter((file) => PACKAGE_DIR.test(file))
-    );
+    return [...metafileFiles(metafile, root).keys()].filter((file) => PACKAGE_DIR.test(file));
 }
 
 function packageDirOf(file: string): string {
