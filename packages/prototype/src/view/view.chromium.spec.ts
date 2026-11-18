@@ -136,6 +136,78 @@ function growing(globalCss: string): string {
     );
 }
 
+/** Angular Material's global styles (`ng add`) for the prototypes below, which give them as global styles of their own. */
+const MATERIAL_GLOBALS = 'html, body { height: 100%; } body { margin: 0; padding: 0; }';
+
+/**
+ * An expansion panel as Material 22 builds one: the body opens by a transition of `grid-template-rows`, after a class
+ * changed; the height grows over frames in which the DOM does not change. The host element is inline, as Angular's are.
+ * The transition starts 100 ms after the class changed, so that no measure that the class change caused sees it begin
+ * (which, by timing, starts a chain of measures through the stage's own resizes under `height: 100%`).
+ */
+const EXPANSION_PANEL = prototype(
+    "import { Component, signal, ViewEncapsulation } from '@angular/core';",
+    '',
+    '@Component({',
+    "    selector: 'proto-panel',",
+    '    encapsulation: ViewEncapsulation.None,',
+    '    styles: [',
+    `        ${JSON.stringify(MATERIAL_GLOBALS)},`,
+    "        '.wrapper { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 225ms 100ms; }',",
+    "        '.wrapper > div { overflow: hidden; }',",
+    "        '.expanded .wrapper { grid-template-rows: 1fr; }'",
+    '    ],',
+    '    template: `',
+    '        <div class="panel" [class.expanded]="open()">',
+    '            <button type="button" (click)="open.set(!open())">Header</button>',
+    '            <div class="wrapper"><div><div style="height: 400px">Panel body</div></div></div>',
+    '        </div>',
+    '    `',
+    '})',
+    'export default class Prototype {',
+    '    protected readonly open = signal(false);',
+    '}'
+);
+
+/**
+ * An avatar whose image (a `data:` PNG of 600px drawn at runtime) loads after its element was inserted: it gets its
+ * height without a change to the DOM. Under Material's global styles.
+ */
+const LOADING_IMAGE = prototype(
+    "import { Component, ViewEncapsulation } from '@angular/core';",
+    '',
+    '@Component({',
+    "    selector: 'proto-avatar',",
+    '    encapsulation: ViewEncapsulation.None,',
+    `    styles: [${JSON.stringify(MATERIAL_GLOBALS)}, 'img { display: block; }'],`,
+    '    template: \'<p>Avatar</p><img alt="Avatar" [src]="url" />\'',
+    '})',
+    'export default class Prototype {',
+    '    protected readonly url = picture();',
+    '}',
+    '',
+    'function picture(): string {',
+    "    const canvas = document.createElement('canvas');",
+    '',
+    '    canvas.width = 20;',
+    '    canvas.height = 600;',
+    "    return canvas.toDataURL('image/png');",
+    '}'
+);
+
+/** An app shell as high as the viewport, under Material's global styles: it has no height but the stage's. */
+const VIEWPORT_SHELL = prototype(
+    "import { Component, ViewEncapsulation } from '@angular/core';",
+    '',
+    '@Component({',
+    "    selector: 'proto-shell',",
+    '    encapsulation: ViewEncapsulation.None,',
+    `    styles: [${JSON.stringify(MATERIAL_GLOBALS)}, '.shell { display: flex; height: 100vh; }'],`,
+    '    template: \'<div class="shell"><nav>Navigation</nav><main>Main content</main></div>\'',
+    '})',
+    'export default class Prototype {}'
+);
+
 /** Prototype code that tells the view an absurd height of its stage, again and again. */
 const FAKE_HEIGHT = prototype(
     "import { Component } from '@angular/core';",
@@ -169,6 +241,13 @@ function stageFrame(shown: ShownView): Locator {
 /** The height the view gave the stage's iframe, in CSS px before the scale. */
 function stageHeight(shown: ShownView): Promise<number> {
     return stageFrame(shown).evaluate((frame) => parseFloat(getComputedStyle(frame).height));
+}
+
+/** Whether the stage is as high as the bottom of an element in it: the stage shows it whole. */
+async function shownWhole(shown: ShownView, element: Locator): Promise<boolean> {
+    const bottom = await element.evaluate((target) => target.getBoundingClientRect().bottom);
+
+    return (await stageHeight(shown)) >= bottom;
 }
 
 /** Does `action` in the forms of {@link FORMS}, then submits "Marks" and returns the log once "mark" is in it. */
@@ -354,14 +433,45 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
 
                 await visible(shown.stage.getByRole('button', { name: 'More' }));
                 await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
-
-                const before = await stageHeight(shown);
-
                 await shown.stage.getByRole('button', { name: 'More' }).click();
                 await visible(shown.stage.getByText('More content'));
-                await until(async () => (await stageHeight(shown)) >= before + 600, `the stage is 600px higher than ${before}px`);
+                await until(() => shownWhole(shown, shown.stage.getByText('More content')), 'the stage shows the content whole');
             });
         }
+
+        it('follows content that a transition opens without a change to the DOM, under the global styles of Angular Material', async () => {
+            const shown = await host.render({ title: 'Panel', source: EXPANSION_PANEL });
+
+            await visible(shown.stage.getByRole('button', { name: 'Header' }));
+            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            await shown.stage.getByRole('button', { name: 'Header' }).click();
+            await until(() => shownWhole(shown, shown.stage.getByText('Panel body')), 'the stage shows the opened panel whole');
+        });
+
+        it('follows an image that loads after it was inserted, under the global styles of Angular Material', async () => {
+            const shown = await host.render({ title: 'Avatar', source: LOADING_IMAGE });
+
+            await visible(shown.stage.getByText('Avatar'));
+            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            await until(() => shownWhole(shown, shown.stage.getByRole('img', { name: 'Avatar' })), 'the stage shows the image whole');
+            expect(await shown.stage.getByRole('img', { name: 'Avatar' }).evaluate((image) => image.getBoundingClientRect().height)).toBe(600);
+        });
+
+        it('keeps a prototype as high as the viewport (height: 100vh) visible, and steady', async () => {
+            const shown = await host.render({ title: 'Shell', source: VIEWPORT_SHELL });
+
+            await visible(shown.stage.getByText('Main content'));
+            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            await shown.page.waitForTimeout(500);
+
+            const height = await stageHeight(shown);
+            const reports = shown.sizes.length;
+
+            expect(height).toBeGreaterThanOrEqual(150);
+            await shown.page.waitForTimeout(1000);
+            expect(await stageHeight(shown)).toBe(height);
+            expect(shown.sizes).toHaveLength(reports);
+        });
 
         it('settles when the content follows the height of the stage (body { min-height: 100vh })', async () => {
             const shown = await host.render({ title: 'Full height', source: growing('body { min-height: 100vh; }') });

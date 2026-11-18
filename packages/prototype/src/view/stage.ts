@@ -1,4 +1,4 @@
-import { isStageReport, MAX_STAGE_HEIGHT, type StageLoad, type StageReport } from './stage-messages.js';
+import { isStageReport, MAX_STAGE_HEIGHT, MIN_STAGE_HEIGHT, type StageLoad, type StageReport } from './stage-messages.js';
 import runner from './stage-runner.js?script';
 
 /** The widths the toolbar offers, in CSS px. */
@@ -8,9 +8,6 @@ export type StageWidth = keyof typeof STAGE_WIDTHS;
 
 /** How long the view waits for the stage's script to say it runs, before it says that the host keeps it from running. */
 const READY_TIMEOUT_MS = 15_000;
-
-/** The height of a stage before its content reports one: an iframe's default, so that the content never starts in a viewport of 0. */
-const FIRST_HEIGHT = 150;
 
 /**
  * The document of the stage: its own script (stage-runner.ts) at the end of the body, which then exists, and which the
@@ -57,7 +54,7 @@ export function createStage(): Stage {
     let pending: Omit<StageLoad, 'type'> | undefined;
     let readyTimer: ReturnType<typeof setTimeout> | undefined;
     let width: number = STAGE_WIDTHS.Desktop;
-    let height = FIRST_HEIGHT;
+    let height = MIN_STAGE_HEIGHT;
 
     element.className = 'stage';
     fit.className = 'stage__fit';
@@ -101,7 +98,7 @@ export function createStage(): Stage {
             case 'height':
                 // The prototype's code runs in the stage too and can post anything.
                 if (!Number.isFinite(report.height)) break;
-                height = Math.min(Math.max(Math.ceil(report.height), 0), MAX_STAGE_HEIGHT);
+                height = Math.min(Math.max(Math.ceil(report.height), MIN_STAGE_HEIGHT), MAX_STAGE_HEIGHT);
                 layout();
                 break;
             case 'mounted':
@@ -134,7 +131,7 @@ export function createStage(): Stage {
             next.srcdoc = STAGE_DOCUMENT;
             frame = next;
             pending = load;
-            height = FIRST_HEIGHT;
+            height = MIN_STAGE_HEIGHT;
             element.dataset['state'] = 'loading';
             viewport.replaceChildren(next);
             layout();

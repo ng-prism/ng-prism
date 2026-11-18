@@ -4,9 +4,9 @@
  *
  * Before anything of the app runs, it stands in for the storage that the stage's opaque origin denies and lets forms
  * submit without `allow-forms`. Then it says it is ready, waits for the view to post what to run ({@link StageLoad}),
- * runs it in order (runtime, app layer, prototype), each as a classic script, and mounts the prototype into the body.
- * What fails on the way, it reports to the view, which shows it in place of the prototype. It reports the height of
- * its content as well, which the view gives the iframe.
+ * runs it in order (runtime, app layer, prototype), each as a classic script, and mounts the prototype into a block
+ * of its own in the body. What fails on the way, it reports to the view, which shows it in place of the prototype.
+ * From the mount on, it reports the height of its content as well, which the view gives the iframe.
  */
 import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
 import { observeHeight } from './stage-height.js';
@@ -39,7 +39,6 @@ stage.addEventListener('message', (event) => {
     started = true;
     void load(event.data);
 });
-observeHeight((height) => post({ type: 'prism-stage', kind: 'height', height }));
 post({ type: 'prism-stage', kind: 'ready' });
 
 async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
@@ -68,12 +67,20 @@ async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
         fail('The bundle of the prototype did not load: it set no window.__prismPrototype.');
         return;
     }
+    // The element the prototype is mounted into: a block that holds the margins of what is in it, whose size the height
+    // follows (see observeHeight). The body keeps no more than it: the runner's script element goes.
+    const host = document.createElement('div');
+
+    host.style.display = 'flow-root';
+    document.body.replaceChildren(host);
     try {
-        await prism.mount(exports.prototype, exports.config, document.body);
-        post({ type: 'prism-stage', kind: 'mounted' });
+        await prism.mount(exports.prototype, exports.config, host);
     } catch (error) {
         fail(`The prototype could not be mounted: ${messageOf(error)}`);
+        return;
     }
+    observeHeight(host, (height) => post({ type: 'prism-stage', kind: 'height', height }));
+    post({ type: 'prism-stage', kind: 'mounted' });
 }
 
 function fail(message: string): void {

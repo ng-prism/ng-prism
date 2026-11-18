@@ -10,6 +10,13 @@
  */
 export const MAX_STAGE_HEIGHT = 10_000;
 
+/**
+ * The lowest the stage gets, in CSS px, and its height until the prototype is mounted. Content without a height in the
+ * flow (`position: fixed`) or with one that follows the stage's (`height: 100vh`, `50vh`) would otherwise shrink the
+ * stage to nothing; the stage cannot tell such content from small content, so it holds for all.
+ */
+export const MIN_STAGE_HEIGHT = 150;
+
 /** View → stage: the runtime's global styles, and the scripts to run as classic scripts in this order before the mount. */
 export interface StageLoad {
     type: 'prism-stage-load';
