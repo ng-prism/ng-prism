@@ -195,15 +195,36 @@ const LOADING_IMAGE = prototype(
     '}'
 );
 
-/** An app shell as high as the viewport, under Material's global styles: it has no height but the stage's. */
+/** An app shell as high as the viewport, under Material's global styles, whose main area scrolls: it has no height but the stage's. */
 const VIEWPORT_SHELL = prototype(
     "import { Component, ViewEncapsulation } from '@angular/core';",
     '',
     '@Component({',
     "    selector: 'proto-shell',",
     '    encapsulation: ViewEncapsulation.None,',
-    `    styles: [${JSON.stringify(MATERIAL_GLOBALS)}, '.shell { display: flex; height: 100vh; }'],`,
-    '    template: \'<div class="shell"><nav>Navigation</nav><main>Main content</main></div>\'',
+    `    styles: [${JSON.stringify(MATERIAL_GLOBALS)}, '.shell { display: flex; height: 100vh; } main { flex: 1; overflow: auto; }'],`,
+    '    template: \'<div class="shell"><nav>Navigation</nav><main>Main content<div style="height: 2000px"></div></main></div>\'',
+    '})',
+    'export default class Prototype {}'
+);
+
+/** One library button, under the fixture's global styles (no `height: 100%`): content far smaller than a screen. */
+const ONE_BUTTON = prototype(
+    "import { Component } from '@angular/core';",
+    "import { ButtonComponent } from 'fixture-lib';",
+    '',
+    "@Component({ selector: 'proto-one-button', imports: [ButtonComponent], template: '<lib-button>Save</lib-button>' })",
+    'export default class Prototype {}'
+);
+
+/** A dialog over a fixed backdrop, under the fixture's global styles: nothing of it is in the flow. */
+const FIXED_MODAL = prototype(
+    "import { Component } from '@angular/core';",
+    '',
+    '@Component({',
+    "    selector: 'proto-modal',",
+    '    template: \'<div class="backdrop"><div role="dialog" aria-label="Confirm">Delete the draft?</div></div>\',',
+    "    styles: ['.backdrop { position: fixed; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / 40%); }']",
     '})',
     'export default class Prototype {}'
 );
@@ -457,20 +478,76 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             expect(await shown.stage.getByRole('img', { name: 'Avatar' }).evaluate((image) => image.getBoundingClientRect().height)).toBe(600);
         });
 
-        it('keeps a prototype as high as the viewport (height: 100vh) visible, and steady', async () => {
+        it('gives a prototype as high as the viewport (height: 100vh) the screen height of the width, steadily', async () => {
             const shown = await host.render({ title: 'Shell', source: VIEWPORT_SHELL });
 
             await visible(shown.stage.getByText('Main content'));
             await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
             await shown.page.waitForTimeout(500);
 
-            const height = await stageHeight(shown);
             const reports = shown.sizes.length;
 
-            expect(height).toBeGreaterThanOrEqual(150);
+            expect(await stageHeight(shown)).toBe(800);
             await shown.page.waitForTimeout(1000);
-            expect(await stageHeight(shown)).toBe(height);
+            expect(await stageHeight(shown)).toBe(800);
             expect(shown.sizes).toHaveLength(reports);
+            // The main area scrolls in the stage, as on a screen of that height.
+            expect(await shown.stage.locator('main').evaluate((main) => main.scrollHeight > main.clientHeight)).toBe(true);
+        });
+
+        it('applies the screen height of each width it is switched to: Desktop 800, Mobile 812, Desktop 800', async () => {
+            const shown = await host.render({ title: 'Shell', source: VIEWPORT_SHELL });
+
+            await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high at Desktop');
+            await shown.view.getByRole('button', { name: 'Mobile' }).click();
+            await until(async () => (await stageHeight(shown)) === 812, 'the stage is 812px high at Mobile');
+            expect(await shown.stage.locator('body').evaluate(() => innerHeight)).toBe(812);
+            await shown.view.getByRole('button', { name: 'Desktop' }).click();
+            await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high at Desktop again');
+        });
+
+        it('keeps a prototype far smaller than a screen at its own height, and shows it so from the start', async () => {
+            const shown = await host.render({ title: 'One button', source: ONE_BUTTON });
+
+            await visible(shown.stage.getByRole('button', { name: 'Save' }));
+            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            await shown.page.waitForTimeout(500);
+            // Its own height (16px of padding around a button) is below the floor.
+            expect(await stageHeight(shown)).toBe(150);
+            // The view never told the host a size with a stage of the screen height: no flash of 800px (≈ 430px at Desktop's scale).
+            expect(Math.max(...shown.sizes.map(({ height }) => height ?? 0))).toBeLessThan(250);
+        });
+
+        it('keeps the screen height for a dialog over a fixed backdrop, which has nothing in the flow', async () => {
+            const shown = await host.render({ title: 'Modal', source: FIXED_MODAL });
+
+            await visible(shown.stage.getByRole('dialog', { name: 'Confirm' }));
+            await until(async () => (await shown.view.locator('.stage').getAttribute('data-state')) === 'shown', 'the stage shows');
+            await shown.page.waitForTimeout(500);
+            expect(await stageHeight(shown)).toBe(800);
+        });
+
+        it('gives a prototype as high as the viewport the height the host has for it in fullscreen', async () => {
+            const shown = await host.render(
+                { title: 'Shell', source: VIEWPORT_SHELL },
+                { hostContext: { availableDisplayModes: ['inline', 'fullscreen'], containerDimensions: { height: 700, width: 720 } } }
+            );
+
+            await until(async () => (await stageHeight(shown)) === 800, 'the stage is 800px high inline');
+            await shown.view.getByRole('button', { name: 'Fullscreen' }).click();
+            await visible(shown.view.getByRole('button', { name: 'Exit fullscreen' }));
+            // The stage, scaled to the view's width, fills what the host has below the toolbar.
+            await until(async () => {
+                const used = await shown.view.locator('body').evaluate(() => {
+                    const root = document.querySelector('.prism-view-host')?.shadowRoot;
+                    const toolbar = root?.querySelector('.toolbar')?.getBoundingClientRect().height ?? 0;
+                    const stage = root?.querySelector('.stage')?.getBoundingClientRect().height ?? 0;
+
+                    return toolbar + stage;
+                });
+
+                return Math.abs(used - 700) <= 2;
+            }, 'the toolbar and the stage take the 700px of the host');
         });
 
         it('settles when the content follows the height of the stage (body { min-height: 100vh })', async () => {

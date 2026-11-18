@@ -9,8 +9,8 @@
  * From the mount on, it reports the height of its content as well, which the view gives the iframe.
  */
 import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
-import { observeHeight } from './stage-height.js';
-import { isStageLoad, type StageLoad, type StageReport } from './stage-messages.js';
+import { observeHeight, type StageHeight } from './stage-height.js';
+import { isStageLoad, isStageScreen, STAGE_ROOT_ATTRIBUTE, type StageLoad, type StageReport } from './stage-messages.js';
 import css from './stage.css';
 import { installStorageStandIns } from './storage-stand-in.js';
 import { installSubmitShim } from './submit-shim.js';
@@ -30,13 +30,22 @@ appendStyle(css);
 /** The errors thrown while a script ran: the browser reports them to `window`, not to the code that inserted the script. */
 const thrown: unknown[] = [];
 let started = false;
+/** The screen height the stage has now (see `StageLoad.screen`); the view sends a new one when it switches the width. */
+let screen = 0;
+let heights: StageHeight | undefined;
 
 stage.addEventListener('error', (event) => {
     thrown.push(event.error ?? event.message);
 });
 stage.addEventListener('message', (event) => {
-    if (event.source !== stage.parent || !isStageLoad(event.data) || started) return;
+    if (event.source !== stage.parent) return;
+    if (isStageScreen(event.data) && Number.isFinite(event.data.height)) {
+        screen = event.data.height;
+        heights?.setScreen(screen);
+    }
+    if (!isStageLoad(event.data) || started) return;
     started = true;
+    screen = event.data.screen;
     void load(event.data);
 });
 post({ type: 'prism-stage', kind: 'ready' });
@@ -67,11 +76,14 @@ async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
         fail('The bundle of the prototype did not load: it set no window.__prismPrototype.');
         return;
     }
-    // The element the prototype is mounted into: a block that holds the margins of what is in it, whose size the height
-    // follows (see observeHeight). The body keeps no more than it: the runner's script element goes.
+    // The element the prototype is mounted into, whose height the stage's height follows (see observeHeight): a block that
+    // holds the margins of what is in it, as high as the body where that has a height. The body keeps no more than it:
+    // the runner's script element goes.
     const host = document.createElement('div');
 
+    host.setAttribute(STAGE_ROOT_ATTRIBUTE, '');
     host.style.display = 'flow-root';
+    host.style.height = '100%';
     document.body.replaceChildren(host);
     try {
         await prism.mount(exports.prototype, exports.config, host);
@@ -79,7 +91,9 @@ async function load({ css: runtimeCss, scripts }: StageLoad): Promise<void> {
         fail(`The prototype could not be mounted: ${messageOf(error)}`);
         return;
     }
-    observeHeight(host, (height) => post({ type: 'prism-stage', kind: 'height', height }));
+    // The first height before `mounted`, so that the view shows the stage at it: after what the bootstrap left for a task.
+    await new Promise((resolve) => setTimeout(resolve));
+    heights = observeHeight(host, screen, (height) => post({ type: 'prism-stage', kind: 'height', height }));
     post({ type: 'prism-stage', kind: 'mounted' });
 }
 

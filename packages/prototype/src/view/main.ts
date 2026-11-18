@@ -37,6 +37,8 @@ const toolbar = createToolbar({
 });
 /** Counts the results shown, so that a bundle that comes after a newer result is dropped. */
 let shown = 0;
+/** The display mode the host has the view in, as it said last (its context or its answer to a request). */
+let displayMode = 'inline';
 
 host.className = 'prism-view-host';
 style.textContent = css;
@@ -128,23 +130,35 @@ function showWidth(width: StageWidth): void {
 }
 
 async function toggleFullscreen(): Promise<void> {
-    const active = app.getHostContext()?.displayMode === 'fullscreen';
-
     try {
-        const { mode } = await app.requestDisplayMode({ mode: active ? 'inline' : 'fullscreen' });
+        const { mode } = await app.requestDisplayMode({ mode: displayMode === 'fullscreen' ? 'inline' : 'fullscreen' });
 
-        toolbar.showFullscreen(true, mode === 'fullscreen');
+        showDisplayMode(mode);
     } catch (error) {
         stage.showMessage(`The chat did not change the display mode: ${messageOf(error)}`, 'error');
     }
 }
 
-/** Follows the host's context: its theme and styles, and whether it offers fullscreen. */
+/** Follows the host's context: its theme and styles, whether it offers fullscreen, and the display mode it is in. */
 function applyHost(): void {
     const context = app.getHostContext();
 
     applyTheme(host, context);
-    toolbar.showFullscreen(context?.availableDisplayModes?.includes('fullscreen') === true, context?.displayMode === 'fullscreen');
+    showDisplayMode(context?.displayMode ?? displayMode);
+}
+
+/**
+ * The display mode on the Fullscreen button and in the stage: in fullscreen, the stage's screen height is what the host
+ * has for the view (`containerDimensions`), less the toolbar; inline, or when the host does not say, the width's.
+ */
+function showDisplayMode(mode: string): void {
+    const context = app.getHostContext();
+    const container = context?.containerDimensions;
+    const containerHeight = container === undefined ? undefined : 'height' in container ? container.height : container.maxHeight;
+
+    displayMode = mode;
+    toolbar.showFullscreen(context?.availableDisplayModes?.includes('fullscreen') === true, mode === 'fullscreen');
+    stage.setAvailableHeight(mode === 'fullscreen' && containerHeight !== undefined ? containerHeight - toolbar.element.getBoundingClientRect().height : undefined);
 }
 
 function isPrototypeView(value: unknown): value is PrototypeView {
