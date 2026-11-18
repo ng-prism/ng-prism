@@ -584,6 +584,18 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             expect(await mock.evaluate((element) => getComputedStyle(element, '::before').content)).toContain('Mock · ApplicationCardComponent');
         });
 
+        it('keeps the label of a mock 10px on the screen at Desktop in a narrow chat, however far the view scales the stage down', async () => {
+            const mock = shown.stage.locator('[data-prism-mock]');
+            const factor = await stageFrame(shown).evaluate((frame) => frame.getBoundingClientRect().width / (frame as HTMLElement).offsetWidth);
+            const onScreen = async (property: 'fontSize' | 'outlineWidth'): Promise<number> =>
+                parseFloat(await mock.evaluate((element, name) => getComputedStyle(element, name === 'fontSize' ? '::before' : null)[name], property)) * factor;
+
+            await visible(mock);
+            expect(factor).toBeLessThan(0.6);
+            await until(async () => Math.abs((await onScreen('fontSize')) - 10) < 0.5, 'the label is 10px on the screen');
+            expect(await onScreen('outlineWidth')).toBeCloseTo(2, 0);
+        });
+
         it('shows the hints and the code', async () => {
             const view = shown.result.structuredContent as unknown as PrototypeView;
 

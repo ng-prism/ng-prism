@@ -39,8 +39,23 @@ export interface StageLoad {
     scripts: StageScript[];
     /** The screen the stage starts at: the iframe has its height when the stage loads. */
     screen: StageScreenSize;
+    /** The factor the view scales the stage down by at the start (see {@link StageScale}). */
+    scale: number;
     frame?: StageFrameLoad;
 }
+
+/**
+ * View → stage: the factor the view scales the stage down by to fit it (1 when it fits), whenever it changes. The stage
+ * has it as `--prism-scale` on its root element, by which what it draws over a prototype (the label of a mock) divides
+ * its sizes, so that they keep their size on the screen.
+ */
+export interface StageScale {
+    type: 'prism-stage-scale';
+    scale: number;
+}
+
+/** The custom property of the stage's root element that holds the factor of {@link StageScale}. */
+export const STAGE_SCALE_PROPERTY = '--prism-scale';
 
 /** A page of a frame at one width: its root element `div.ngp-frame` as HTML, and its CSS, scoped under `.ngp-frame`. */
 export type FramePage = FrameContent['widths'][number];
@@ -111,6 +126,15 @@ export function isStageLoad(data: unknown): data is StageLoad {
 
 export function isStageFrameUpdate(data: unknown): data is StageFrameUpdate {
     return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'prism-stage-frame';
+}
+
+export function isStageScale(data: unknown): data is StageScale {
+    return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'prism-stage-scale' && isScale((data as { scale?: unknown }).scale);
+}
+
+/** A factor of the view's scale: a number above 0, at most 1. */
+export function isScale(value: unknown): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1;
 }
 
 export function isStageScreen(data: unknown): data is StageScreen {

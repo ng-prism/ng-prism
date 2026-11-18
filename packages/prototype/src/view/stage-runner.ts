@@ -14,7 +14,18 @@ import type { PrismRuntimeGlobal } from '../shared/runtime-contract.js';
 import { installLinkGuard } from './link-guard.js';
 import { createStageFrame, type StageFrame, type StageFrameEvents } from './stage-frame.js';
 import { observeHeight, type StageHeight } from './stage-height.js';
-import { isStageFrameUpdate, isStageLoad, isStageScreen, STAGE_ROOT_ATTRIBUTE, type StageLoad, type StageReport, type StageScreenSize } from './stage-messages.js';
+import {
+    isScale,
+    isStageFrameUpdate,
+    isStageLoad,
+    isStageScale,
+    isStageScreen,
+    STAGE_ROOT_ATTRIBUTE,
+    STAGE_SCALE_PROPERTY,
+    type StageLoad,
+    type StageReport,
+    type StageScreenSize
+} from './stage-messages.js';
 import css from './stage.css';
 import { installStorageStandIns } from './storage-stand-in.js';
 import { installSubmitShim } from './submit-shim.js';
@@ -56,9 +67,11 @@ stage.addEventListener('message', (event) => {
         heights?.setScreen(screen);
     }
     if (isStageFrameUpdate(event.data)) frame?.update(event.data);
+    if (isStageScale(event.data)) setScale(event.data.scale);
     if (!isStageLoad(event.data) || started) return;
     started = true;
     screen = { height: event.data.screen.height, seq: event.data.screen.seq };
+    setScale(event.data.scale);
     void load(event.data);
 });
 post({ type: 'prism-stage', kind: 'ready' });
@@ -130,6 +143,11 @@ async function shown(root: HTMLElement): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve));
     heights = observeHeight(root, screen, (height, seq) => post({ type: 'prism-stage', kind: 'height', height, seq }));
     post({ type: 'prism-stage', kind: 'mounted' });
+}
+
+/** The factor the view scales the stage down by, for what the stage draws over a prototype (stage.css). */
+function setScale(scale: unknown): void {
+    if (isScale(scale)) document.documentElement.style.setProperty(STAGE_SCALE_PROPERTY, String(scale));
 }
 
 function fail(message: string): void {

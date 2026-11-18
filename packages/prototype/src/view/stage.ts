@@ -7,6 +7,7 @@ import {
     type StageFrameUpdate,
     type StageLoad,
     type StageReport,
+    type StageScale,
     type StageScreen,
     type StageScreenSize,
     type StageScript
@@ -138,6 +139,8 @@ export function createStage(events: StageEvents): Stage {
     let screen: StageScreenSize = { height: SCREEN_HEIGHTS.Desktop, seq: 0 };
     /** How high the view shows the stage: the height the stage reported last for the screen it has. */
     let shown: number = screen.height;
+    /** The scale the stage that runs was told last. */
+    let toldScale = 1;
 
     element.className = 'stage';
     fit.className = 'stage__fit';
@@ -162,6 +165,11 @@ export function createStage(events: StageEvents): Stage {
         frame.style.transform = factor < 1 ? `scale(${factor})` : '';
         viewport.style.width = `${width * factor}px`;
         viewport.style.setProperty('--stage-height', `${Math.min(shown, screen.height) * factor}px`);
+        // Before the stage is ready, the load tells it the scale.
+        if (pending === undefined && toldScale !== factor) {
+            toldScale = factor;
+            frame.contentWindow?.postMessage({ type: 'prism-stage-scale', scale: factor } satisfies StageScale, '*');
+        }
         if (framed !== undefined && framed.scale !== factor) {
             framed.scale = factor;
             updateFrame({ scale: factor });
@@ -218,11 +226,14 @@ export function createStage(events: StageEvents): Stage {
                 clearTimeout(readyTimer);
                 if (pending === undefined) break;
 
+                toldScale = scale();
+
                 const load: StageLoad = {
                     type: 'prism-stage-load',
                     css: pending.css,
                     scripts: pending.scripts,
                     screen,
+                    scale: toldScale,
                     ...(framed !== undefined && {
                         frame: {
                             page: framePage(framed.pages),
