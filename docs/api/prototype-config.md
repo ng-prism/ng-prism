@@ -62,7 +62,7 @@ The global setup of the app for every prototype, such as the router, translation
 A prototype is its own Angular application, bootstrapped with these providers in this order:
 
 1. The global error listeners, when the app's Angular has them.
-2. Change detection as in the app: zone-based with `zone.js` when the app lists it among the `polyfills` of its build target, otherwise zoneless.
+2. Change detection as in the app: zone-based when the `polyfills` of its build target load `zone.js`, as a package or through a file such as `src/polyfills.ts`, otherwise zoneless.
 3. The `setup` of every library's catalog, see [Agent Catalog](guide/agent-catalog.md#styles-and-setup-for-prototypes).
 4. The `providers` of this file.
 5. The `providers` the prototype exports itself, `export const providers = [...]`, which hold fakes for that one prototype.
