@@ -37,7 +37,7 @@ function tokensLine(catalogs: DiscoveredCatalog[]): string[] {
 
     return [
         '',
-        'Some libraries have design tokens. When you write styles, look them up with `get_tokens` (`search` finds them too) and write the `usage` of a token instead of a hard value; for an SCSS token, the file needs the `use` line it gives.'
+        'Some libraries have design tokens. When you write styles, look them up with `get_tokens` (`search` finds them too) and write the `usage` of a token instead of a hard value. A custom property (`var(--…)`) works in any stylesheet; an SCSS token only in styles compiled as SCSS (a `.scss` file), which need the `use` line it gives.'
     ];
 }
 

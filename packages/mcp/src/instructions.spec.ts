@@ -29,6 +29,8 @@ describe('buildInstructions', () => {
         const withTokens = buildInstructions({ catalogs: [discovered(testLibCatalog()), discovered(tokensCatalog())], warnings: [] }, '/app');
 
         expect(withTokens).toMatch(/design tokens.*`get_tokens`.*`usage`.*`use`/s);
+        // A custom property works in inline styles of plain CSS too, an SCSS token does not.
+        expect(withTokens).toMatch(/`var\(--…\)`\) works in any stylesheet; an SCSS token only in styles compiled as SCSS/);
         expect(buildInstructions({ catalogs: [discovered(testLibCatalog())], warnings: [] }, '/app')).not.toContain('get_tokens');
         expect(buildInstructions({ catalogs: [discovered(emptyCatalog('plain', { tokens: [] }))], warnings: [] }, '/app')).not.toContain('get_tokens');
         expect(buildInstructions({ catalogs: [], warnings: [] }, '/app')).not.toContain('get_tokens');
