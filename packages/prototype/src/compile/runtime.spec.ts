@@ -406,7 +406,7 @@ describe('the runtime with zone.js', () => {
     let runtime: Runtime;
 
     beforeAll(async () => {
-        runtime = await buildRuntime(variant({ project: { ...input.project, zone: true } }));
+        runtime = await buildRuntime(variant({ project: { ...input.project, polyfills: ['zone.js'] } }));
     });
 
     it('adds zone.js when the app has it in its polyfills', async () => {
@@ -460,5 +460,60 @@ describe('the runtime with zone.js', () => {
         } finally {
             page.dom.window.close();
         }
+    });
+});
+
+describe('the runtime with a polyfills file and a polyfill package', () => {
+    let runtime: Runtime;
+    let polyfillsFile: string;
+
+    beforeAll(async () => {
+        polyfillsFile = join(fixture.root, 'src/polyfills.ts');
+        // As `src/polyfills.ts` of an older app imports zone.js, and a package such as @angular/localize/init sets a global.
+        write(
+            polyfillsFile,
+            "import 'zone.js';\n\n(globalThis as { polyfilled?: string[] }).polyfilled = [...((globalThis as { polyfilled?: string[] }).polyfilled ?? []), 'file'];\n"
+        );
+        write(join(fixture.root, 'node_modules/fixture-polyfill/package.json'), { name: 'fixture-polyfill', version: '1.0.0', main: 'init.js' });
+        write(
+            join(fixture.root, 'node_modules/fixture-polyfill/init.js'),
+            "globalThis.$localize = (strings) => strings.join('');\nglobalThis.polyfilled = [...(globalThis.polyfilled ?? []), 'package'];\n"
+        );
+        runtime = await buildRuntime(variant({ project: { ...input.project, polyfills: ['fixture-polyfill', polyfillsFile] } }));
+    });
+
+    it('runs the polyfills first, in their order, and with zone.js among them runs with zone-based change detection', async () => {
+        const page = openPage(runtime);
+
+        try {
+            const window = page.dom.window as unknown as { polyfilled?: string[]; $localize?: unknown };
+
+            expect(window.polyfilled).toEqual(['package', 'file']);
+            expect(typeof window.$localize).toBe('function');
+            expect('Zone' in page.dom.window).toBe(true);
+            expect(runtime.zone).toBe(true);
+            expect(page.prism.zone).toBe(true);
+        } finally {
+            page.dom.window.close();
+        }
+    });
+
+    it('is built anew when a polyfill file changes', async () => {
+        const workDir = prepareWorkDir(tempDir('runtime-polyfills'));
+        const polyfilled = variant({ workDir, project: { ...input.project, polyfills: [polyfillsFile] } });
+
+        expect((await buildRuntime(polyfilled)).fromCache).toBe(false);
+        expect((await buildRuntime(polyfilled)).fromCache).toBe(true);
+
+        writeFileSync(polyfillsFile, `${readFileSync(polyfillsFile, 'utf-8')}// changed\n`);
+        utimesSync(polyfillsFile, new Date(2031, 0, 1), new Date(2031, 0, 1));
+
+        expect((await buildRuntime(polyfilled)).fromCache).toBe(false);
+    });
+
+    it('names the polyfill that does not build', async () => {
+        await expect(buildRuntime(variant({ project: { ...input.project, polyfills: ['fixture-missing-polyfill'] } }))).rejects.toThrow(
+            /polyfills of the app's build target do not build:[\s\S]*fixture-missing-polyfill/
+        );
     });
 });

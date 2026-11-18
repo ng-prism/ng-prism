@@ -17,7 +17,8 @@ export interface RuntimeCacheKeyInput {
     styleFiles: string[];
     /** `stylePreprocessorOptions.includePaths` of the build target, where Sass looks for what the stylesheets load. */
     includePaths: string[];
-    zone: boolean;
+    /** The `polyfills` of the build target (see `AngularProject.polyfills`); the files they load are inputs of the cache entry. */
+    polyfills: string[];
     angularVersion: string;
     /** The version of @ng-prism/prototype, whose runtime code may differ from one release to the next. */
     prototypeVersion: string;
@@ -37,8 +38,9 @@ const CACHE_FILE = /^runtime-[\da-f]{64}\.json$/;
 /**
  * The key of the runtime that `input` builds: a SHA-256 of the app's lockfile (any installed or updated package changes
  * it), the sources, the content and modification time of each source's catalog, the path and modification time of
- * each global stylesheet, the include paths, `zone`, the Angular and the package version. The stylesheets that the
- * global ones load (partials) are not known before Sass ran: the cache entry keeps them (see {@link readCachedRuntime}).
+ * each global stylesheet, the include paths, the polyfills, the Angular and the package version. The stylesheets that the
+ * global ones load (partials) are not known before Sass ran, nor the files of the app that the polyfills load before
+ * they are bundled: the cache entry keeps them (see {@link readCachedRuntime}).
  */
 export function runtimeCacheKey(input: RuntimeCacheKeyInput): string {
     return sha256(
@@ -48,7 +50,7 @@ export function runtimeCacheKey(input: RuntimeCacheKeyInput): string {
             catalogs: input.sources.map(({ catalogFile }) => (catalogFile === undefined ? null : [contentHash(catalogFile), modified(catalogFile)])),
             styles: input.styleFiles.map((file) => [file, modified(file)]),
             includePaths: input.includePaths,
-            zone: input.zone,
+            polyfills: input.polyfills,
             angularVersion: input.angularVersion,
             prototypeVersion: input.prototypeVersion
         })
@@ -57,7 +59,7 @@ export function runtimeCacheKey(input: RuntimeCacheKeyInput): string {
 
 /**
  * The runtime cached under `key` in `cacheDir`, or `undefined` when there is none, the file is no cache entry, or a
- * stylesheet it read changed since (a partial that a global stylesheet loads, edited or removed).
+ * file it read changed since (a partial that a global stylesheet loads, a file of the polyfills, edited or removed).
  */
 export function readCachedRuntime(cacheDir: string, key: string): CachedRuntime | undefined {
     try {
@@ -70,8 +72,8 @@ export function readCachedRuntime(cacheDir: string, key: string): CachedRuntime 
 }
 
 /**
- * Caches `runtime` under `key` in `cacheDir`, with the modification time of each of `inputs` (the stylesheets the build
- * read), and removes the runtimes cached there before: only the newest is used.
+ * Caches `runtime` under `key` in `cacheDir`, with the modification time of each of `inputs` (the stylesheets and the
+ * files of the polyfills that the build read), and removes the runtimes cached there before: only the newest is used.
  */
 export function writeCachedRuntime(cacheDir: string, key: string, runtime: CachedRuntime, inputs: string[]): void {
     const name = fileName(key);

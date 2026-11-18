@@ -27,20 +27,23 @@ export interface RuntimeEntryInput {
     files: ReadonlyMap<string, string>;
     /** The specifiers of `modules` and the keys of `files` whose module is CommonJS. */
     commonjs: ReadonlySet<string>;
+    /** The `polyfills` of the build target (see `AngularProject.polyfills`), imported first, in order. */
+    polyfills: string[];
+    /** Whether the polyfills load zone.js, so that the prototypes run with zone-based change detection. */
     zone: boolean;
     /** The setup of the libraries, in the order of their catalogs. */
     setup: CatalogSetup[];
 }
 
 /**
- * The entry of the runtime's bundle: it imports zone.js first when the app has it, then exposes every module and file
- * (see {@link exposeEntries}), and sets `window.__prism` (see `PrismRuntimeGlobal`). `mount` bootstraps the prototype as
+ * The entry of the runtime's bundle: it imports the app's polyfills first, as the Angular CLI loads them before the app,
+ * then exposes every module and file (see {@link exposeEntries}), and sets `window.__prism` (see `PrismRuntimeGlobal`). `mount` bootstraps the prototype as
  * an application of its own on an element in `host`, with the providers in this order: the global error listeners,
  * change detection as in the app, the setup of the libraries, the providers of `ng-prism.prototype.ts` and those of the
  * prototype.
  */
-export function runtimeEntry({ modules, files, commonjs, zone, setup }: RuntimeEntryInput): string {
-    return `${zone ? "import 'zone.js';\n" : ''}${exposeEntries({ modules, files, commonjs })}
+export function runtimeEntry({ modules, files, commonjs, polyfills, zone, setup }: RuntimeEntryInput): string {
+    return `${polyfillImports(polyfills)}${exposeEntries({ modules, files, commonjs })}
 const core = modules["@angular/core"];
 const browser = modules["@angular/platform-browser"];
 const ZONE = ${zone};
@@ -91,4 +94,9 @@ window.__prism = {
     }
 };
 `;
+}
+
+/** The imports of the polyfills, each on a line of its own: a file by its path with forward slashes, as the Angular CLI imports it. */
+export function polyfillImports(polyfills: string[]): string {
+    return polyfills.map((polyfill) => `import ${JSON.stringify(polyfill.replace(/\\/g, '/'))};\n`).join('');
 }

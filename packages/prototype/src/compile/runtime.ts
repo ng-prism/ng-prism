@@ -10,7 +10,7 @@ import { linkerPlugin, showcaseStubPlugin } from './esbuild-plugins.js';
 import { compileGlobalStyles } from './global-styles.js';
 import { metafileFiles } from './metafile-files.js';
 import { readCachedRuntime, runtimeCacheKey, writeCachedRuntime } from './runtime-cache.js';
-import { runtimeEntry, type RuntimeEntryInput } from './runtime-entry.js';
+import { polyfillImports, runtimeEntry, type RuntimeEntryInput } from './runtime-entry.js';
 import { runtimeFileKey } from './runtime-file-key.js';
 
 /**
@@ -36,7 +36,7 @@ export interface Runtime {
      * follows esbuild's usual rules.
      */
     commonjs: string[];
-    /** Whether the runtime has zone.js and the prototypes run with zone-based change detection. */
+    /** Whether the polyfills of the app load zone.js, so that the prototypes run with zone-based change detection. */
     zone: boolean;
     /** The folder of every package whose code is in `js`, absolute, sorted. */
     bundledPackages: string[];
@@ -99,14 +99,18 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
  *
  * The bundle holds Angular (`@angular/core`, `common`, `common/http`, `forms`, `platform-browser`, and `router`,
  * `animations` and `platform-browser/animations` when installed), RxJS, every entry point of the libraries and the
- * modules their setup names; zone.js first when the app has it among its polyfills. It is built twice: the first build
+ * modules their setup names; first the polyfills of the app's build target. It is built twice: the first build
  * tells which files of `node_modules` it holds, the second exposes each of them by its key (`files`), and every entry
  * point of a package whose file it holds by its specifier (`modules`). So a package that a library and the app both use
  * (as `@angular/cdk`), and a chunk that an entry point of the app shares with one of the runtime, exist once, here.
  * Partial declarations are linked, `@ng-prism/core` gives decorators that do nothing, and the app's tsconfig `paths`
  * are not followed: the libraries come from `node_modules`.
  *
- * @throws PrototypeSetupError when the bundle does not build, as when a library imports a package that is not installed.
+ * The prototypes run with zone.js when the polyfills load it, a package `zone.js` or a file such as `src/polyfills.ts`
+ * that imports it (see {@link bundlePolyfills}).
+ *
+ * @throws PrototypeSetupError when the bundle does not build, as when a library imports a package that is not installed,
+ *         or the polyfills do not.
  */
 export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
     const { project, toolchain, sources, config, workDir, prototypeVersion } = input;
@@ -116,7 +120,7 @@ export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
         sources,
         styleFiles,
         includePaths: project.includePaths,
-        zone: project.zone,
+        polyfills: project.polyfills,
         angularVersion: toolchain.angularVersion,
         prototypeVersion
     });
@@ -124,24 +128,63 @@ export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
 
     if (cached !== undefined) return { ...cached, fromCache: true };
 
-    const [bundle, styles] = await Promise.all([
-        bundleRuntime(project, toolchain, sources),
-        compileGlobalStyles(styleFiles, { root: project.root, includePaths: project.includePaths })
-    ]);
-    const runtime = { ...bundle, css: styles.css, zone: project.zone, warnings: [...bundle.warnings, ...styles.warnings] };
-
-    writeCachedRuntime(workDir.cache, key, runtime, styles.loadedFiles);
-    return { ...runtime, fromCache: false };
-}
-
-async function bundleRuntime(
-    project: AngularProject,
-    toolchain: Toolchain,
-    sources: ComponentSource[]
-): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'commonjs' | 'bundledPackages' | 'warnings'>> {
     // esbuild resolves symlinks and names the files of a bundle relative to the real path of its working folder (on
     // macOS, the temp folder in /var is /private/var): working from the real path, both compare.
     const root = realpathSync(project.root);
+    const polyfills = await bundlePolyfills(root, project.polyfills);
+    const [bundle, styles] = await Promise.all([
+        bundleRuntime(root, project.polyfills, polyfills.zone, toolchain, sources),
+        compileGlobalStyles(styleFiles, { root: project.root, includePaths: project.includePaths })
+    ]);
+    const runtime = { ...bundle, css: styles.css, zone: polyfills.zone, warnings: [...bundle.warnings, ...styles.warnings] };
+
+    writeCachedRuntime(workDir.cache, key, runtime, [...styles.loadedFiles, ...polyfills.appFiles]);
+    return { ...runtime, fromCache: false };
+}
+
+/** zone.js in a path of `node_modules`. */
+const ZONE_JS = /[\\/]node_modules[\\/]zone\.js[\\/]/;
+
+/**
+ * Bundles the polyfills alone, to tell what they load: whether zone.js is among their files, and which files of the app
+ * (not of `node_modules`) they are, whose change has to build the runtime anew.
+ *
+ * @throws PrototypeSetupError when they do not build, as when a polyfill names a package that is not installed.
+ */
+async function bundlePolyfills(root: string, polyfills: string[]): Promise<{ zone: boolean; appFiles: string[] }> {
+    if (polyfills.length === 0) return { zone: false, appFiles: [] };
+
+    let metafile: esbuild.Metafile;
+
+    try {
+        metafile = (
+            await esbuild.build({
+                stdin: { contents: polyfillImports(polyfills), resolveDir: root, sourcefile: 'ng-prism-polyfills.js', loader: 'js' },
+                ...BROWSER_RESOLUTION,
+                absWorkingDir: root,
+                bundle: true,
+                tsconfigRaw: {},
+                write: false,
+                metafile: true,
+                logLevel: 'silent'
+            })
+        ).metafile;
+    } catch (error) {
+        throw new PrototypeSetupError(`The polyfills of the app's build target do not build:\n${buildErrors(error)}`);
+    }
+
+    const files = [...metafileFiles(metafile, root).keys()];
+
+    return { zone: files.some((file) => ZONE_JS.test(file)), appFiles: files.filter((file) => !PACKAGE_DIR.test(file)) };
+}
+
+async function bundleRuntime(
+    root: string,
+    polyfills: string[],
+    zone: boolean,
+    toolchain: Toolchain,
+    sources: ComponentSource[]
+): Promise<Pick<Runtime, 'js' | 'modules' | 'files' | 'commonjs' | 'bundledPackages' | 'warnings'>> {
     const setup = sources.flatMap((source) => source.setup);
     const installed = await resolveSpecifiers(unique(Object.values(OPTIONAL_MODULES)), root);
     const modules = unique([
@@ -153,12 +196,12 @@ async function bundleRuntime(
     ]);
     // One cache for both builds: the second one links nothing again.
     const plugins = [showcaseStubPlugin, linkerPlugin(toolchain, new Map())];
-    const first = (await bundle(root, { modules, files: new Map(), commonjs: new Set(), zone: project.zone, setup }, plugins)).metafile;
+    const first = (await bundle(root, { modules, files: new Map(), commonjs: new Set(), polyfills, zone, setup }, plugins)).metafile;
     const held = nodeModulesFiles(first, root);
     const exposed = unique([...modules, ...(await entryPointsIn(held, root)).sort()]);
     const { files, warnings } = shareableFiles(held);
     const commonjs = commonjsEntries(first, root, exposed, await resolveSpecifiers(exposed, root), files);
-    const result = await bundle(root, { modules: exposed, files, commonjs, zone: project.zone, setup }, plugins);
+    const result = await bundle(root, { modules: exposed, files, commonjs, polyfills, zone, setup }, plugins);
 
     return {
         js: result.outputFiles[0].text,

@@ -17,7 +17,7 @@ export interface PrismRuntimeGlobal {
      * to one, so that code the runtime holds, as a chunk that two entry points of a package share, exists once.
      */
     files: Record<string, unknown>;
-    /** Whether the runtime runs with zone.js, as the app does when its build target has it among its `polyfills`. */
+    /** Whether the runtime runs with zone.js, as the app does when the `polyfills` of its build target load it. */
     zone: boolean;
     /**
      * The app layer, once the view loaded one (after the runtime, before the prototype): the app's code that prototypes

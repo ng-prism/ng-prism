@@ -48,7 +48,7 @@ describe('readAngularProject', () => {
             includePaths: [join(root, 'src/styles')],
             inlineStyleLanguage: 'scss',
             prototypeStyleLanguage: 'scss',
-            zone: true
+            polyfills: ['zone.js']
         });
     });
 
@@ -60,7 +60,7 @@ describe('readAngularProject', () => {
             styles: [],
             includePaths: [],
             inlineStyleLanguage: 'css',
-            zone: false
+            polyfills: []
         });
     });
 
@@ -104,16 +104,17 @@ describe('readAngularProject', () => {
         });
     });
 
-    it('finds zone.js in polyfills written as one string', () => {
+    it('reads polyfills written as one string', () => {
         angularJson({ shop: application(esbuildTarget({ polyfills: 'zone.js' })) });
 
-        expect(readAngularProject(root).zone).toBe(true);
+        expect(readAngularProject(root).polyfills).toEqual(['zone.js']);
     });
 
-    it('does not take another polyfill for zone.js', () => {
-        angularJson({ shop: application(esbuildTarget({ polyfills: ['zone.js/testing', 'src/polyfills.ts'] })) });
+    it('takes the polyfills as the Angular CLI does: a file of the workspace by its path, anything else as a package', () => {
+        write(join(root, 'src/polyfills.ts'), "import 'zone.js';\n");
+        angularJson({ shop: application(esbuildTarget({ polyfills: ['src/polyfills.ts', '@angular/localize/init', 'zone.js/testing', 'polyfills/gone.js'] })) });
 
-        expect(readAngularProject(root).zone).toBe(false);
+        expect(readAngularProject(root).polyfills).toEqual([join(root, 'src/polyfills.ts'), '@angular/localize/init', 'zone.js/testing', 'polyfills/gone.js']);
     });
 
     it('takes the build target from targets, as Nx writes it, with an executor', () => {

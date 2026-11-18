@@ -17,7 +17,7 @@ afterEach(() => {
 const source: ComponentSource = { kind: 'library', name: 'lib', runtimeModules: ['lib'], setup: [], styles: [] };
 
 function keyInput(change: Partial<RuntimeCacheKeyInput> = {}): RuntimeCacheKeyInput {
-    return { root, sources: [source], styleFiles: [], includePaths: [], zone: false, angularVersion: '22.1.7', prototypeVersion: '22.10.0', ...change };
+    return { root, sources: [source], styleFiles: [], includePaths: [], polyfills: [], angularVersion: '22.1.7', prototypeVersion: '22.10.0', ...change };
 }
 
 const runtime = { js: 'js', css: 'css', modules: ['lib'], files: ['lib/index.js'], commonjs: [], zone: false, bundledPackages: ['/x/node_modules/lib'], warnings: [] };
@@ -37,12 +37,12 @@ describe('runtimeCacheKey', () => {
         expect(runtimeCacheKey(keyInput())).not.toBe(before);
     });
 
-    it('changes with the sources, the include paths, zone, the Angular and the package version', () => {
+    it('changes with the sources, the include paths, the polyfills, the Angular and the package version', () => {
         const key = runtimeCacheKey(keyInput());
 
         expect(runtimeCacheKey(keyInput({ sources: [{ ...source, runtimeModules: ['lib', 'lib/icons'] }] }))).not.toBe(key);
         expect(runtimeCacheKey(keyInput({ includePaths: [join(root, 'src/styles')] }))).not.toBe(key);
-        expect(runtimeCacheKey(keyInput({ zone: true }))).not.toBe(key);
+        expect(runtimeCacheKey(keyInput({ polyfills: ['zone.js'] }))).not.toBe(key);
         expect(runtimeCacheKey(keyInput({ angularVersion: '22.1.8' }))).not.toBe(key);
         expect(runtimeCacheKey(keyInput({ prototypeVersion: '22.10.1' }))).not.toBe(key);
     });

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { extname, join, resolve } from 'node:path';
 
 /**
  * Something about the app or its setup that the developer has to fix, such as an Angular that is too old or a builder
@@ -35,8 +35,12 @@ export interface AngularProject {
      * `inlineStyleLanguage`.
      */
     prototypeStyleLanguage: StyleLanguage;
-    /** Whether `zone.js` is among the `polyfills`, which means the app runs with zone-based change detection. */
-    zone: boolean;
+    /**
+     * The `polyfills` of the build target, in order, as the Angular CLI takes them: an entry with an extension that names
+     * a file of the workspace as the file's absolute path, any other entry (`zone.js`, `@angular/localize/init`) as the
+     * package it names. Whether the app runs with zone.js is up to them (see `Runtime.zone`).
+     */
+    polyfills: string[];
 }
 
 /** The builders whose options this reads. They share the options it needs: `styles`, `polyfills`, `tsConfig` and more. */
@@ -113,7 +117,7 @@ export function readAngularProject(root: string, project?: string): AngularProje
         includePaths: strings(objectOrEmpty(options['stylePreprocessorOptions'])['includePaths']).map((path) => resolve(workspaceRoot, path)),
         inlineStyleLanguage: inlineStyleLanguage ?? 'css',
         prototypeStyleLanguage: inlineStyleLanguage ?? schematicSass(config, workspace) ?? 'css',
-        zone: strings(options['polyfills']).includes('zone.js')
+        polyfills: strings(options['polyfills']).map((polyfill) => polyfillInput(polyfill, workspaceRoot))
     };
 }
 
@@ -128,6 +132,18 @@ function schematicSass(project: JsonObject, workspace: JsonObject): 'scss' | 'sa
         .find((value) => typeof value === 'string');
 
     return style === 'scss' || style === 'sass' ? style : undefined;
+}
+
+/**
+ * A polyfill as the application builder of the Angular CLI resolves it: an entry that starts with `zone.js` or has no
+ * extension is a package, one with an extension a file relative to the workspace when it is there, else a package too.
+ */
+function polyfillInput(polyfill: string, workspaceRoot: string): string {
+    if (polyfill.startsWith('zone.js') || extname(polyfill) === '') return polyfill;
+
+    const file = resolve(workspaceRoot, polyfill);
+
+    return existsSync(file) ? file : polyfill;
 }
 
 /** The stylesheet of an entry of `styles`, a path or `{ input }`, as a list: empty for one that is loaded on demand. */
