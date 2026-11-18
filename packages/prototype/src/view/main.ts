@@ -195,7 +195,8 @@ async function toggleFullscreen(): Promise<void> {
 
         showDisplayMode(mode);
     } catch (error) {
-        stage.showMessage(`The chat did not change the display mode: ${messageOf(error)}`, 'error');
+        // In the toolbar: the prototype still shows as it was.
+        toolbar.showStatus(`The chat did not change the display mode: ${messageOf(error)}`, 'error');
     }
 }
 

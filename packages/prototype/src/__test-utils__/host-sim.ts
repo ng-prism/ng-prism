@@ -28,6 +28,8 @@ export interface ShowOptions {
     width?: number;
     /** The arguments of the tool call, which the host sends the view before the result. */
     input?: Record<string, unknown>;
+    /** Whether the host refuses a request for another display mode, as a host may. Default `false`. */
+    refuseDisplayMode?: boolean;
 }
 
 /** A view the host shows, in a page of its own. */
@@ -66,7 +68,7 @@ export interface HostSim {
 const HOST_SCRIPT = `
 import { AppBridge, PostMessageTransport } from '@modelcontextprotocol/ext-apps/app-bridge';
 
-window.__showView = async ({ html, input, result, hostContext, width }) => {
+window.__showView = async ({ html, input, result, hostContext, width, refuseDisplayMode }) => {
     const frame = document.createElement('iframe');
 
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -86,6 +88,7 @@ window.__showView = async ({ html, input, result, hostContext, width }) => {
     };
     bridge.onrequestdisplaymode = async ({ mode }) => {
         window.__displayModes.push(mode);
+        if (refuseDisplayMode) throw new Error('Not in this chat.');
         await bridge.sendHostContextChange({ displayMode: mode });
         return { mode };
     };
@@ -159,7 +162,8 @@ export async function openHostSim(root: string, { specCsp = true }: { specCsp?: 
             input: options.input ?? {},
             result,
             hostContext: { theme: 'light', displayMode: 'inline', availableDisplayModes: ['inline'], ...options.hostContext } satisfies McpUiHostContext,
-            width
+            width,
+            refuseDisplayMode: options.refuseDisplayMode === true
         };
 
         await page.evaluate((shown) => (window as unknown as { __showView(options: unknown): Promise<void> }).__showView(shown), request);

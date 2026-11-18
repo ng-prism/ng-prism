@@ -1349,4 +1349,19 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
         await visible(shown.view.getByRole('button', { name: 'Exit fullscreen' }));
         expect(shown.displayModes).toEqual(['fullscreen']);
     });
+
+    it('keeps showing the prototype when the host refuses fullscreen, and says so in the toolbar', async () => {
+        const shown = await host.render(
+            { title: 'Sign up', source: SIGN_UP },
+            { hostContext: { availableDisplayModes: ['inline', 'fullscreen'] }, refuseDisplayMode: true }
+        );
+
+        await untilShown(shown);
+        await shown.view.getByRole('button', { name: 'Fullscreen' }).click();
+        await visible(shown.view.getByRole('status').getByText(/The chat did not change the display mode/));
+        expect(shown.displayModes).toEqual(['fullscreen']);
+        expect(await shown.view.locator('.stage').getAttribute('data-state')).toBe('shown');
+        expect(await shown.view.getByRole('alert').count()).toBe(0);
+        await visible(shown.stage.getByText('Fixture'));
+    });
 });
