@@ -1,7 +1,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import * as esbuild from 'esbuild';
-import { type AngularProject, PrototypeSetupError } from '../app/angular-project.js';
+import { type AngularProject, PrototypeSetupError, resolveStyleEntry } from '../app/angular-project.js';
 import type { Toolchain } from '../app/toolchain.js';
 import type { WorkDir } from '../app/work-dir.js';
 import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
@@ -131,7 +131,7 @@ const PACKAGE_DIR = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/;
  */
 export async function buildRuntime(input: RuntimeInput): Promise<Runtime> {
     const { project, toolchain, sources, config, workDir, prototypeVersion } = input;
-    const styleFiles = [...sources.flatMap(({ styles }) => styles), ...(config.styles?.map((path) => resolve(project.root, path)) ?? project.styles)];
+    const styleFiles = [...sources.flatMap(({ styles }) => styles), ...(config.styles?.map((path) => resolveStyleEntry(path, project.root)) ?? project.styles)];
     const key = runtimeCacheKey({
         root: project.root,
         sources,

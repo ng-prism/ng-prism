@@ -104,6 +104,30 @@ describe('readAngularProject', () => {
         });
     });
 
+    it('resolves a stylesheet that names a package from the node_modules of the workspace, as the Angular CLI does', () => {
+        write(join(root, 'node_modules/@acme/theme/package.json'), { name: '@acme/theme', version: '1.0.0', exports: { './indigo.css': './dist/indigo.css' } });
+        write(join(root, 'node_modules/@acme/theme/dist/indigo.css'), '.indigo {}\n');
+        write(join(root, 'node_modules/@angular/material/package.json'), {
+            name: '@angular/material',
+            version: '20.0.0',
+            exports: { './prebuilt-themes/*': { style: './prebuilt-themes/*.css' } }
+        });
+        write(join(root, 'node_modules/@angular/material/prebuilt-themes/indigo-pink.css'), '.mat {}\n');
+        angularJson({
+            shop: application(
+                esbuildTarget({ styles: ['@angular/material/prebuilt-themes/indigo-pink.css', '@acme/theme/indigo.css', 'src/missing.css', 'missing-package/theme.css'] })
+            )
+        });
+
+        expect(readAngularProject(root).styles).toEqual([
+            join(root, 'node_modules/@angular/material/prebuilt-themes/indigo-pink.css'),
+            join(root, 'node_modules/@acme/theme/dist/indigo.css'),
+            // Left as paths of the workspace: the runtime says that they are missing.
+            join(root, 'src/missing.css'),
+            join(root, 'missing-package/theme.css')
+        ]);
+    });
+
     it('reads polyfills written as one string', () => {
         angularJson({ shop: application(esbuildTarget({ polyfills: 'zone.js' })) });
 

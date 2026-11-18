@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, extname, isAbsolute, join, resolve } from 'node:path';
 
 /**
  * Something about the app or its setup that the developer has to fix, such as an Angular that is too old or a builder
@@ -151,7 +151,73 @@ function styleInput(style: unknown, workspaceRoot: string): string[] {
     // A bundle with `inject: false` is loaded by name when something asks for it, not with the page.
     const input = typeof style === 'string' ? style : isObject(style) && style['inject'] !== false ? style['input'] : undefined;
 
-    return typeof input === 'string' ? [resolve(workspaceRoot, input)] : [];
+    return typeof input === 'string' ? [resolveStyleEntry(input, workspaceRoot)] : [];
+}
+
+/**
+ * The stylesheet that an entry of `styles` names, absolute, as the Angular CLI finds it: the file at that path below
+ * `root` when there is one; else, for an entry that names a package (`@angular/material/prebuilt-themes/azure-blue.css`),
+ * the first package of that name in the `node_modules` of `root` or of a folder above it, and there the file at the
+ * entry's path, or the one its `exports` map the entry to (see {@link exported}). An entry found nowhere stays the path
+ * below `root`, which the runtime reports as missing.
+ */
+export function resolveStyleEntry(entry: string, root: string): string {
+    const file = resolve(root, entry);
+    const name = /^(?:@[^/]+\/)?[^/]+/.exec(entry)?.[0];
+
+    if (isFile(file) || entry.startsWith('.') || isAbsolute(entry) || name === undefined) return file;
+    for (let dir = root; ; dir = dirname(dir)) {
+        const packageDir = join(dir, 'node_modules', name);
+
+        if (existsSync(join(packageDir, 'package.json'))) {
+            const found = [join(dir, 'node_modules', entry), exported(packageDir, `.${entry.slice(name.length)}`)].find(
+                (candidate): candidate is string => candidate !== undefined && isFile(candidate)
+            );
+
+            return found ?? file;
+        }
+        if (dirname(dir) === dir) return file;
+    }
+}
+
+/** The conditions of `exports` that a stylesheet is looked up by, in this order, as the Angular CLI looks up styles. */
+const STYLE_CONDITIONS = ['style', 'sass', 'browser', 'import', 'default', 'require'];
+
+/**
+ * The file that the `exports` of the package in `packageDir` map `subpath` (`./theme.css`) to: by its own key, else by a
+ * key with one `*` (`./themes/*`), with the conditions of {@link STYLE_CONDITIONS}; `undefined` when they map it to none.
+ */
+function exported(packageDir: string, subpath: string): string | undefined {
+    let exports: unknown;
+
+    try {
+        exports = (JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf-8')) as { exports?: unknown }).exports;
+    } catch {
+        return undefined;
+    }
+    if (!isObject(exports)) return undefined;
+
+    const target = (value: unknown, star = ''): string | undefined => {
+        if (typeof value === 'string') return join(packageDir, value.replaceAll('*', star));
+
+        const condition = isObject(value) ? STYLE_CONDITIONS.find((name) => value[name] !== undefined) : undefined;
+
+        return condition === undefined || !isObject(value) ? undefined : target(value[condition], star);
+    };
+
+    if (exports[subpath] !== undefined) return target(exports[subpath]);
+    for (const [key, value] of Object.entries(exports)) {
+        const [prefix, suffix, ...more] = key.split('*');
+
+        if (suffix !== undefined && more.length === 0 && subpath.startsWith(prefix) && subpath.endsWith(suffix) && subpath.length >= key.length - 1) {
+            return target(value, subpath.slice(prefix.length, subpath.length - suffix.length));
+        }
+    }
+    return undefined;
+}
+
+function isFile(path: string): boolean {
+    return statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 }
 
 /** The name of the application to read: the one asked for, else the only one. */

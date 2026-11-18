@@ -357,6 +357,16 @@ describe('buildRuntime', () => {
         expect(css).not.toContain('#1a1a1a');
     });
 
+    it('takes a stylesheet of ng-prism.prototype.ts that names a package, as the styles of the build target may', async () => {
+        write(join(fixture.root, 'node_modules/fixture-theme/package.json'), { name: 'fixture-theme', version: '1.0.0' });
+        write(join(fixture.root, 'node_modules/fixture-theme/prebuilt/indigo.css'), '.fixture-theme-indigo { color: indigo; }\n');
+
+        const { css, warnings } = await buildRuntime(variant({ config: { ...input.config, styles: ['fixture-theme/prebuilt/indigo.css'] } }));
+
+        expect(css).toContain('.fixture-theme-indigo');
+        expect(warnings.filter((warning) => warning.includes('fixture-theme'))).toEqual([]);
+    });
+
     it("resolves the libraries from node_modules, never through the paths of the app's tsconfig", async () => {
         const tsconfig = join(fixture.root, 'tsconfig.json');
         const original = readFileSync(tsconfig, 'utf-8');
