@@ -194,6 +194,7 @@ A frame is a copy, and some things do not survive it:
 - Everything it writes goes to `.ng-prism/prototype/` in the app: the files of the prototypes, and a cache so that the next start is faster. The folder has a `.gitignore` of its own, so none of it reaches the repository. Delete it when the server is not running, and the server builds it again.
 - Frames are in `.ng-prism/prototype/frames/`, a folder for each, with the page's HTML and CSS at each width and its structure. The Chrome window's profile, with your login to the app, is in `.ng-prism/prototype/browser/`. Delete a frame's folder to remove the frame, and the profile, while the server is not running, to log the window out.
 - What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks, and of a frame its name and structure, see [What Claude sees of a frame](#what-claude-sees-of-a-frame). The compiled prototype, which can be megabytes, and the page of a frame go to the view and not to the model, and nothing of what the prototype shows is sent back.
+- The code of a prototype, which runs in one document with the page of a frame, cannot send anything off your machine: the stage loads nothing from an address, see [Limits](#limits).
 - A prototype lives in the chat. The server keeps the last 20 of a run in memory, and a view of an earlier run that asks for its prototype after a restart says to render it again.
 
 ## How the stage behaves
@@ -213,7 +214,7 @@ The prototype runs in the **stage**, an iframe of its own inside the view, and a
 - **Angular 20 or later**, with the app's own compiler.
 - **The stage has an origin of its own.** `localStorage` and `sessionStorage` are in memory and gone with the stage. Cookies and IndexedDB do not work.
 - **Links do not navigate.** A click on a link runs what the prototype does on it, such as a `(click)` or a `routerLink`, and the stage stays where it is. A link to an element of the same page (`href="#details"`) scrolls to it.
-- **No network.** A request cannot leave the view under the sandbox that the standard gives it, so a prototype fakes its data, in the component or in `providers`.
+- **No network, on every host.** The stage has a policy of its own that loads nothing from an address, whatever policy the host gives the view: no request (`fetch`, `XMLHttpRequest`, WebSocket, a beacon), no image, font, stylesheet or script from an address, no form sent and no navigation of the stage. So a prototype fakes its data, in the component or in `providers`. It cannot show a remote image either: it uses a `data:` URL, and what the server inlines shows, the images and fonts of the global styles and of a frame's page. Two ways out are not closed by such a policy, WebRTC and DNS prefetching.
 - **Forms submit without a page load.** `(ngSubmit)` runs, and nothing navigates.
 - **Fonts that come as `data:` URLs** are used in Claude Desktop today. The server inlines the fonts of the libraries and of the app that way, and a host that blocks them shows system fonts: the prototype works, but looks different.
 - **One file, one component.** A prototype is a standalone component with its template and styles written inline, and state that stays local.
