@@ -127,6 +127,11 @@ export function unknownLibrary(catalogs: DiscoveredCatalog[], name: string): Too
     };
 }
 
+/** The words of a query, lower case: what `search` and `get_tokens` look for, each of which has to be found. */
+export function queryTerms(query: string): string[] {
+    return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
 export function isToolError(value: unknown): value is ToolError {
     return typeof value === 'object' && value !== null && 'error' in value;
 }

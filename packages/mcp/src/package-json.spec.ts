@@ -28,9 +28,10 @@ describe('package.json of @ng-prism/mcp', () => {
     });
 
     it('exports from that entry what @ng-prism/prototype builds on', () => {
-        expect(Object.keys(entry).sort()).toEqual(['checkTemplateTool', 'createServer', 'findCatalogs']);
+        expect(Object.keys(entry).sort()).toEqual(['checkTemplateTool', 'createServer', 'findCatalogs', 'getTokens']);
         expect(typeof entry.createServer).toBe('function');
         expect(typeof entry.findCatalogs).toBe('function');
         expect(typeof entry.checkTemplateTool).toBe('function');
+        expect(typeof entry.getTokens).toBe('function');
     });
 });

@@ -1,4 +1,4 @@
-import { discovered, emptyCatalog, testLibCatalog } from './__test-utils__/catalogs.js';
+import { discovered, emptyCatalog, testLibCatalog, tokensCatalog } from './__test-utils__/catalogs.js';
 import { buildInstructions } from './instructions.js';
 
 describe('buildInstructions', () => {
@@ -23,6 +23,21 @@ describe('buildInstructions', () => {
         expect(text).toContain('without `imports`, the check reports no missing imports at all, and an unknown input or a forms binding only as a hint');
         expect(text).toMatch(/severity `error` is provable/);
         expect(text).toMatch(/`hint` needs your judgement/);
+    });
+
+    it('names get_tokens, with what to write and what an SCSS file needs, only when a library has tokens', () => {
+        const withTokens = buildInstructions({ catalogs: [discovered(testLibCatalog()), discovered(tokensCatalog())], warnings: [] }, '/app');
+
+        expect(withTokens).toMatch(/design tokens.*`get_tokens`.*`usage`.*`use`/s);
+        expect(buildInstructions({ catalogs: [discovered(testLibCatalog())], warnings: [] }, '/app')).not.toContain('get_tokens');
+        expect(buildInstructions({ catalogs: [discovered(emptyCatalog('plain', { tokens: [] }))], warnings: [] }, '/app')).not.toContain('get_tokens');
+        expect(buildInstructions({ catalogs: [], warnings: [] }, '/app')).not.toContain('get_tokens');
+    });
+
+    it('names the source of an app catalog', () => {
+        const text = buildInstructions({ catalogs: [discovered(emptyCatalog('my-app'), { source: 'app' })], warnings: [] }, '/app');
+
+        expect(text).toContain('- my-app 1.0.0 (app)');
     });
 
     it('gives the command for a stale catalog of the workspace', () => {

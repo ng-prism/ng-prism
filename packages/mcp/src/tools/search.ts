@@ -1,11 +1,15 @@
 import type { DiscoveredCatalog } from '../discovery/find-catalogs.js';
-import { type Candidate, candidateOf, catalogsOfLibrary, entriesOf, type Entry, isToolError, type ToolError } from './entries.js';
+import { type Candidate, candidateOf, catalogsOfLibrary, entriesOf, type Entry, isToolError, queryTerms, type ToolError } from './entries.js';
+import { matchTokens, type TokenHit } from './get-tokens.js';
 
 /** How many hits `search` returns when it is not given a limit. */
 export const DEFAULT_SEARCH_LIMIT = 20;
 
 /** The most hits `search` returns. */
 export const MAX_SEARCH_LIMIT = 50;
+
+/** The most token hits `search` adds: `get_tokens` lists the rest. */
+export const MAX_TOKEN_HITS = 10;
 
 /** How much a term that is a whole name (class, title, selector) adds to the rank of an entry, over one that only contains it. */
 const EXACT_BONUS = 3;
@@ -15,11 +19,19 @@ export interface SearchHit extends Candidate {
     match: string;
 }
 
+/** A design token the query matched, with what a style needs to use it; `get_tokens` has the rest. */
+export type SearchTokenHit = Pick<TokenHit, 'library' | 'name' | 'usage' | 'value' | 'kind'> & {
+    /** Where the query was found: `name`, `value` or `description`, e.g. `name, value`. */
+    match: string;
+};
+
 export interface SearchResult {
     /** The best match first. */
     hits: SearchHit[];
     /** How many entries matched, which may be more than `hits` holds. */
     total: number;
+    /** The design tokens that match, best first, at most {@link MAX_TOKEN_HITS}. Absent when none does. */
+    tokens?: SearchTokenHit[];
 }
 
 /** A place in an entry the query is looked for, with how much a match there counts. */
@@ -31,10 +43,11 @@ interface Field {
 
 /**
  * The entries whose title, class, selector, description, tags, category or values of union inputs contain every word
- * of the query, ignoring case; a match on a name ranks above one in a description.
+ * of the query, ignoring case; a match on a name ranks above one in a description. The design tokens whose name, value
+ * or description contain every word come with them, as `tokens`.
  */
 export function search(catalogs: DiscoveredCatalog[], { query, library, limit }: { query: string; library?: string; limit?: number }): SearchResult | ToolError {
-    const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const terms = queryTerms(query);
 
     if (terms.length === 0) return { error: 'The query is empty. Give a word to look for: a name, a selector, a tag or the value of an input.' };
 
@@ -54,7 +67,11 @@ export function search(catalogs: DiscoveredCatalog[], { query, library, limit }:
         .slice(0, Math.min(Math.max(limit ?? DEFAULT_SEARCH_LIMIT, 1), MAX_SEARCH_LIMIT))
         .map(({ entry, label }) => ({ ...candidateOf(entry), match: label }));
 
-    return { hits, total: ranked.length };
+    const tokens = matchTokens(searched, terms)
+        .slice(0, MAX_TOKEN_HITS)
+        .map(({ token, label }) => ({ library: token.library, name: token.name, usage: token.usage, value: token.value, kind: token.kind, match: label }));
+
+    return { hits, total: ranked.length, ...(tokens.length > 0 && { tokens }) };
 }
 
 /** How well the entry matches, and where; `undefined` unless every term is found somewhere. */

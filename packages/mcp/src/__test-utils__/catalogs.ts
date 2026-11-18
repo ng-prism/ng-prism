@@ -9,6 +9,11 @@ export function testLibCatalog(): PrismCatalog {
     return JSON.parse(readFileSync(join(__dirname, '..', '__fixtures__', 'test-lib.catalog.json'), 'utf-8')) as PrismCatalog;
 }
 
+/** The catalog of fixture-lib, which has four design tokens and no entries, as a copy that a test may change. */
+export function tokensCatalog(): PrismCatalog {
+    return JSON.parse(readFileSync(join(__dirname, '..', '__fixtures__', 'tokens.catalog.json'), 'utf-8')) as PrismCatalog;
+}
+
 /** A catalog without entries, to give the entries a test needs. */
 export function emptyCatalog(name: string, extra: Partial<PrismCatalog> = {}): PrismCatalog {
     return {

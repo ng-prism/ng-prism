@@ -266,7 +266,8 @@ condition in front), used as `var(--x)`. Every top-level variable of a `.scss` f
 resolves and the `@use` rule that loads the file in `use`, used as `<namespace>.$name`; variables the file only loads,
 ones in blocks and private ones (`$-x`, `$_x`) are no tokens. A comment right above a token, with no blank line between
 (a block comment inside the rule for CSS, `//` lines or a block comment for SCSS), is its `description`. Each has a
-`kind` (`color`, `size`, `font`, `shadow`, `other`). An SCSS file needs `sass` in the workspace (`npm i -D sass`, an
+`kind` (`color`, `size`, `font`, `shadow`, `other`). An agent in an app reads them with the MCP server's `get_tokens`, and
+its `search` finds them. An SCSS file needs `sass` in the workspace (`npm i -D sass`, an
 optional peer of `@ng-prism/core`): without it the target stops and says so. A path that is not in the package folder, a
 file that is not `.css` or `.scss`, and one that Sass cannot compile are left out with a warning.
 

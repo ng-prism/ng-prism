@@ -1,4 +1,5 @@
-import { component, discovered, emptyCatalog, testLibCatalog, unionInput } from '../__test-utils__/catalogs.js';
+import type { CatalogToken } from '@ng-prism/core/catalog';
+import { component, discovered, emptyCatalog, testLibCatalog, tokensCatalog, unionInput } from '../__test-utils__/catalogs.js';
 import { search } from './search.js';
 
 const testLib = [discovered(testLibCatalog())];
@@ -128,5 +129,84 @@ describe('search', () => {
         const catalog = { ...emptyCatalog('bare'), components: [{ className: 'BareComponent', kind: 'component', selector: 'b-bare' }] } as never;
 
         expect(hitsOf(search([discovered(catalog)], { query: 'bare' }))).toEqual([expect.objectContaining({ className: 'BareComponent', title: 'BareComponent' })]);
+    });
+
+    describe('tokens', () => {
+        const withTokens = [discovered(tokensCatalog())];
+
+        it('adds token hits to search', () => {
+            expect(search(withTokens, { query: 'brand' })).toMatchObject({ tokens: [expect.objectContaining({ name: '$fx-color-brand' })] });
+        });
+
+        it('gives a token hit what a style needs and where the query matched', () => {
+            expect(search(withTokens, { query: 'brand' })).toEqual({
+                hits: [],
+                total: 0,
+                tokens: [{ library: 'fixture-lib', name: '$fx-color-brand', usage: 'tokens.$fx-color-brand', value: '#0055ff', kind: 'color', match: 'name' }]
+            });
+        });
+
+        it('says whether a word matched the name, the value or the description', () => {
+            const matches = (query: string) =>
+                (search(withTokens, { query }) as { tokens: { name: string; match: string }[] }).tokens.map(({ name, match }) => [name, match]);
+
+            expect(matches('32px')).toEqual([['$fx-space-large', 'value']]);
+            expect(matches('primary')).toEqual([['$fx-color-brand', 'description']]);
+            expect(matches('space 16px')).toEqual([
+                ['$fx-space-small', 'name, value'],
+                ['$fx-space-gap', 'name, value']
+            ]);
+        });
+
+        it('leaves out `tokens` when no token matches, and for catalogs without tokens', () => {
+            expect(search(withTokens, { query: 'zzzzzz' })).toEqual({ hits: [], total: 0 });
+            expect(search(testLib, { query: 'tooltip' })).not.toHaveProperty('tokens');
+            expect(search([discovered(emptyCatalog('plain', { tokens: [] }))], { query: 'x' })).toEqual({ hits: [], total: 0 });
+        });
+
+        it('returns the hits of entries and the tokens that match the same query', () => {
+            const catalog = emptyCatalog('lib', {
+                components: [component('BrandComponent', 'lib-brand')],
+                tokens: [{ name: '--brand', value: '#fff', kind: 'color', usage: 'var(--brand)', file: 'tokens.css' }]
+            });
+            const result = search([discovered(catalog)], { query: 'brand' });
+
+            expect(result).toMatchObject({
+                total: 1,
+                hits: [expect.objectContaining({ className: 'BrandComponent' })],
+                tokens: [expect.objectContaining({ name: '--brand' })]
+            });
+        });
+
+        it('lists at most ten tokens, the ones with the name that matches first', () => {
+            const tokens = Array.from({ length: 15 }, (_, i): CatalogToken => ({
+                name: `--gap-${i}`,
+                value: '1px',
+                kind: 'size',
+                usage: `var(--gap-${i})`,
+                file: 'tokens.css'
+            }));
+            const noted: CatalogToken = {
+                name: '--spacing',
+                value: '2px',
+                kind: 'size',
+                usage: 'var(--spacing)',
+                description: 'A gap between rows.',
+                file: 'tokens.css'
+            };
+            const result = search([discovered(emptyCatalog('many', { tokens: [noted, ...tokens] }))], { query: 'gap' }) as { tokens: { name: string }[] };
+
+            expect(result.tokens).toHaveLength(10);
+            expect(result.tokens.map(({ name }) => name)).not.toContain('--spacing');
+        });
+
+        it('searches the tokens of one library only when asked to', () => {
+            const other = emptyCatalog('other', { tokens: [{ name: '--brand', value: '#000', kind: 'color', usage: 'var(--brand)', file: 'tokens.css' }] });
+            const both = [...withTokens, discovered(other)];
+            const libraries = (library?: string) => (search(both, { query: 'brand', library }) as { tokens: { library: string }[] }).tokens.map((hit) => hit.library);
+
+            expect(libraries()).toEqual(['fixture-lib', 'other']);
+            expect(libraries('other')).toEqual(['other']);
+        });
     });
 });

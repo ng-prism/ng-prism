@@ -2,8 +2,9 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
-import { component, emptyCatalog, installCatalog, makeRoot, testLibCatalog, unionInput, write } from './__test-utils__/catalogs.js';
-import { createServer } from './server.js';
+import { component, discovered, emptyCatalog, installCatalog, makeRoot, testLibCatalog, tokensCatalog, unionInput, write } from './__test-utils__/catalogs.js';
+import type { DiscoveredCatalog } from './discovery/find-catalogs.js';
+import { createServer, type ServerOptions } from './server.js';
 
 let root: string;
 let client: Client | undefined;
@@ -19,10 +20,10 @@ afterEach(async () => {
 });
 
 /** A client connected to a server for `root`, the way an agent is, only without a process in between. */
-async function connect(): Promise<Client> {
+async function connect(options: Partial<ServerOptions> = {}): Promise<Client> {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 
-    await createServer({ root, version: '1.2.3' }).connect(serverTransport);
+    await createServer({ root, version: '1.2.3', ...options }).connect(serverTransport);
     client = new Client({ name: 'test', version: '1.0.0' });
     await client.connect(clientTransport);
     return client;
@@ -47,11 +48,20 @@ async function call(name: string, args: Record<string, unknown> = {}): Promise<a
 }
 
 describe('createServer', () => {
-    it('offers the five tools', async () => {
+    it('offers the six tools, every one of them read-only', async () => {
         const { tools } = await (await connect()).listTools();
 
-        expect(tools.map(({ name }) => name).sort()).toEqual(['check_template', 'get_component', 'get_guide', 'list_libraries', 'search']);
+        expect(tools.map(({ name }) => name).sort()).toEqual(['check_template', 'get_component', 'get_guide', 'get_tokens', 'list_libraries', 'search']);
         expect(tools.every(({ description }) => description)).toBe(true);
+        expect(tools.every(({ annotations }) => annotations?.readOnlyHint === true)).toBe(true);
+    });
+
+    it('says in the description of get_tokens what usage and use are for', async () => {
+        const { tools } = await (await connect()).listTools();
+        const description = tools.find(({ name }) => name === 'get_tokens')?.description ?? '';
+
+        expect(description).toContain('List the design tokens of the libraries');
+        expect(description).toContain('Use them in styles instead of hard values: `usage` is what to write, `use` the line an SCSS file needs.');
     });
 
     it('says in the description of check_template that imports are the names from the component and what the severities mean', async () => {
@@ -73,6 +83,7 @@ describe('createServer', () => {
         expect(inputs('search')).toEqual(['query', 'library', 'limit']);
         expect(inputs('get_component')).toEqual(['name', 'library']);
         expect(inputs('get_guide')).toEqual(['library', 'id']);
+        expect(inputs('get_tokens')).toEqual(['library', 'kind', 'query', 'limit']);
         expect(inputs('check_template')).toEqual(['template', 'imports']);
     });
 
@@ -305,5 +316,162 @@ describe('createServer', () => {
         expect((await call('list_libraries')).libraries).toEqual([expect.objectContaining({ name: 'bare', components: 0 })]);
         expect((await call('search', { query: 'x' })).hits).toEqual([]);
         expect((await call('check_template', { template: '<div></div>' })).findings).toEqual([]);
+    });
+
+    describe('get_tokens', () => {
+        it('lists the tokens of the libraries with how to write them', async () => {
+            installCatalog(root, tokensCatalog());
+
+            const { tokens, total } = await call('get_tokens', { kind: 'size', query: 'space 16px' });
+
+            expect(total).toBe(2);
+            expect(tokens).toEqual([
+                expect.objectContaining({ library: 'fixture-lib', name: '$fx-space-small', usage: 'tokens.$fx-space-small', use: "@use 'fixture-lib/assets/tokens';" }),
+                expect.objectContaining({ library: 'fixture-lib', name: '$fx-space-gap' })
+            ]);
+        });
+
+        it('answers a library without tokens with none, and is no error', async () => {
+            installCatalog(root, testLibCatalog());
+
+            const result = await callRaw('get_tokens');
+
+            expect(result.isError).toBeUndefined();
+            expect(JSON.parse(textOf(result))).toEqual({ tokens: [], total: 0 });
+        });
+
+        it('flags an unknown library with isError, and lists the ones there are', async () => {
+            installCatalog(root, tokensCatalog());
+
+            const result = await callRaw('get_tokens', { library: 'nope' });
+
+            expect(result.isError).toBe(true);
+            expect(JSON.parse(textOf(result)).libraries).toEqual(['fixture-lib']);
+        });
+
+        it('refuses a kind the catalog format does not have, and a limit out of range', async () => {
+            installCatalog(root, tokensCatalog());
+
+            expect((await callRaw('get_tokens', { kind: 'spacing' })).isError).toBe(true);
+            expect((await callRaw('get_tokens', { limit: 501 })).isError).toBe(true);
+            expect((await callRaw('get_tokens', { limit: 500 })).isError).toBeUndefined();
+        });
+
+        it('adds the tokens that match to the answer of search', async () => {
+            installCatalog(root, tokensCatalog());
+
+            expect(await call('search', { query: 'brand' })).toEqual({
+                hits: [],
+                total: 0,
+                tokens: [{ library: 'fixture-lib', name: '$fx-color-brand', usage: 'tokens.$fx-color-brand', value: '#0055ff', kind: 'color', match: 'name' }]
+            });
+        });
+    });
+
+    describe('instructions about get_tokens', () => {
+        it('names get_tokens when a library has tokens', async () => {
+            installCatalog(root, testLibCatalog());
+            installCatalog(root, tokensCatalog());
+
+            expect((await connect()).getInstructions()).toContain('`get_tokens`');
+        });
+
+        it('leaves get_tokens out when no library has tokens', async () => {
+            installCatalog(root, testLibCatalog());
+
+            expect((await connect()).getInstructions()).not.toContain('get_tokens');
+        });
+    });
+
+    describe('options', () => {
+        const appCatalog = (): DiscoveredCatalog =>
+            discovered(emptyCatalog('my-app', { components: [component('FooterComponent', 'app-footer')] }), { source: 'app', dir: '/my-app/.ng-prism' });
+
+        it('reports the name it is given, and ng-prism without one', async () => {
+            expect((await connect()).getServerVersion()).toMatchObject({ name: 'ng-prism', version: '1.2.3' });
+            await client?.close();
+            expect((await connect({ name: 'ng-prism-prototype' })).getServerVersion()).toMatchObject({ name: 'ng-prism-prototype', version: '1.2.3' });
+        });
+
+        it('puts extra catalogs before the found ones, in every tool', async () => {
+            installCatalog(root, testLibCatalog());
+
+            await connect({ extraCatalogs: () => [appCatalog()] });
+
+            const { libraries } = await call('list_libraries');
+
+            expect(libraries.map(({ name, source }: { name: string; source: string }) => [name, source])).toEqual([
+                ['my-app', 'app'],
+                ['test-lib', 'npm']
+            ]);
+            expect((await call('search', { query: 'app-footer' })).hits).toEqual([expect.objectContaining({ library: 'my-app', className: 'FooterComponent' })]);
+            expect(await call('get_component', { name: 'app-footer' })).toMatchObject({ library: 'my-app', className: 'FooterComponent' });
+            expect(await call('get_tokens')).toEqual({ tokens: [], total: 0 });
+            expect((await call('check_template', { template: '<app-footer />', imports: [] })).findings).toEqual([expect.objectContaining({ rule: 'missing-import' })]);
+        });
+
+        it('lists the extra catalogs in the instructions, before the found ones', async () => {
+            installCatalog(root, testLibCatalog());
+
+            const instructions = (await connect({ extraCatalogs: () => [appCatalog()] })).getInstructions() ?? '';
+
+            expect(instructions).toContain('- my-app 1.0.0 (app)');
+            expect(instructions.indexOf('- my-app')).toBeLessThan(instructions.indexOf('- test-lib'));
+        });
+
+        it('answers for the extra catalogs when it finds none of its own', async () => {
+            const instructions = (await connect({ extraCatalogs: () => [appCatalog()] })).getInstructions() ?? '';
+
+            expect(instructions).toContain('- my-app 1.0.0 (app)');
+            expect(instructions).not.toContain('no catalogs of Angular libraries were found');
+        });
+
+        it('asks for the extra catalogs on every tool call, so that one that changes is seen', async () => {
+            let extra: DiscoveredCatalog[] = [];
+
+            await connect({ extraCatalogs: () => extra });
+            expect((await call('list_libraries')).libraries).toEqual([]);
+
+            extra = [appCatalog()];
+            expect((await call('list_libraries')).libraries).toEqual([expect.objectContaining({ name: 'my-app', source: 'app' })]);
+        });
+
+        it('appends the instructions it is given to the generated ones', async () => {
+            installCatalog(root, testLibCatalog());
+
+            const own = 'This server also renders prototypes.\nCall `prototype` for that.';
+            const instructions = (await connect({ instructions: own })).getInstructions() ?? '';
+
+            expect(instructions.endsWith(own)).toBe(true);
+            expect(instructions).toContain('- test-lib 0.0.1 (npm)');
+            expect(instructions.indexOf('test-lib')).toBeLessThan(instructions.indexOf(own));
+        });
+
+        it('appends them to the line that says there are no catalogs, too', async () => {
+            const instructions = (await connect({ instructions: 'Own text.' })).getInstructions() ?? '';
+
+            expect(instructions).toContain('no catalogs of Angular libraries were found');
+            expect(instructions.endsWith('Own text.')).toBe(true);
+        });
+
+        it('does not touch the instructions without any', async () => {
+            expect((await connect()).getInstructions()?.endsWith('Own text.')).toBe(false);
+        });
+
+        it('does not assume a class name is unique among the catalogs', async () => {
+            installCatalog(root, emptyCatalog('lib-a', { components: [component('FooterComponent', 'a-footer')] }));
+
+            await connect({
+                extraCatalogs: () => [
+                    discovered(emptyCatalog('my-app', { components: [component('FooterComponent', 'app-footer'), component('FooterComponent', 'app-footer-small')] }), {
+                        source: 'app'
+                    })
+                ]
+            });
+
+            const { total } = await call('search', { query: 'FooterComponent' });
+
+            expect(total).toBe(3);
+        });
     });
 });

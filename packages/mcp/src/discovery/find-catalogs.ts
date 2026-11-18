@@ -16,8 +16,12 @@ const PROJECT_SEARCH_DEPTH = 6;
 
 export interface DiscoveredCatalog {
     catalog: PrismCatalog;
-    /** `npm`: shipped with a dependency in `node_modules`. `workspace`: written by a target of this workspace. */
-    source: 'npm' | 'workspace';
+    /**
+     * `npm`: shipped with a dependency in `node_modules`. `workspace`: written by a target of this workspace. `app`: the
+     * catalog of the app's own components, which a caller of `createServer` hands in through `extraCatalogs`; discovery
+     * itself never returns one.
+     */
+    source: 'npm' | 'workspace' | 'app';
     /** The folder of `catalog.json`, which the guides are next to. */
     dir: string;
     /** Set when the library changed since the catalog was written; `command` writes it anew. */

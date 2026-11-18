@@ -1,11 +1,12 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
-import { findCatalogs } from './discovery/find-catalogs.js';
+import { type DiscoveredCatalog, findCatalogs, type FoundCatalogs } from './discovery/find-catalogs.js';
 import { buildInstructions } from './instructions.js';
 import { checkTemplateTool } from './tools/check-template.js';
 import { isToolError } from './tools/entries.js';
 import { getComponent, MAX_UNION_VALUES } from './tools/get-component.js';
 import { getGuide } from './tools/get-guide.js';
+import { DEFAULT_TOKEN_LIMIT, getTokens, MAX_TOKEN_LIMIT } from './tools/get-tokens.js';
 import { listLibraries } from './tools/list-libraries.js';
 import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, search } from './tools/search.js';
 
@@ -14,6 +15,16 @@ export interface ServerOptions {
     root: string;
     /** The version the server reports, that of `@ng-prism/mcp`. */
     version: string;
+    /** The name the server reports. Default `'ng-prism'`. */
+    name?: string;
+    /**
+     * Catalogs that do not come from discovery, such as that of the app's own components (`source: 'app'`). Every tool
+     * and the instructions put them before the catalogs found in `root`, and ask for them on every call, so that a
+     * catalog that changes is seen.
+     */
+    extraCatalogs?: () => DiscoveredCatalog[];
+    /** Text appended to the generated instructions, after a blank line, for what a server with more tools tells the agent. */
+    instructions?: string;
 }
 
 /** Every tool only reads: catalogs and guide files, never anything else. */
@@ -30,29 +41,37 @@ function text(answer: string | object): { content: [{ type: 'text'; text: string
 
 /**
  * The MCP server, not yet attached to a transport. The catalogs are looked up on every tool call, so one that appears
- * after the start is seen; the instructions name the libraries of the discovery at the start.
+ * after the start is seen; the instructions name the libraries of the discovery at the start. A package that runs the
+ * server with tools of its own passes `extraCatalogs` and `instructions`, and registers its tools on the result.
  *
  * @experimental Experimental until 23.0.0: the tools and their answers may change in a 22.x minor release.
  */
-export function createServer({ root, version }: ServerOptions): McpServer {
-    const server = new McpServer({ name: 'ng-prism', version }, { instructions: buildInstructions(findCatalogs(root), root) });
+export function createServer({ root, version, name: serverName = 'ng-prism', extraCatalogs, instructions }: ServerOptions): McpServer {
+    /** What discovery finds in `root`, behind the catalogs of `extraCatalogs`. */
+    const found = (): FoundCatalogs => {
+        const discovered = findCatalogs(root);
+
+        return extraCatalogs === undefined ? discovered : { ...discovered, catalogs: [...extraCatalogs(), ...discovered.catalogs] };
+    };
+    const generated = buildInstructions(found(), root);
+    const server = new McpServer({ name: serverName, version }, { instructions: instructions === undefined ? generated : `${generated}\n\n${instructions}` });
 
     server.registerTool(
         'list_libraries',
         {
             description:
-                'List the libraries whose ng-prism catalogs were found: name, version, source (npm or workspace), how many components, services and pipes each has, its guides and usage rules. Also returns warnings about catalogs that were skipped or are not read in full. A library whose catalog is marked stale has changed since the catalog was written: run the command it gives.',
+                'List the libraries whose ng-prism catalogs were found: name, version, source (npm, workspace or app), how many components, services and pipes each has, its guides and usage rules. Also returns warnings about catalogs that were skipped or are not read in full. A library whose catalog is marked stale has changed since the catalog was written: run the command it gives.',
             inputSchema: z.object({}),
             annotations: READ_ONLY
         },
-        () => text(listLibraries(findCatalogs(root)))
+        () => text(listLibraries(found()))
     );
 
     server.registerTool(
         'search',
         {
             description:
-                'Search the components, directives, services and pipes of the libraries by title, class name, selector, description, tag, category and by the values of union inputs (searching `check_m` finds the input of an icon component that takes it). Every word of the query has to match somewhere. Each hit says where it matched; get_component returns the whole entry.',
+                'Search the components, directives, services and pipes of the libraries by title, class name, selector, description, tag, category and by the values of union inputs (searching `check_m` finds the input of an icon component that takes it). Every word of the query has to match somewhere. Each hit says where it matched; get_component returns the whole entry. Design tokens whose name, value or description match come back in `tokens`, at most 10: get_tokens lists them all.',
             inputSchema: z.object({
                 query: z.string().describe('Words to look for, ignoring case: a name, a selector, a tag, the value of an input.'),
                 library: z.string().optional().describe('Search only this library, by the name list_libraries gives.'),
@@ -60,7 +79,7 @@ export function createServer({ root, version }: ServerOptions): McpServer {
             }),
             annotations: READ_ONLY
         },
-        ({ query, library, limit }) => text(search(findCatalogs(root).catalogs, { query, library, limit }))
+        ({ query, library, limit }) => text(search(found().catalogs, { query, library, limit }))
     );
 
     server.registerTool(
@@ -73,7 +92,7 @@ export function createServer({ root, version }: ServerOptions): McpServer {
             }),
             annotations: READ_ONLY
         },
-        ({ name, library }) => text(getComponent(findCatalogs(root).catalogs, { name, library }))
+        ({ name, library }) => text(getComponent(found().catalogs, { name, library }))
     );
 
     server.registerTool(
@@ -86,7 +105,26 @@ export function createServer({ root, version }: ServerOptions): McpServer {
             }),
             annotations: READ_ONLY
         },
-        ({ library, id }) => text(getGuide(findCatalogs(root).catalogs, { library, id }))
+        ({ library, id }) => text(getGuide(found().catalogs, { library, id }))
+    );
+
+    server.registerTool(
+        'get_tokens',
+        {
+            description:
+                'List the design tokens of the libraries found (colors, sizes, fonts, shadows, and others): name, value, kind, description and the file each is in. Use them in styles instead of hard values: `usage` is what to write, `use` the line an SCSS file needs. A token is a CSS custom property or an SCSS variable, and a custom property that several rules set (a dark theme) is one token per rule, with its `selector`. Filter by `library`, by `kind` and by a `query` over name, value and description (every word has to match somewhere, ignoring case). `total` counts all tokens that match, which may be more than the `limit` that is returned. A library that publishes no tokens has none.',
+            inputSchema: z.object({
+                library: z.string().optional().describe('Only the tokens of this library, by the name list_libraries gives.'),
+                kind: z
+                    .enum(['color', 'size', 'font', 'shadow', 'other'])
+                    .optional()
+                    .describe('Only the tokens of this kind. `other` is what the others do not fit: an easing, a map.'),
+                query: z.string().optional().describe('Words to look for in the name, the value and the description: `space`, `#0055ff`, `primary`.'),
+                limit: z.number().int().min(1).max(MAX_TOKEN_LIMIT).optional().describe(`How many tokens to return, at most. Default ${DEFAULT_TOKEN_LIMIT}.`)
+            }),
+            annotations: READ_ONLY
+        },
+        ({ library, kind, query, limit }) => text(getTokens(found().catalogs, { library, kind, query, limit }))
     );
 
     server.registerTool(
@@ -100,7 +138,7 @@ export function createServer({ root, version }: ServerOptions): McpServer {
             }),
             annotations: READ_ONLY
         },
-        ({ template, imports }) => text(checkTemplateTool(findCatalogs(root).catalogs, { template, imports }))
+        ({ template, imports }) => text(checkTemplateTool(found().catalogs, { template, imports }))
     );
 
     return server;

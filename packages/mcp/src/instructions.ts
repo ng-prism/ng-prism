@@ -26,7 +26,18 @@ function withCatalogs({ catalogs, warnings }: FoundCatalogs): string[] {
         '1. Look up what you use. `search` finds components, directives, services and pipes by name, selector, description, tag or the value of an input. `get_component` returns the inputs, outputs, content slots, parts and usage examples with their imports. `get_guide` reads a guide of a library.',
         '2. Write the template the way the examples do, and import the classes the examples import.',
         '3. Call `check_template` with the template and `imports`: the names from the `imports` array of the standalone component that holds it. `imports` only applies to the template of a standalone component; without `imports`, the check reports no missing imports at all, and an unknown input or a forms binding only as a hint.',
-        '   A finding with severity `error` is provable from the template and the catalog: fix it. A `hint` needs your judgement: its message says what may speak against it, so weigh that before you change the code. A `warning` marks a deprecated class or input.'
+        '   A finding with severity `error` is provable from the template and the catalog: fix it. A `hint` needs your judgement: its message says what may speak against it, so weigh that before you change the code. A `warning` marks a deprecated class or input.',
+        ...tokensLine(catalogs)
+    ];
+}
+
+/** Said only when a library has design tokens: an agent whose libraries have none has no use for `get_tokens`. */
+function tokensLine(catalogs: DiscoveredCatalog[]): string[] {
+    if (!catalogs.some(({ catalog }) => (catalog.tokens ?? []).length > 0)) return [];
+
+    return [
+        '',
+        'Some libraries have design tokens. When you write styles, look them up with `get_tokens` (`search` finds them too) and write the `usage` of a token instead of a hard value; for an SCSS token, the file needs the `use` line it gives.'
     ];
 }
 
