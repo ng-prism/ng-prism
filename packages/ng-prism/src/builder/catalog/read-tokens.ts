@@ -84,7 +84,15 @@ async function loadSass() {
 }
 
 function cssTokens(file: string, source: string): CatalogToken[] {
-    return readCssCustomProperties(source).map(({ name, value, selector }) => ({ name, value, kind: tokenKind(name, value), usage: `var(${name})`, selector, file }));
+    return readCssCustomProperties(source).map(({ name, value, selector, description }) => ({
+        name,
+        value,
+        kind: tokenKind(name, value),
+        usage: `var(${name})`,
+        selector,
+        ...(description !== undefined && { description }),
+        file
+    }));
 }
 
 function scssTokens(sass: Sass, { file, source, packageDir, libraryName }: { file: string; source: string } & ReadTokensOptions): CatalogToken[] {

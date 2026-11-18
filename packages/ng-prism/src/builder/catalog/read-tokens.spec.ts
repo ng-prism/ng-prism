@@ -218,15 +218,31 @@ describe('readTokens', () => {
         it('gives a custom property the var() of its name as usage, a kind by its value, and no SCSS fields', async () => {
             const { tokens } = await read(['styles/theme.css']);
 
+            expect(tokens[0]).toStrictEqual({
+                name: '--surface',
+                value: '#fff',
+                kind: 'color',
+                usage: 'var(--surface)',
+                selector: ':root',
+                file: 'styles/theme.css'
+            });
+            expect(find(tokens, '--space-unit')[0]).toMatchObject({ value: '8px', kind: 'size' });
+        });
+
+        it('takes the comment right above a custom property as its description, and not the one above the rule', async () => {
+            const { tokens } = await read(['styles/theme.css']);
+
+            // `--text` has a comment inside `:root`; the file's own comment above `:root` is about the rule.
             expect(tokens[1]).toStrictEqual({
                 name: '--text',
                 value: '#091e42',
                 kind: 'color',
                 usage: 'var(--text)',
                 selector: ':root',
+                description: 'Text on the surface.',
                 file: 'styles/theme.css'
             });
-            expect(find(tokens, '--space-unit')[0]).toMatchObject({ value: '8px', kind: 'size' });
+            expect(tokens.filter(({ description }) => description !== undefined).map(({ name }) => name)).toEqual(['--text']);
         });
     });
 

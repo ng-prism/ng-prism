@@ -1,3 +1,5 @@
+import { blockCommentText } from './block-comment.js';
+
 /** A custom property of a stylesheet, as one rule sets it. */
 export interface CssCustomProperty {
     /** With its two hyphens: `--brand`. */
@@ -6,6 +8,18 @@ export interface CssCustomProperty {
     value: string;
     /** Where it is set, with the conditions of the at-rules around it in front: `@media (prefers-color-scheme: dark) :root`. */
     selector: string;
+    /** The comment right above the declaration, inside its rule, without its marks. */
+    description?: string;
+}
+
+/**
+ * The stylesheet that is read. `text` is its code with every comment overwritten by spaces, so that an index in it is
+ * an index in `original` as well; `comments` holds each comment as it is written, by the index after its end.
+ */
+interface Source {
+    text: string;
+    original: string;
+    comments: ReadonlyMap<number, string>;
 }
 
 /** The place in the stylesheet that a custom property is read in: the conditions that apply, and the rule it is in. */
@@ -26,21 +40,26 @@ const DECLARATION = /--[^\s:;{}()"']*\s*:/y;
  * `@keyframes`, `@property` and every other at-rule are not tokens. A property with an empty value says nothing and
  * is left out.
  *
+ * A property's description is the block comment right above it, inside its rule: with no blank line between, and with
+ * no code before it on its line, where it would be about that code. A comment above the rule is about the rule, and
+ * one inside a value or a string is no description.
+ *
  * This is no CSS parser: it follows strings, comments, parentheses and braces, and nothing else, which is all it takes
  * to find where a rule, a block and a declaration end.
  */
 export function readCssCustomProperties(css: string): CssCustomProperty[] {
-    const text = stripComments(css);
+    const source = readSource(css);
     const found: CssCustomProperty[] = [];
     let index = 0;
 
     // A stray `}` ends the level it is read on, and the rest of the stylesheet is read as a new one.
-    while (index < text.length) index = readBlock(text, index, { conditions: [], selector: undefined }, found);
+    while (index < source.text.length) index = readBlock(source, index, { conditions: [], selector: undefined }, found);
     return found;
 }
 
 /** Reads statements from `from` to the `}` that ends the block, or to the end of the text, and returns where it stopped. */
-function readBlock(text: string, from: number, scope: Scope, found: CssCustomProperty[]): number {
+function readBlock(source: Source, from: number, scope: Scope, found: CssCustomProperty[]): number {
+    const { text } = source;
     let index = from;
 
     while (index < text.length) {
@@ -67,7 +86,14 @@ function readBlock(text: string, from: number, scope: Scope, found: CssCustomPro
                 .trim();
 
             if (scope.selector !== undefined && value !== '') {
-                found.push({ name: declaration[0].replace(/\s*:$/, ''), value, selector: [...scope.conditions, scope.selector].join(' ') });
+                const description = descriptionBefore(source, index);
+
+                found.push({
+                    name: declaration[0].replace(/\s*:$/, ''),
+                    value,
+                    selector: [...scope.conditions, scope.selector].join(' '),
+                    ...(description !== undefined && { description })
+                });
             }
             index = valueEnd;
             continue;
@@ -84,9 +110,9 @@ function readBlock(text: string, from: number, scope: Scope, found: CssCustomPro
         } else if (!prelude.startsWith('@')) {
             const selector = scope.selector === undefined ? prelude : nest(scope.selector, prelude);
 
-            index = readBlock(text, stop + 1, { conditions: scope.conditions, selector }, found);
+            index = readBlock(source, stop + 1, { conditions: scope.conditions, selector }, found);
         } else if (CONDITION_RULES.has(/^@([\w-]+)/.exec(prelude)?.[1].toLowerCase() ?? '')) {
-            index = readBlock(text, stop + 1, { conditions: [...scope.conditions, prelude], selector: scope.selector }, found);
+            index = readBlock(source, stop + 1, { conditions: [...scope.conditions, prelude], selector: scope.selector }, found);
         } else {
             index = endOfBlock(text, stop + 1);
         }
@@ -99,17 +125,21 @@ function nest(parent: string, child: string): string {
     return child.includes('&') ? child.replaceAll('&', parent) : `${parent} ${child}`;
 }
 
-/** The text with its comments turned into a space, and what is inside a string left as it is. */
-function stripComments(css: string): string {
+/** The code of the stylesheet with its comments overwritten by spaces, and what is inside a string left as it is. */
+function readSource(css: string): Source {
+    const comments = new Map<number, string>();
     let text = '';
     let index = 0;
 
     while (index < css.length) {
         if (css[index] === '/' && css[index + 1] === '*') {
             const end = css.indexOf('*/', index + 2);
+            const stop = end === -1 ? css.length : end + 2;
 
-            text += ' ';
-            index = end === -1 ? css.length : end + 2;
+            text += css.slice(index, stop).replace(/[^\n]/g, ' ');
+            // A comment that is never closed runs to the end, and is no description of anything.
+            if (end !== -1) comments.set(stop, css.slice(index, stop));
+            index = stop;
         } else if (css[index] === '"' || css[index] === "'") {
             const end = endOfString(css, index);
 
@@ -119,7 +149,26 @@ function stripComments(css: string): string {
             text += css[index++];
         }
     }
-    return text;
+    return { text, original: css, comments };
+}
+
+/**
+ * The description of the declaration that starts at `index`: the comment that ends right before it, with at most one
+ * line break between. It has to start its line, or it follows code and is about that.
+ */
+function descriptionBefore({ original, comments }: Source, index: number): string | undefined {
+    let end = index;
+
+    while (end > 0 && /\s/.test(original[end - 1])) end--;
+
+    const comment = comments.get(end);
+
+    if (comment === undefined || original.slice(end, index).split('\n').length > 2) return undefined;
+
+    const start = end - comment.length;
+    const lineStart = original.lastIndexOf('\n', start - 1) + 1;
+
+    return original.slice(lineStart, start).trim() === '' ? blockCommentText(comment) : undefined;
 }
 
 function skipWhitespace(text: string, from: number): number {

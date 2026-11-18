@@ -112,6 +112,115 @@ describe('readCssCustomProperties', () => {
         expect(pairs(':root { --Brand_Blue: #00f; }')).toEqual([['--Brand_Blue', '#00f', ':root']]);
     });
 
+    describe('description', () => {
+        const descriptions = (css: string): [name: string, description: string | undefined][] =>
+            readCssCustomProperties(css).map(({ name, description }) => [name, description]);
+
+        it('is the comment right before a custom property, inside its rule', () => {
+            const css = ':root {\n    /* Brand blue */\n    --brand: #0055ff;\n    --space: 16px;\n}';
+
+            expect(descriptions(css)).toEqual([
+                ['--brand', 'Brand blue'],
+                ['--space', undefined]
+            ]);
+        });
+
+        it('has no key at all for a custom property without one', () => {
+            expect(readCssCustomProperties(':root { --space: 16px; }')[0]).toStrictEqual({ name: '--space', value: '16px', selector: ':root' });
+        });
+
+        it('reads a comment of several lines, with or without a star at the start of each', () => {
+            const css = [
+                '.a {',
+                '    /**',
+                '     * The gap',
+                '     * between cards.',
+                '     */',
+                '    --gap: 24px;',
+                '    /*',
+                '      Plain',
+                '      lines',
+                '    */',
+                '    --plain: 1px;',
+                '}'
+            ].join('\n');
+
+            expect(descriptions(css)).toEqual([
+                ['--gap', 'The gap\nbetween cards.'],
+                ['--plain', 'Plain\nlines']
+            ]);
+        });
+
+        it('does not count when a blank line is between the comment and the property', () => {
+            expect(descriptions(':root {\n    /* About the colours */\n\n    --brand: #0055ff;\n}')).toEqual([['--brand', undefined]]);
+        });
+
+        it('does not count a comment right before the rule: it is about the rule', () => {
+            expect(descriptions('/* The theme */\n:root {\n    --brand: #0055ff;\n}')).toEqual([['--brand', undefined]]);
+            expect(descriptions('/* The theme */\n:root {\n    /* Brand blue */\n    --brand: #0055ff;\n    --next: 1px;\n}')).toEqual([
+                ['--brand', 'Brand blue'],
+                ['--next', undefined]
+            ]);
+        });
+
+        it('does not count a comment behind the declaration before, which is about that one', () => {
+            expect(descriptions(':root {\n    --a: 1px; /* about a */\n    --b: 2px;\n}')).toEqual([
+                ['--a', undefined],
+                ['--b', undefined]
+            ]);
+        });
+
+        it('does not take a comment inside a value, and none that is only text in a string', () => {
+            const css = [
+                ':root {',
+                '    --a: 1px /* note on the value */;',
+                '    --b: 2px;',
+                '    --quote: "/* not a comment */";',
+                '    --c: 3px;',
+                '    --d: /* before the value */ 4px;',
+                '}'
+            ].join('\n');
+
+            expect(descriptions(css)).toEqual([
+                ['--a', undefined],
+                ['--b', undefined],
+                ['--quote', undefined],
+                ['--c', undefined],
+                ['--d', undefined]
+            ]);
+            expect(readCssCustomProperties(css).map(({ value }) => value)).toEqual(['1px', '2px', '"/* not a comment */"', '3px', '4px']);
+        });
+
+        it('belongs to the rule that sets the property, so one name has a description per selector', () => {
+            const css = [
+                ':root {',
+                '    /* Light surface */',
+                '    --surface: #fff;',
+                '}',
+                '@media (prefers-color-scheme: dark) {',
+                '    :root {',
+                '        /* Dark surface */',
+                '        --surface: #111;',
+                '    }',
+                '}',
+                '.plain { --surface: #eee; }'
+            ].join('\n');
+
+            expect(readCssCustomProperties(css).map(({ selector, description }) => [selector, description])).toEqual([
+                [':root', 'Light surface'],
+                ['@media (prefers-color-scheme: dark) :root', 'Dark surface'],
+                ['.plain', undefined]
+            ]);
+        });
+
+        it('reads Windows line endings, and leaves out an empty comment', () => {
+            expect(descriptions(':root {\r\n    /* Brand blue */\r\n    --brand: #0055ff;\r\n    /* */\r\n    --empty: 1px;\r\n}')).toEqual([
+                ['--brand', 'Brand blue'],
+                ['--empty', undefined]
+            ]);
+        });
+    });
+
     it('survives CSS that is cut off, and CSS that is empty', () => {
         expect(pairs('')).toEqual([]);
         expect(pairs(':root { --a: 1px; --b: 2')).toEqual([

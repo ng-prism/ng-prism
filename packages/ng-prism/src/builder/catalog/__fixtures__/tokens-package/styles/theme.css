@@ -1,6 +1,8 @@
 /* Colours of the theme, set on the root and switched by the scheme of the system. */
 :root {
     --surface: #fff;
+
+    /* Text on the surface. */
     --text: #091e42;
     --space-unit: 8px;
 }

@@ -188,8 +188,8 @@ A library that has design tokens can publish them in the catalog, so that an age
 
 `tokens` lists the files that hold them, as paths inside the published package, relative to its root, with forward slashes:
 
-- Every **custom property** of a `.css` file is a token, per rule that sets it: `--surface` under `:root` and under `@media (prefers-color-scheme: dark) :root` are two tokens. To use one, write `var(--surface)`.
-- Every **top-level variable** of a `.scss` file is a token: not the variables the file only loads with `@use`, not those in a block, not private ones with a leading `-` or `_`. Its value is what Sass makes of it, so `$large: $small * 2` is `32px`, and the comment lines right above it become its description. The catalog also holds the `@use` rule that loads the file, and the token is used behind its namespace.
+- Every **custom property** of a `.css` file is a token, per rule that sets it: `--surface` under `:root` and under `@media (prefers-color-scheme: dark) :root` are two tokens. To use one, write `var(--surface)`. A block comment right above a custom property, inside its rule, becomes its description.
+- Every **top-level variable** of a `.scss` file is a token: not the variables the file only loads with `@use`, not those in a block, not private ones with a leading `-` or `_`. Its value is what Sass makes of it, so `$large: $small * 2` is `32px`, and the comment right above it (`//` lines or a block comment) becomes its description. The catalog also holds the `@use` rule that loads the file, and the token is used behind its namespace.
 
 For sg-ui-lib, which ships `assets/_tokens.scss` (it starts with `@use './colours' as *;` and sets `$mpg-spacing-small: 16px;` and the like) and has apps load it with `@use '@softgarden/sg-ui-lib/assets/tokens';`, that reads:
 

@@ -103,7 +103,10 @@ export interface CatalogToken {
     use?: string;
     /** CSS: where the custom property is set, `':root'`, `'.dark'` or `'@media (prefers-color-scheme: dark) :root'`. */
     selector?: string;
-    /** SCSS: the comment lines right above the variable. */
+    /**
+     * The comment right above the token, with no blank line between: SCSS, the `//` or `///` lines or the block comment
+     * above the variable; CSS, the block comment above the custom property inside its rule.
+     */
     description?: string;
     /** The file the token is in: a path inside the published package, relative to its root, with forward slashes. */
     file: string;

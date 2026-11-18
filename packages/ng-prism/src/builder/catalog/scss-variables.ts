@@ -1,3 +1,5 @@
+import { blockCommentText } from './block-comment.js';
+
 /** A variable that an SCSS file assigns at its top level. */
 export interface ScssVariable {
     /** Without the `$`, as written: `mpg-spacing-small`. */
@@ -180,17 +182,7 @@ function descriptionAbove(source: string, start: number): string | undefined {
     // A block comment: up to the line that opens it, which must start with the comment, or the line above is code.
     for (let top = lines.length - 1; top >= 0; top--) {
         if (lines[top].includes('/*')) {
-            return lines[top].startsWith('/*')
-                ? joinComment(
-                      lines.slice(top).map((line) =>
-                          line
-                              .replace(/^\/\*+/, '')
-                              .replace(/\*+\/$/, '')
-                              .replace(/^\*+ ?/, '')
-                              .trim()
-                      )
-                  )
-                : undefined;
+            return lines[top].startsWith('/*') ? blockCommentText(lines.slice(top).join('\n')) : undefined;
         }
     }
     return undefined;
