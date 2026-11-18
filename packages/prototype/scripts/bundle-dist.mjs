@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Runs after `ngc` in the build of @ng-prism/prototype: bundles what the package takes from @ng-prism/core into
- * `dist/bin.js` and `dist/index.js`.
+ * `dist/bin.js`, `dist/index.js` and `dist/app-scan-worker.js`, the worker that runs the core's app scan.
  *
  * An app that runs the server has no @ng-prism/core: it is only an optional peer, because as a real dependency it would
  * pull its own peers (ngx-highlightjs, the Angular devkit) into an Angular 20 app, where npm can fail on them. So
@@ -15,14 +15,14 @@
  * `dist/` first (clean-dist.mjs), and a file that carries the banner of an earlier run is refused here, so that a
  * stale bundle fails the build instead of being published.
  *
- * An entry that `ngc` did not write is skipped: `dist/bin.js` exists once the server has a `bin.ts`.
+ * An entry that `ngc` did not write is skipped.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const ENTRIES = ['bin.js', 'index.js'];
+const ENTRIES = ['bin.js', 'index.js', 'app-scan-worker.js'];
 
 /** First line of a bundle after the shebang, which tells a later run that the file is no `ngc` output any more. */
 const BANNER = '// Bundled by packages/prototype/scripts/bundle-dist.mjs: the core of @ng-prism is inlined.';

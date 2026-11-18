@@ -1,0 +1,76 @@
+import { resolve } from 'node:path';
+import { createServer, type DiscoveredCatalog, findCatalogs } from '@ng-prism/mcp';
+import { PrototypeSetupError, readAngularProject } from './app/angular-project.js';
+import { prototypeInstructions } from './instructions.js';
+import { prepare } from './prepare.js';
+import { registerPrototypeTools } from './tools/render-prototype.js';
+import { unavailableViewHtml, VIEW_MIME, VIEW_URI, viewHtml } from './view-html.js';
+
+export { VIEW_MIME, VIEW_URI } from './view-html.js';
+
+/** The server of `@ng-prism/mcp`, with the tools and the view of the prototypes registered on it. */
+export type PrototypeServer = ReturnType<typeof createServer>;
+
+export interface PrototypeServerOptions {
+    /** The folder of the app's `angular.json`. */
+    root: string;
+    /** The application of angular.json to prototype in; the only one when not given. */
+    project?: string;
+    /** The version of @ng-prism/prototype, which the server reports and the caches are keyed on. */
+    version: string;
+}
+
+/**
+ * The MCP server of the prototypes, not yet attached to a transport: the catalog tools of `@ng-prism/mcp`, with the
+ * app's own catalog as the source `app` beside the libraries, `render_prototype` and the view it shows its result in.
+ *
+ * It returns before the app is prepared (see `prepare`), which takes seconds and on a large app longer than a client
+ * waits for a server to start: the catalog tools answer at once, and the prototype tools and the view wait for the
+ * preparation. When it fails, they answer with what keeps it from working, and the catalog tools go on.
+ *
+ * @experimental Experimental until 23.0.0: the tools and their answers may change in a 22.x minor release.
+ */
+export async function createPrototypeServer({ root, project, version }: PrototypeServerOptions): Promise<PrototypeServer> {
+    const appRoot = resolve(root);
+    const preparation = prepare(appRoot, project, version);
+    const appCatalogs = (): DiscoveredCatalog[] => {
+        const catalog = preparation.appCatalog();
+
+        return catalog === undefined ? [] : [{ catalog, source: 'app', dir: appRoot }];
+    };
+    const server = createServer({
+        root: appRoot,
+        version,
+        name: 'ng-prism-prototype',
+        extraCatalogs: appCatalogs,
+        instructions: prototypeInstructions(projectName(appRoot, project))
+    });
+    let page: Promise<string> | undefined;
+
+    server.registerResource(
+        'prototype-view',
+        VIEW_URI,
+        { title: 'Prototype', description: 'The live view of a prototype, built from the components of the app and its libraries.', mimeType: VIEW_MIME },
+        async () => {
+            // Built once: the runtime is the same for every prototype of this run of the server.
+            page ??= preparation.ready.then(
+                ({ runtime }) => viewHtml(runtime),
+                (error: unknown) => unavailableViewHtml(error instanceof Error ? error.message : String(error))
+            );
+
+            return { contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: await page, _meta: { ui: { prefersBorder: true } } }] };
+        }
+    );
+    registerPrototypeTools(server, { ready: preparation.ready, catalogs: () => [...appCatalogs(), ...findCatalogs(appRoot).catalogs] });
+    return server;
+}
+
+/** The name of the app's Angular project, or `undefined` when the folder is no workspace the server can read. */
+function projectName(root: string, project: string | undefined): string | undefined {
+    try {
+        return readAngularProject(root, project).name;
+    } catch (error) {
+        if (error instanceof PrototypeSetupError) return undefined;
+        throw error;
+    }
+}

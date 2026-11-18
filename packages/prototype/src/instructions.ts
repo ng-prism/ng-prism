@@ -1,0 +1,25 @@
+/**
+ * What the prototype server tells the agent after the instructions of the catalog tools: the app as a source of
+ * components, and how a prototype is made.
+ *
+ * The catalog tools build their part once, at the start, from the catalogs found then; the app is scanned in the
+ * background and comes later, so that part may say no catalog was found. This part therefore describes the app as a
+ * source on its own. `app` is the name of the app's Angular project, the library the app's catalog is listed as;
+ * `undefined` when angular.json does not name one.
+ */
+export function prototypeInstructions(app: string | undefined): string {
+    const library = app === undefined ? 'the library named after the Angular project of the app' : `the library \`${app}\``;
+
+    return [
+        `ng-prism prototype server: it also compiles prototypes of screens with the Angular compiler of the app${app === undefined ? '' : ` ${app}`} and shows them live in the chat with \`render_prototype\`, for a designer.`,
+        '',
+        `The app's own components, directives and pipes are a source of their own, next to the libraries: the catalog tools list them as ${library}, with source \`app\`, once the app is scanned shortly after the start (until then they may say that no catalog was found for it). An entry of the app has its \`file\` and an \`importPath\`, which is relative to the folder of the prototypes: import it with exactly that path. An entry with \`ngModules\` is not standalone: import the first module listed, with its \`importPath\`, not the class. An entry marked \`private\` cannot be imported at all: rebuild what it shows as a mock, plain elements whose root element has \`data-prism-mock="<ClassName>"\`.`,
+        '',
+        'How to make a prototype:',
+        '1. Look up what you use: `search` and `get_component` find the components of the libraries and of the app, `get_tokens` the design tokens (colors, spacing, fonts) to use instead of hard values.',
+        '2. Write one TypeScript file: a standalone component exported as default (`export default class …`), with `template` and `styles` written inline, so that the server can check them. Import library components from the import path their catalog gives, app components by their `importPath`. Keep state local: signals, a form, setTimeout for a request.',
+        "3. Mocks of services for this one prototype go into `export const providers = [...]` in the same file; the app's global setup (ng-prism.prototype.ts) and the setup of the libraries come by themselves.",
+        '4. Call `render_prototype` with the file as `source` and a short `title`; give a new version of the same screen the same title.',
+        '5. When it does not compile, the result lists the errors with their lines: fix them and call again. When it renders, apply the hints that fit (a design token instead of a hard value, a finding of the template check) and tell the designer which parts are mocks.'
+    ].join('\n');
+}

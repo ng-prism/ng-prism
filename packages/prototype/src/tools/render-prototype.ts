@@ -1,0 +1,201 @@
+import { randomBytes } from 'node:crypto';
+import type { createServer, DiscoveredCatalog } from '@ng-prism/mcp';
+import * as z from 'zod/v4';
+import { PrototypeSetupError } from '../app/angular-project.js';
+import type { CompileResult, CompilerMessage } from '../compile/prototype-compiler.js';
+import { collectHints } from '../hints/collect-hints.js';
+import { findMocks } from '../hints/mocks.js';
+import { readPrototypeParts } from '../hints/prototype-parts.js';
+import type { Prepared } from '../prepare.js';
+import type { Hint, PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
+import { VIEW_URI } from '../view-html.js';
+import { BundleStore } from './bundle-store.js';
+
+type McpServer = ReturnType<typeof createServer>;
+
+/** The title of a prototype that the model gave none. */
+export const DEFAULT_TITLE = 'Prototype';
+
+/** How many bundles the server keeps for views that ask for them, the last ones. */
+export const KEPT_BUNDLES = 20;
+
+/** How many warnings about the setup the first result lists at most. */
+const MAX_SETUP_WARNINGS = 10;
+
+export interface PrototypeToolsInput {
+    /** The prepared app (see `prepare`); every compile waits for it. */
+    ready: Promise<Prepared>;
+    /** The catalogs that the hints compare a prototype with: the app's and those of the libraries, as the catalog tools see them. */
+    catalogs: () => DiscoveredCatalog[];
+}
+
+interface ToolResult {
+    [key: string]: unknown;
+    content: [{ type: 'text'; text: string }];
+    structuredContent?: Record<string, unknown>;
+    isError?: true;
+}
+
+/**
+ * Registers `render_prototype`, the tool of the MCP App that compiles a prototype and shows it in the view, and
+ * `get_prototype_bundle`, which only the view calls (`visibility: ['app']`) for the code of what it shows. The code
+ * stays out of everything the model sees: a bundle with its app layer can be megabytes.
+ *
+ * Within one run of the server, the prototypes are `p1`, `p2`, … and the versions count per title. The bundles of the
+ * last {@link KEPT_BUNDLES} prototypes stay in memory.
+ */
+export function registerPrototypeTools(server: McpServer, { ready, catalogs }: PrototypeToolsInput): void {
+    const session = randomBytes(4).toString('hex');
+    const versions = new Map<string, number>();
+    const bundles = new BundleStore(KEPT_BUNDLES);
+    let count = 0;
+    let setupWarnings: string[] | undefined;
+
+    /** The warnings about the setup, for the first result of a compile only: the model need not read them twice. */
+    function warningsOnce(prepared: Prepared): string[] {
+        if (setupWarnings !== undefined) return [];
+        setupWarnings = prepared.warnings;
+        return setupWarnings;
+    }
+
+    server.registerTool(
+        'render_prototype',
+        {
+            title: 'Render prototype',
+            description:
+                'Render a prototype of a screen live in the chat, compiled with the Angular compiler of the app and built from the real components of its libraries and of the app. ' +
+                '`source` is one TypeScript file: a standalone component exported as default (`export default class …`), with `template` and `styles` written inline. ' +
+                'Import a library component from the import path its catalog gives, an app component by its `importPath` as it is (one with `ngModules` through the first module listed); ' +
+                'rebuild a `private` app component as a mock whose root element has `data-prism-mock="<ClassName>"`. Keep state local (signals, a form, setTimeout for a request), and put mocks of services for this prototype into `export const providers = [...]` in the same file. ' +
+                "The file is compiled with the app's compiler options plus strictTemplates. When it does not compile, the result lists the errors with their lines: fix them and call again. " +
+                'When it renders, the result lists hints (design tokens a hard value equals, findings of the template check, compiler warnings) and the mocks: apply what fits. The designer sees the prototype and its code in the chat. ' +
+                'Give a new version of the same screen the same title.',
+            inputSchema: z.object({
+                title: z.string().optional().describe(`A short name of the screen, shown above it. Versions count per title. Default "${DEFAULT_TITLE}".`),
+                source: z.string().describe('The TypeScript file of the prototype: a standalone component as its default export.')
+            }),
+            annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+            _meta: { ui: { resourceUri: VIEW_URI }, 'ui/resourceUri': VIEW_URI }
+        },
+        async ({ title, source }): Promise<ToolResult> => {
+            let prepared: Prepared;
+
+            try {
+                prepared = await ready;
+            } catch (error) {
+                return failure(error instanceof PrototypeSetupError ? error.message : `The server could not prepare the app for prototypes: ${messageOf(error)}`);
+            }
+
+            const id = `p${(count += 1)}`;
+            let result: CompileResult;
+
+            try {
+                result = await prepared.compiler.compile({ id, source });
+            } catch (error) {
+                return failure(error instanceof PrototypeSetupError ? error.message : `The prototype could not be compiled: ${messageOf(error)}`);
+            }
+
+            if (!result.ok) {
+                return failure(
+                    [`The prototype does not compile (${result.ms} ms):`, ...result.errors.map(messageLine), ...warningLines(warningsOnce(prepared))].join('\n')
+                );
+            }
+
+            const name = title?.trim() || DEFAULT_TITLE;
+            const parts = readPrototypeParts(source, prepared.toolchain.ts);
+            const version = (versions.get(name) ?? 0) + 1;
+            const view: PrototypeView = {
+                mode: 'prototype',
+                id,
+                session,
+                title: name,
+                version,
+                source,
+                hints: collectHints({ parts, catalogs: catalogs(), compilerWarnings: result.warnings }),
+                mocks: parts.template === undefined ? [] : findMocks(parts.template),
+                layer: result.layer.version
+            };
+
+            versions.set(name, version);
+            bundles.add(id, { js: result.js, layer: result.layer });
+
+            const text = [
+                `Rendered "${name}" v${version} in the chat (compiled in ${result.ms} ms).`,
+                ...(view.hints.length > 0 ? ['Hints:', ...view.hints.map(hintLine)] : []),
+                ...(parts.template === undefined
+                    ? [
+                          'The template was not checked against the catalogs and its mocks are not listed: the file does not write it out as one string (it is a templateUrl, a constant or put together).'
+                      ]
+                    : []),
+                ...(view.mocks.length > 0 ? [`Mocks: ${view.mocks.join(', ')}.`] : []),
+                ...warningLines(warningsOnce(prepared))
+            ];
+
+            return { content: [{ type: 'text', text: text.join('\n') }], structuredContent: { ...view } };
+        }
+    );
+
+    server.registerTool(
+        'get_prototype_bundle',
+        {
+            title: 'Get prototype bundle',
+            description: 'For the view of the prototypes only: the compiled bundle of a prototype that render_prototype rendered, and the app layer it needs.',
+            inputSchema: z.object({
+                id: z.string().describe('The id of the prototype, from the structured content of render_prototype.'),
+                session: z.string().optional().describe('The session of the prototype, from the same: a prototype of an earlier run of the server is refused.')
+            }),
+            annotations: { readOnlyHint: true, openWorldHint: false },
+            _meta: { ui: { resourceUri: VIEW_URI, visibility: ['app'] } }
+        },
+        ({ id, session: asked }): ToolResult => {
+            if (asked !== undefined && asked !== session) {
+                return failure(`The prototype ${id} is from an earlier run of the server, which keeps the bundles in memory only: render it again.`);
+            }
+
+            const bundle = bundles.get(id);
+
+            if (bundle === undefined) {
+                return failure(`There is no bundle of ${id}: the server keeps those of the last ${KEPT_BUNDLES} prototypes of this run. Render it again.`);
+            }
+
+            const answer: PrototypeBundle = { id, js: bundle.js, layer: { version: bundle.layer.version, js: bundle.layer.js } };
+
+            return {
+                content: [{ type: 'text', text: `The bundle of ${id} (${kib(bundle.js)} KiB) and the app layer ${bundle.layer.version} (${kib(bundle.layer.js)} KiB).` }],
+                structuredContent: { ...answer }
+            };
+        }
+    );
+}
+
+function failure(text: string): ToolResult {
+    return { content: [{ type: 'text', text }], isError: true };
+}
+
+function messageLine({ message, line }: CompilerMessage): string {
+    return `- ${line === undefined ? '' : `line ${line}: `}${message}`;
+}
+
+function hintLine({ message, line }: Hint): string {
+    return `- ${line === undefined ? '' : `line ${line}: `}${message}`;
+}
+
+function warningLines(warnings: string[]): string[] {
+    if (warnings.length === 0) return [];
+
+    const more = warnings.length - MAX_SETUP_WARNINGS;
+
+    return [
+        'Warnings about the setup of the app (said once):',
+        ...warnings.slice(0, MAX_SETUP_WARNINGS).map((warning) => `- ${warning}`),
+        ...(more > 0 ? [`- and ${more} more.`] : [])
+    ];
+}
+
+function kib(text: string): number {
+    return Math.ceil(Buffer.byteLength(text) / 1024);
+}
+
+function messageOf(error: unknown): string {
+    return error instanceof Error ? error.message : String(error);
+}
