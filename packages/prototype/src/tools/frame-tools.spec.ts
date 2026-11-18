@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
+import { EXTENSION_ID, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { createServer } from '@ng-prism/mcp';
 import type { BrowserContext } from 'playwright-core';
@@ -17,13 +18,19 @@ import { registerFrameTools } from './frame-tools.js';
 
 type ToolResult = Awaited<ReturnType<Client['callTool']>>;
 
-/** A client connected to `server`, the way Claude Desktop is, only without a process in between. */
-async function connect(server: { connect(transport: InMemoryTransport): Promise<void> }): Promise<Client> {
+/** What a chat that shows MCP Apps, as Claude Desktop does, announces when it connects. */
+const MCP_APPS = { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } };
+
+/**
+ * A client connected to `server`, the way Claude Desktop is, only without a process in between. It announces the MCP
+ * Apps extension unless `capabilities` leave it out.
+ */
+async function connect(server: { connect(transport: InMemoryTransport): Promise<void> }, capabilities: object = MCP_APPS): Promise<Client> {
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 
     await server.connect(serverTransport);
 
-    const client = new Client({ name: 'test', version: '1.0.0' });
+    const client = new Client({ name: 'test', version: '1.0.0' }, { capabilities });
 
     await client.connect(clientTransport);
     return client;
@@ -279,7 +286,7 @@ describe('the frame tools', () => {
     });
 });
 
-describe('the frame browser of the server', () => {
+describe('the frame browser and the page of a frame, on a server of their own', () => {
     let root: string;
     let workDir: WorkDir;
 
@@ -292,8 +299,11 @@ describe('the frame browser of the server', () => {
         rmSync(root, { recursive: true, force: true });
     });
 
-    /** A Chrome with one blank page, as far as the frame browser uses it, that counts how often it was closed. */
-    function fakeChrome(): { launch: jest.Mock<Promise<BrowserContext>, [string]>; visited: string[]; closed: Promise<void> } {
+    /**
+     * A Chrome with one blank page, as far as the frame browser uses it, that says when it was closed. Its page does not
+     * load anything when `gotoError` is given: `goto` rejects with it.
+     */
+    function fakeChrome(gotoError?: Error): { launch: jest.Mock<Promise<BrowserContext>, [string]>; visited: string[]; closed: Promise<void> } {
         const visited: string[] = [];
         let current = 'about:blank';
         let markClosed = (): void => undefined;
@@ -305,6 +315,7 @@ describe('the frame browser of the server', () => {
             bringToFront: async () => undefined,
             goto: async (url: string) => {
                 visited.push(url);
+                if (gotoError !== undefined) throw gotoError;
                 current = url;
             }
         };
@@ -320,14 +331,14 @@ describe('the frame browser of the server', () => {
         return { launch: jest.fn(async () => context as unknown as BrowserContext), visited, closed };
     }
 
-    async function serve(launch: (profileDir: string) => Promise<BrowserContext>, url?: string): Promise<Client> {
+    async function serve(launch: (profileDir: string) => Promise<BrowserContext>, url?: string, capabilities?: object): Promise<Client> {
         const server = createServer({ root, version: '0.0.0-test', name: 'ng-prism-prototype' });
 
         registerFrameTools(server, {
             ready: async () => ({ workDir, config: { hasProviders: false, frame: { url, redact: [] }, scan: { exclude: [] } } }),
             launch
         });
-        return connect(server);
+        return connect(server, capabilities);
     }
 
     it('starts no Chrome before open_frame_browser, and then opens the page of the config', async () => {
@@ -382,6 +393,30 @@ describe('the frame browser of the server', () => {
         await client.close();
     });
 
+    it('says that Chrome is open when the page does not load, without the address it was to load', async () => {
+        const address = 'https://staging.example.com/candidates/12345?name=Max';
+        // As Playwright says it: the address twice, and the call log in the colours of a terminal.
+        const refused = new Error(
+            `page.goto: net::ERR_CONNECTION_REFUSED at ${address}\nCall log:\n\u001b[2m  - navigating to "${address}", waiting until "commit"\u001b[22m\n`
+        );
+        const client = await serve(fakeChrome(refused).launch, address);
+        const opened = await client.callTool({ name: 'open_frame_browser', arguments: {} });
+        const text = textOf(opened);
+
+        expect(opened.isError).toBeFalsy();
+        expect(text).toBe(
+            'Chrome is open, but https://staging.example.com/candidates/:id did not load (net::ERR_CONNECTION_REFUSED). Ask the designer to go to the app, log in, open the page, set it up and click "Take this page" at the top of the window, then to tell you. Then call list_frames.'
+        );
+        for (const data of ['12345', 'Max', '\u001b', 'could not be opened']) expect(text).not.toContain(data);
+        await client.close();
+
+        const other = await serve(fakeChrome(new Error(`page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to "${address}"`)).launch);
+        const timedOut = textOf(await other.callTool({ name: 'open_frame_browser', arguments: { url: address } }));
+
+        expect(timedOut).toMatch(/^Chrome is open, but https:\/\/staging\.example\.com\/candidates\/:id did not load\. Ask the designer to go to the app/);
+        await other.close();
+    });
+
     it('closes Chrome when the server closes', async () => {
         const chrome = fakeChrome();
         const client = await serve(chrome.launch, 'https://staging.example.com');
@@ -389,5 +424,24 @@ describe('the frame browser of the server', () => {
         await client.callTool({ name: 'open_frame_browser', arguments: {} });
         await client.close();
         await expect(chrome.closed).resolves.toBeUndefined();
+    });
+
+    it('gives the page of a frame only to a chat that shows MCP Apps, where the model does not see get_frame', async () => {
+        const name = createFrameStore(workDir.frames).save(candidateFrame('https://staging.example.com/candidates/max-mustermann'));
+        // A chat without MCP Apps may show an app-only tool to the model like any other.
+        const plain = await serve(fakeChrome().launch, undefined, {});
+        const refused = await plain.callTool({ name: 'get_frame', arguments: { name } });
+
+        expect(refused.isError).toBe(true);
+        expect(textOf(refused)).toBe('The frame can only be shown in a chat that displays MCP Apps.');
+        expect(JSON.stringify(refused)).not.toMatch(/Max|Mustermann|max-mustermann/);
+        await plain.close();
+
+        const apps = await serve(fakeChrome().launch);
+        const shown = await apps.callTool({ name: 'get_frame', arguments: { name } });
+
+        expect(shown.isError).toBeFalsy();
+        expect(JSON.stringify(shown.structuredContent)).toContain('Max Mustermann');
+        await apps.close();
     });
 });

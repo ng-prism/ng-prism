@@ -10,12 +10,22 @@ export interface FrameBrowser {
     /**
      * Opens the window (once), at `url` or else the config's `frame.url`, in a tab of its own if the window is open
      * already; without either it brings the window to the front. Resolves once the page starts to load.
+     *
+     * @throws PageLoadError when the window is open but the page does not load; any other error when the window does not open.
      */
     open(url?: string): Promise<void>;
     status(): 'closed' | 'open' | 'taking';
     /** Called with each frame the designer takes with "Take this page". */
     onTake(listener: (frame: LiftedFrame) => void): void;
     close(): Promise<void>;
+}
+
+/**
+ * The frame browser is open, but the page it was to open did not load. The message is Playwright's, which names the
+ * address as it was given, query included, and may carry the colour codes of a terminal.
+ */
+export class PageLoadError extends Error {
+    override readonly name = 'PageLoadError';
 }
 
 /** What the guide bar says once a page is taken. */
@@ -97,9 +107,16 @@ export function createFrameBrowser(input: { workDir: WorkDir; config: PrototypeC
             const pages = browser.pages();
             const blank = pages.find((page) => page.url() === 'about:blank');
             const page = target === undefined ? (pages[0] ?? (await browser.newPage())) : (blank ?? (await browser.newPage()));
+            let failed: Error | undefined;
 
-            if (target !== undefined) await page.goto(target, { waitUntil: 'commit' });
+            if (target !== undefined) {
+                await page.goto(target, { waitUntil: 'commit' }).catch((error: unknown) => {
+                    failed = new PageLoadError(error instanceof Error ? error.message : String(error), { cause: error });
+                });
+            }
+            // In front even when the page did not load: the designer can go to the app from there.
             await page.bringToFront();
+            if (failed !== undefined) throw failed;
         },
         status: () => (context === undefined ? 'closed' : taking ? 'taking' : 'open'),
         onTake(listener) {

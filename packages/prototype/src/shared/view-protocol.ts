@@ -1,8 +1,8 @@
 /**
  * What the server and the view of the chat hand each other: the structured content of a tool that shows something in
  * the view (`render_prototype`, `show_frame`), and the answers of the tools that only the view calls
- * (`get_prototype_bundle`, `get_frame`). The server and the view both import this file, so it imports nothing but the
- * other files of shared/, which import nothing.
+ * (`get_prototype_bundle`, `get_frame`). The server and the view both import this file, so it imports only other files
+ * of src/shared, type-only.
  *
  * The model sees the structured content of `render_prototype` and `show_frame` too, so `PrototypeView` holds no code
  * and neither of them anything of a frame but its name and the ids of areas: the view asks for the bundle, which can be

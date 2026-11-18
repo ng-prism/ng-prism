@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import type { createServer, DiscoveredCatalog } from '@ng-prism/mcp';
+import type { DiscoveredCatalog } from '@ng-prism/mcp';
 import * as z from 'zod/v4';
 import { PrototypeSetupError } from '../app/angular-project.js';
 import type { CompileResult, CompilerMessage } from '../compile/prototype-compiler.js';
+import { describeNode, frameArea } from '../frame/frame-area.js';
 import { createFrameStore } from '../frame/frame-store.js';
 import { collectHints } from '../hints/collect-hints.js';
 import { findMocks } from '../hints/mocks.js';
@@ -11,9 +12,7 @@ import { type Prepared, setupFailure } from '../prepare.js';
 import type { Hint, PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
 import { VIEW_URI } from '../view-html.js';
 import { BundleStore } from './bundle-store.js';
-import { describeNode, frameArea } from './frame-tools.js';
-
-type McpServer = ReturnType<typeof createServer>;
+import { failure, type McpServer, messageOf, type ToolResult } from './tool-result.js';
 
 /** The title of a prototype that the model gave none. */
 export const DEFAULT_TITLE = 'Prototype';
@@ -32,13 +31,6 @@ export interface PrototypeToolsInput {
     ready: () => Promise<Prepared>;
     /** The catalogs that the hints compare a prototype with: the app's and those of the libraries, as the catalog tools see them. */
     catalogs: () => DiscoveredCatalog[];
-}
-
-interface ToolResult {
-    [key: string]: unknown;
-    content: [{ type: 'text'; text: string }];
-    structuredContent?: Record<string, unknown>;
-    isError?: true;
 }
 
 /**
@@ -103,7 +95,7 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             // Before the compile, which takes its time: a frame that is not there fails at once.
             const frame = frameName === undefined ? undefined : frameArea(createFrameStore(prepared.workDir.frames), frameName);
 
-            if (typeof frame === 'string') return failure(frame);
+            if (frame?.ok === false) return failure(frame.error);
 
             const id = `p${(count += 1)}`;
             let result: CompileResult;
@@ -191,10 +183,6 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
     );
 }
 
-function failure(text: string): ToolResult {
-    return { content: [{ type: 'text', text }], isError: true };
-}
-
 function messageLine({ message, line }: CompilerMessage): string {
     return `- ${line === undefined ? '' : `line ${line}: `}${message}`;
 }
@@ -217,8 +205,4 @@ function warningLines(warnings: string[]): string[] {
 
 function kib(text: string): number {
     return Math.ceil(Buffer.byteLength(text) / 1024);
-}
-
-function messageOf(error: unknown): string {
-    return error instanceof Error ? error.message : String(error);
 }

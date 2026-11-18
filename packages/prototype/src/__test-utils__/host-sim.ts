@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import type { McpUiHostContext } from '@modelcontextprotocol/ext-apps';
+import { EXTENSION_ID, RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { InMemoryTransport } from '@modelcontextprotocol/server';
 import { build } from 'esbuild';
 import { chromium, type FrameLocator, type Page } from 'playwright';
@@ -103,7 +104,8 @@ export async function openHostSim(root: string): Promise<HostSim> {
 
     await (await createPrototypeServer({ root, version: '0.0.0-test' })).connect(serverTransport);
 
-    const client = new Client({ name: 'host-sim', version: '1.0.0' });
+    // A host of MCP Apps says so when it connects: the server gives a frame's page only to such a client (get_frame).
+    const client = new Client({ name: 'host-sim', version: '1.0.0' }, { capabilities: { extensions: { [EXTENSION_ID]: { mimeTypes: [RESOURCE_MIME_TYPE] } } } });
 
     await client.connect(clientTransport);
 

@@ -1,7 +1,19 @@
+import { rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { BrowserContext, BrowserType } from 'playwright-core';
+import { makeTempDir } from '../__test-utils__/tree.js';
 import type { WorkDir } from '../app/work-dir.js';
-import { createFrameBrowser, launchChrome } from './browser.js';
+import { createFrameBrowser, type FrameBrowser, launchChrome } from './browser.js';
+import { createFrameStore } from './frame-store.js';
 import { GUIDE_BAR, showGuide } from './guide-bar.js';
+import { type LiftedFrame, liftFrame } from './lift.js';
+
+// The real lift, unless a test hands it a frame: the fake page below cannot be lifted.
+jest.mock('./lift.js', () => {
+    const actual = jest.requireActual('./lift.js');
+
+    return { ...actual, liftFrame: jest.fn(actual.liftFrame) };
+});
 
 type Launch = BrowserType['launchPersistentContext'];
 
@@ -111,7 +123,7 @@ describe('createFrameBrowser', () => {
         stderr.mockRestore();
     });
 
-    async function opened(): Promise<ReturnType<typeof fakeContext>> {
+    async function opened(): Promise<ReturnType<typeof fakeContext> & { browser: FrameBrowser }> {
         const fake = fakeContext();
         const browser = createFrameBrowser({
             workDir: WORK_DIR,
@@ -122,7 +134,7 @@ describe('createFrameBrowser', () => {
         await browser.open();
         // The guide bar went into the page that was open before the init script.
         fake.page.evaluate.mockClear();
-        return fake;
+        return Object.assign(fake, { browser });
     }
 
     it('takes a page only when the page itself calls, not a frame inside it', async () => {
@@ -146,5 +158,40 @@ describe('createFrameBrowser', () => {
             message: 'This page could not be taken: The page went away.\nTarget closed'
         });
         expect(stderr.mock.calls).toEqual([['ng-prism-prototype: This page could not be taken: The page went away. Target closed\n']]);
+    });
+
+    it('says in the guide bar and on stderr that a page could not be taken when a listener throws, such as a store that cannot write', async () => {
+        const dir = makeTempDir('frame-browser');
+        const notAFolder = join(dir, 'frames');
+        const lifted: LiftedFrame = {
+            url: 'https://app.example.com/candidates',
+            takenAt: '2026-11-18T10:00:00.000Z',
+            widths: [],
+            structure: { root: { id: 'n1', tag: 'body', size: { width: 1280, height: 800 } } },
+            dropped: { images: 0, fonts: 0 }
+        };
+
+        writeFileSync(notAFolder, '');
+        try {
+            const fake = await opened();
+            const store = createFrameStore(notAFolder);
+
+            jest.mocked(liftFrame).mockResolvedValueOnce(lifted);
+            fake.browser.onTake((frame) => {
+                store.save(frame);
+            });
+            await fake.call(fake.mainFrame);
+
+            expect(stderr).toHaveBeenCalledTimes(1);
+            // In Jest, an error of Node's fs is no `instanceof Error` of the test's realm, so its text starts with "Error: ".
+            expect(stderr.mock.calls[0][0]).toMatch(/^ng-prism-prototype: This page could not be taken: (Error: )?ENOTDIR[^\n]*\n$/);
+            expect(fake.page.evaluate).toHaveBeenCalledTimes(1);
+            expect(fake.page.evaluate).toHaveBeenCalledWith(showGuide, {
+                control: GUIDE_BAR.control,
+                message: expect.stringMatching(/^This page could not be taken: (Error: )?ENOTDIR/)
+            });
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 });
