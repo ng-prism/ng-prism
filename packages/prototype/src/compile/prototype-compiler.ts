@@ -140,11 +140,12 @@ type LayeredBundle = { ok: true; js: string; layer: AppLayer } | { ok: false; er
 
 /**
  * Bundles a prototype, first against the app layer as it is, which tells how much of the app's code it reaches (see
- * `AppLayers.reach`). One that reaches less than {@link LAYER_THRESHOLD} is bundled on its own, as without a layer, and
- * loaded with the empty one; it neither builds nor extends the layer, so that a view need not load the layer's code that
- * other prototypes reached. One that reaches more uses the layer: the current one, rebuilt first when the code of one of
- * its files changed, extended by the files the prototype reached that it lacks, and the prototype bundled against it,
- * which then holds its own file and little else.
+ * `AppLayers.reach`): from its own file, so that what only `ng-prism.prototype.ts` imports, such as large translations,
+ * does not count. One that reaches less than {@link LAYER_THRESHOLD} is bundled on its own, as without a layer, with
+ * the config and what it imports, and loaded with the empty one; it neither builds nor extends the layer, so that a
+ * view need not load the layer's code that other prototypes reached. One that reaches more uses the layer: the current
+ * one, rebuilt first when the code of one of its files changed, extended by the files the bundle reached that it lacks
+ * (those of the config included), and the prototype bundled against it, which then holds its own file and little else.
  *
  * A layer that does not build any more is replaced once by a new one, from what this prototype reaches: the layer
  * holds the code that the compiler emitted for each of its files when a prototype last reached it, and that code may
@@ -160,7 +161,7 @@ async function bundleWithLayer(layers: AppLayers, app: AppBundleInput, entries: 
     const probe = await bundlePrototype({ ...app, entries, layer: probed });
 
     if (!probe.ok) return probe;
-    if (layers.reach(probed, probe) < LAYER_THRESHOLD) {
+    if (layers.reach(probed, probe, realpathSync(entries.prototype)) < LAYER_THRESHOLD) {
         if (![...probe.standIns].some((path) => probed.keys.has(path))) return { ok: true, js: probe.js, layer: layers.empty };
 
         const alone = await bundlePrototype({ ...app, entries });

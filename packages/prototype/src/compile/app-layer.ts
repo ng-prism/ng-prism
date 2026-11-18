@@ -10,7 +10,9 @@ import type { Runtime } from './runtime.js';
 /**
  * How much of the app's code (bytes of the files a layer would hold) a prototype has to reach for it to use the layer.
  * Below it, the prototype is bundled on its own, which takes a fraction of a second for that little code, and the view
- * need not load a layer that has grown with every large prototype before: a view loads all of it.
+ * need not load a layer that has grown with every large prototype before: a view loads all of it. What only
+ * `ng-prism.prototype.ts` reaches, such as the translations it imports, does not count (see `AppLayers.reach`): it would
+ * put every prototype on the layer.
  */
 export const LAYER_THRESHOLD = 1024 * 1024;
 
@@ -52,10 +54,12 @@ export interface AppLayers {
     /** The current layer as it is, without building it anew: what a prototype is first bundled against, to tell what it reaches. */
     peek(): HeldLayer;
     /**
-     * How much of the app's code `bundle`, built against `held`, reaches, in bytes: the files of the layer it takes (with
-     * every file of the layer they import), and the files it holds itself that a layer would hold (all but the prototype).
+     * How much of the app's code the prototype `from` (its real path) reaches in `bundle`, built against `held`, in bytes:
+     * the files it imports, directly or through others, that the bundle holds itself, and those it takes from the layer,
+     * with every file of the layer they import; not the prototype itself, which no layer holds, nor the runtime's files.
+     * A file that only `ng-prism.prototype.ts`, the other entry of the bundle, imports does not count.
      */
-    reach(held: HeldLayer, bundle: Pick<Extract<AppBundle, { ok: true }>, 'files' | 'standIns'>): number;
+    reach(held: HeldLayer, bundle: Pick<Extract<AppBundle, { ok: true }>, 'files'>, from: string): number;
     /**
      * The current layer: the same as before, or built anew with the same files when the code of one of them changed,
      * such as the code that the compiler emitted for an app file that was edited.
@@ -121,20 +125,18 @@ export function createAppLayers({ root, work, runtime }: AppLayersInput): AppLay
     return {
         empty,
         peek: () => held,
-        reach(layer, { files, standIns }) {
+        reach(layer, { files }, from) {
             let bytes = 0;
-
-            for (const [path, file] of files) if (!path.startsWith(work + sep)) bytes += file.bytes;
-
             const reached = new Set<string>();
-            const pending = [...standIns].filter((path) => layer.code.has(path));
+            const pending = [from];
 
             for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
-                const file = layer.code.get(path);
+                // A file of the bundle, else one of the layer; a file of the runtime is neither, and its code is no app's.
+                const file = files.get(path) ?? layer.code.get(path);
 
                 if (file === undefined || reached.has(path)) continue;
                 reached.add(path);
-                bytes += file.bytes;
+                if (!path.startsWith(work + sep)) bytes += file.bytes;
                 pending.push(...file.imports);
             }
             return bytes;

@@ -38,10 +38,11 @@ export interface AppBundleEntry {
     layer?: LayerFiles;
 }
 
-/** A file that a bundle holds itself: the size of its code as loaded, whether it is CommonJS or JSON, and what it imports of the bundle's own files. */
+/** A file that a bundle holds itself: the size of its code as loaded, and whether it is CommonJS or JSON. */
 export interface BundledFile {
     bytes: number;
     commonjs: boolean;
+    /** What it imports, by real path, of the files the bundle holds and of those it takes from the page (`standIns`). */
     imports: string[];
 }
 
@@ -120,7 +121,7 @@ export async function bundleApp(input: AppBundleInput, entry: AppBundleEntry): P
                 {
                     bytes,
                     commonjs: format === 'cjs' || path.endsWith('.json'),
-                    imports: imports.map((imported) => resolvePath(root, imported.path)).filter((imported) => paths.has(imported))
+                    imports: imports.map((imported) => resolvePath(root, imported.path)).filter((imported) => paths.has(imported) || standIns.has(imported))
                 }
             ])
         );

@@ -500,6 +500,58 @@ describe('the app layer of the prototypes', () => {
         expect(big.js).not.toContain('xxxxxxxxxx');
     });
 
+    describe('with an ng-prism.prototype.ts that imports a large JSON, as the translations of the app', () => {
+        let translated: PrototypeCompilerInput;
+
+        beforeAll(() => {
+            const file = join(fixture.root, 'ng-prism.prototype.translated.ts');
+
+            // More than the threshold, which only the config reaches.
+            write(join(fixture.root, 'src/assets/i18n/de.json'), { title: 'Translated title', filler: 'z'.repeat(LAYER_THRESHOLD + 64 * 1024) });
+            write(
+                file,
+                [
+                    "import { APP_TITLE } from './src/app/tokens';",
+                    "import de from './src/assets/i18n/de.json';",
+                    '',
+                    'export default {',
+                    '    providers: [{ provide: APP_TITLE, useValue: de.title }]',
+                    '};',
+                    ''
+                ].join('\n')
+            );
+            translated = { ...input, config: { ...input.config, file } };
+        });
+
+        it('keeps the empty layer for a small prototype, before and after one that uses the layer, and mounts it with the config', async () => {
+            compiler = createPrototypeCompiler(translated);
+
+            const before = await compile(TITLE_PROTOTYPE);
+            const big = await compile(large(badgePrototype('Large')));
+            const after = await compile(TITLE_PROTOTYPE);
+            const { page, exports } = pageWith(after);
+
+            try {
+                expect(before.layer.files).toEqual([]);
+                expect(after.layer.files).toEqual([]);
+                // The config and its translations are in the small prototype's own bundle.
+                expect(after.js).toContain('Translated title');
+                // A prototype that reaches much of the app beyond the config still uses the layer.
+                expect(big.layer.files).toEqual(expect.arrayContaining(['fixture-heavy/index.js', 'src/app/shared/shared.module.ts']));
+                expect(big.js).not.toContain('defineNgModule');
+
+                await page.prism.mount(exports['prototype'] as Record<string, unknown>, exports['config'] as Record<string, unknown>, page.host);
+                await rendered(page);
+
+                expect(page.host.querySelector('h1')?.textContent).toBe('Translated title');
+                expect(page.host.querySelector('.badge')?.textContent).toBe('shared fixture-js');
+                expect(page.errors).toEqual([]);
+            } finally {
+                page.dom.window.close();
+            }
+        });
+    });
+
     it('does not count the prototype itself, which no layer holds', async () => {
         const result = await compile(
             [
