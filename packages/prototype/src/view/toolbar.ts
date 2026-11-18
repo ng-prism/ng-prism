@@ -29,7 +29,7 @@ export interface Toolbar {
     readonly element: HTMLElement;
     showTitle(title: string, version?: number): void;
     showWidth(width: StageWidth): void;
-    /** The number of hints on the Hints button; `undefined` hides the button (no prototype yet). */
+    /** The number of entries of the Hints panel (hints and mocks) on its button; `undefined` hides the button (no prototype yet). */
     showHints(count: number | undefined): void;
     showPanel(name: PanelName, open: boolean): void;
     /**

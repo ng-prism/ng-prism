@@ -107,7 +107,8 @@ async function show(result: ToolResult): Promise<void> {
     frameOn = true;
     areaFound = true;
     toolbar.showTitle(view.title, view.version);
-    toolbar.showHints(view.hints.length);
+    // The Hints panel lists the mocks as well.
+    toolbar.showHints(view.hints.length + view.mocks.length);
     showFrameSwitch(view.frame !== undefined);
     panels.show(view);
     stage.showMessage('Loading the prototype …');

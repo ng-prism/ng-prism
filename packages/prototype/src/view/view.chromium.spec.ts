@@ -600,7 +600,9 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             const view = shown.result.structuredContent as unknown as PrototypeView;
 
             expect(view.hints).toHaveLength(1);
-            await shown.view.getByRole('button', { name: 'Hints (1)' }).click();
+            expect(view.mocks).toHaveLength(1);
+            // The panel lists the mock too, so the button counts it.
+            await shown.view.getByRole('button', { name: 'Hints (2)' }).click();
             await visible(shown.view.getByRole('region', { name: 'Hints' }).getByText(/16px/));
             await visible(shown.view.getByRole('region', { name: 'Hints' }).getByText('ApplicationCardComponent'));
 
