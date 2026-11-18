@@ -294,7 +294,7 @@ export default {
 A redaction rule is one of two kinds:
 
 - **A `pattern` rule** is a regular expression. It is applied to each text node of the page on its own, and to the attributes `alt`, `title`, `placeholder`, `value`, `aria-label`, `aria-description` and `aria-valuetext`. A text that the page splits across elements, such as a name with a bold surname, `Max <b>Mustermann</b>`, is two text nodes, and no pattern sees it whole: write a `selector` rule for the element around it. The pattern rules are applied to the page's address as well.
-- **A `selector` rule** replaces everything inside each element the CSS selector matches with the replacement, as text, however the text was split into elements. It leaves the attributes of the element as they are: the value of a field or the `alt` of an image needs a `pattern` rule.
+- **A `selector` rule** replaces everything inside each element the CSS selector matches with the replacement, as text, however the text was split into elements. It leaves the attributes of the element as they are: the value of a field or the `alt` of an image needs a `pattern` rule. A selector the browser cannot parse stops every take, and the guide bar names it, since it would redact nothing.
 
 The window is the **Google Chrome** installed on the designer's computer, with a profile of its own in `.ng-prism/prototype/browser/` that keeps the login. Without Chrome, the server takes Playwright's Chromium, which has to be downloaded once with `npx playwright-core install chromium` in the app. When neither is there, Claude says so. The window closes when the server does.
 
