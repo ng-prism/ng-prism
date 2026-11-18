@@ -612,6 +612,19 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
 
             await visible(code);
             expect(await code.locator('pre').textContent()).toBe(SIGN_UP);
+            // Each button names the panel it opens.
+            for (const name of ['Hints', 'Code']) {
+                const controls = await shown.view.getByRole('button', { name: new RegExp(`^${name}`) }).getAttribute('aria-controls');
+
+                expect(controls).toBeTruthy();
+                expect(await shown.view.getByRole('region', { name }).getAttribute('id')).toBe(controls);
+            }
+        });
+
+        it('gives the width buttons a target 24px high at least', async () => {
+            for (const name of ['Desktop', 'Tablet', 'Mobile']) {
+                expect((await shown.view.getByRole('button', { name }).boundingBox())?.height).toBeGreaterThanOrEqual(24);
+            }
         });
 
         it('selects the code to copy by hand when the clipboard is not allowed', async () => {
@@ -1204,12 +1217,22 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
                 await until(() => toggle.isDisabled(), `the Frame switch is off at ${width}`);
                 expect(await toggle.getAttribute('aria-pressed')).toBe('false');
                 expect(await toggle.getAttribute('title')).toMatch(/does not show the area/);
+                // Said where everyone reads it, not only in the title of a disabled button.
+                await visible(shown.view.getByRole('status').getByText(/does not show the area/));
                 await visible(shown.stage.getByText('Count: 1'));
             }
             await shown.view.getByRole('button', { name: 'Desktop' }).click();
             await visible(shown.stage.locator('.ngp-frame.w-1280 [data-ngp-id="n42"] lib-button'));
             await until(async () => !(await toggle.isDisabled()), 'the Frame switch is on again');
             expect(await toggle.getAttribute('aria-pressed')).toBe('true');
+            await until(
+                async () =>
+                    (await shown.view
+                        .getByRole('status')
+                        .getByText(/does not show the area/)
+                        .count()) === 0,
+                'the status says it no more'
+            );
             await visible(shown.stage.getByText('Count: 1'));
         });
 

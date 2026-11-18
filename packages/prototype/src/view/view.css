@@ -102,6 +102,7 @@ button:focus-visible,
 }
 
 .toolbar__widths button {
+    min-height: 24px;
     padding: 2px 8px;
     color: var(--view-muted);
     background: transparent;
@@ -114,6 +115,7 @@ button:focus-visible,
 }
 
 .chip {
+    min-height: 24px;
     padding: 2px 8px;
     color: var(--view-text);
     background: var(--view-bg);

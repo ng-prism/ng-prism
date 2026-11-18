@@ -1,5 +1,5 @@
 import { STAGE_WIDTHS } from '../shared/stage-widths.js';
-import type { PanelName } from './panels.js';
+import { PANEL_IDS, type PanelName } from './panels.js';
 import type { StageWidth } from './stage.js';
 
 /** A step of the picking of a frame's area: the parent area, the largest child, or saving the area chosen. */
@@ -34,7 +34,8 @@ export interface Toolbar {
     showPanel(name: PanelName, open: boolean): void;
     /**
      * The Frame switch shows only for a prototype in a frame (`undefined` hides it), pressed while the frame shows around
-     * the prototype. With `unavailable`, it is off and disabled, and says why in its title.
+     * the prototype. With `unavailable`, it is off and disabled, and says why in its title and in the status line, which
+     * it clears again once the switch is available.
      */
     showFrame(state: { on: boolean; unavailable?: string } | undefined): void;
     /** Larger, Smaller and Fits show only for a frame to pick an area of (`show_frame`); `undefined` hides them. */
@@ -96,11 +97,19 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
     status.className = 'toolbar__status';
     status.setAttribute('role', 'status');
     hints.setAttribute('aria-expanded', 'false');
+    hints.setAttribute('aria-controls', PANEL_IDS.hints);
     hints.hidden = true;
     code.setAttribute('aria-expanded', 'false');
+    code.setAttribute('aria-controls', PANEL_IDS.code);
     code.hidden = true;
     fullscreen.hidden = true;
     element.append(brand, title, widths, frame, picker, status, hints, code, fullscreen);
+
+    function showStatus(text: string, kind: 'done' | 'error' = 'done'): void {
+        // In the page while it says nothing, so that a screen reader announces what it says next.
+        status.textContent = text;
+        status.dataset['kind'] = kind;
+    }
 
     return {
         element,
@@ -121,10 +130,18 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
             panelButtons[name].setAttribute('aria-expanded', String(open));
         },
         showFrame(state) {
+            const said = frame.title;
+
             frame.hidden = state === undefined;
             frame.disabled = state?.unavailable !== undefined;
             frame.title = state?.unavailable ?? '';
             frame.setAttribute('aria-pressed', String(state?.on === true && state.unavailable === undefined));
+            // A disabled button's title is read by few: the status line says it too, and only what it said itself is taken back.
+            if (state?.unavailable !== undefined) {
+                if (status.textContent !== state.unavailable) showStatus(state.unavailable);
+            } else if (said !== '' && status.textContent === said) {
+                showStatus('');
+            }
         },
         showPicker(state) {
             picker.hidden = state === undefined;
@@ -132,11 +149,7 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
             smaller.disabled = state?.smaller !== true;
             fits.setAttribute('aria-pressed', String(state?.saved === true));
         },
-        showStatus(text, kind = 'done') {
-            // In the page while it says nothing, so that a screen reader announces what it says next.
-            status.textContent = text;
-            status.dataset['kind'] = kind;
-        },
+        showStatus,
         showFullscreen(available, active) {
             fullscreen.hidden = !available;
             fullscreen.textContent = active ? 'Exit fullscreen' : 'Fullscreen';

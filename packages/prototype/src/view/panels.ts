@@ -2,6 +2,9 @@ import type { Hint, PrototypeView } from '../shared/view-protocol.js';
 
 export type PanelName = 'hints' | 'code';
 
+/** The id of each panel, by which the button that opens it names it (`aria-controls`). */
+export const PANEL_IDS: Record<PanelName, string> = { hints: 'prism-panel-hints', code: 'prism-panel-code' };
+
 /** The hints and the code of the prototype, which open below the stage. */
 export interface Panels {
     readonly element: HTMLElement;
@@ -15,8 +18,8 @@ const KIND_LABELS: Record<Hint['kind'], string> = { token: 'Token', template: 'T
 
 export function createPanels(): Panels {
     const element = document.createElement('div');
-    const hints = panel('Hints');
-    const code = panel('Code');
+    const hints = panel('Hints', PANEL_IDS.hints);
+    const code = panel('Code', PANEL_IDS.code);
     const list = document.createElement('ul');
     const bar = document.createElement('div');
     const copy = document.createElement('button');
@@ -86,9 +89,10 @@ export function createPanels(): Panels {
     };
 }
 
-function panel(label: string): HTMLElement {
+function panel(label: string, id: string): HTMLElement {
     const section = document.createElement('section');
 
+    section.id = id;
     section.className = 'panel';
     section.setAttribute('aria-label', label);
     section.hidden = true;
