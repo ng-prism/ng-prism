@@ -47,6 +47,7 @@ describe('readAngularProject', () => {
             styles: [join(root, 'src/styles.scss'), join(root, 'src/theme.scss')],
             includePaths: [join(root, 'src/styles')],
             inlineStyleLanguage: 'scss',
+            prototypeStyleLanguage: 'scss',
             zone: true
         });
     });
@@ -60,6 +61,46 @@ describe('readAngularProject', () => {
             includePaths: [],
             inlineStyleLanguage: 'css',
             zone: false
+        });
+    });
+
+    describe('the style language of a prototype', () => {
+        it('is the inlineStyleLanguage of the build target when it sets one, whatever the schematics say', () => {
+            angularJson({
+                shop: application(esbuildTarget({ inlineStyleLanguage: 'css' }), { schematics: { '@schematics/angular:component': { style: 'scss' } } })
+            });
+
+            expect(readAngularProject(root)).toMatchObject({ inlineStyleLanguage: 'css', prototypeStyleLanguage: 'css' });
+        });
+
+        it("is the component schematic's scss when the build target sets no inlineStyleLanguage, while the app's inline styles stay css", () => {
+            angularJson({ shop: application(esbuildTarget(), { schematics: { '@schematics/angular:component': { style: 'scss' } } }) });
+
+            expect(readAngularProject(root)).toMatchObject({ inlineStyleLanguage: 'css', prototypeStyleLanguage: 'scss' });
+        });
+
+        it("takes the workspace's component schematic when the project has none, and the project's over the workspace's", () => {
+            write(join(root, 'angular.json'), {
+                version: 1,
+                schematics: { '@schematics/angular:component': { style: 'sass' } },
+                projects: { shop: application(esbuildTarget()) }
+            });
+            expect(readAngularProject(root).prototypeStyleLanguage).toBe('sass');
+
+            write(join(root, 'angular.json'), {
+                version: 1,
+                schematics: { '@schematics/angular:component': { style: 'sass' } },
+                projects: { shop: application(esbuildTarget(), { schematics: { '@schematics/angular:component': { style: 'scss' } } }) }
+            });
+            expect(readAngularProject(root).prototypeStyleLanguage).toBe('scss');
+        });
+
+        it('is css when nothing names a language, or the schematic names one that is no Sass', () => {
+            angularJson({ shop: application(esbuildTarget()) });
+            expect(readAngularProject(root).prototypeStyleLanguage).toBe('css');
+
+            angularJson({ shop: application(esbuildTarget(), { schematics: { '@schematics/angular:component': { style: 'less' } } }) });
+            expect(readAngularProject(root).prototypeStyleLanguage).toBe('css');
         });
     });
 

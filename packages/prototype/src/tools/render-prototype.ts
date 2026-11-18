@@ -8,6 +8,7 @@ import { createFrameStore } from '../frame/frame-store.js';
 import { collectHints } from '../hints/collect-hints.js';
 import { findMocks } from '../hints/mocks.js';
 import { readPrototypeParts } from '../hints/prototype-parts.js';
+import { movedStyles } from '../instructions.js';
 import { type Prepared, setupFailure } from '../prepare.js';
 import type { Hint, PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
 import { VIEW_URI } from '../view-html.js';
@@ -50,12 +51,27 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
     const bundles = new BundleStore(KEPT_BUNDLES);
     let count = 0;
     let setupWarnings: string[] | undefined;
+    let movedStylesSaid = false;
 
     /** The warnings about the setup, for the first result of a compile only: the model need not read them twice. */
     function warningsOnce(prepared: Prepared): string[] {
         if (setupWarnings !== undefined) return [];
         setupWarnings = prepared.warnings;
         return setupWarnings;
+    }
+
+    /**
+     * Where the styles go when the code moves into the app, for the first prototype with styles: said when the prototype
+     * writes them in SCSS or Sass while the inline styles of the app's components are plain CSS (see
+     * `AngularProject.prototypeStyleLanguage`).
+     */
+    function movedStylesOnce({ project }: Prepared, styles: string[]): string[] {
+        const { inlineStyleLanguage, prototypeStyleLanguage } = project;
+
+        if (movedStylesSaid || styles.length === 0 || prototypeStyleLanguage === inlineStyleLanguage) return [];
+        if (prototypeStyleLanguage !== 'scss' && prototypeStyleLanguage !== 'sass') return [];
+        movedStylesSaid = true;
+        return [`The styles are ${prototypeStyleLanguage === 'scss' ? 'SCSS' : 'Sass'}, like this app's component stylesheets. ${movedStyles(prototypeStyleLanguage)}`];
     }
 
     server.registerTool(
@@ -122,7 +138,7 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
                 title: name,
                 version,
                 source,
-                hints: collectHints({ parts, catalogs: catalogs(), compilerWarnings: result.warnings }),
+                hints: collectHints({ parts, catalogs: catalogs(), compilerWarnings: result.warnings, styleLanguage: prepared.project.prototypeStyleLanguage }),
                 mocks: parts.template === undefined ? [] : findMocks(parts.template),
                 layer: result.layer.version,
                 ...(frame !== undefined && { frame: { name: frame.name, area: frame.area } })
@@ -141,6 +157,7 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
                       ]
                     : []),
                 ...(view.mocks.length > 0 ? [`Mocks: ${view.mocks.join(', ')}.`] : []),
+                ...movedStylesOnce(prepared, parts.styles),
                 ...warningLines(warningsOnce(prepared))
             ];
 

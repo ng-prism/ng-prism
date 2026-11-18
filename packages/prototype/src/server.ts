@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { createServer, type DiscoveredCatalog, findCatalogs } from '@ng-prism/mcp';
-import { PrototypeSetupError, readAngularProject } from './app/angular-project.js';
+import { type AngularProject, PrototypeSetupError, readAngularProject } from './app/angular-project.js';
 import { prototypeInstructions } from './instructions.js';
 import { prepare, type Prepared, preparing, setupFailure } from './prepare.js';
 import { registerFrameTools } from './tools/frame-tools.js';
@@ -47,7 +47,7 @@ export async function createPrototypeServer({ root, project, version }: Prototyp
         version,
         name: 'ng-prism-prototype',
         extraCatalogs: appCatalogs,
-        instructions: prototypeInstructions(projectName(appRoot, project))
+        instructions: prototypeInstructions(angularProject(appRoot, project))
     });
     /** The page of the view, built once per attempt of the preparation: the runtime is the same for every prototype it prepares. */
     let page: { of: Promise<Prepared>; html: Promise<string> } | undefined;
@@ -79,10 +79,10 @@ export async function createPrototypeServer({ root, project, version }: Prototyp
     return server;
 }
 
-/** The name of the app's Angular project, or `undefined` when the folder is no workspace the server can read. */
-function projectName(root: string, project: string | undefined): string | undefined {
+/** The app's Angular project, or `undefined` when the folder is no workspace the server can read. */
+function angularProject(root: string, project: string | undefined): AngularProject | undefined {
     try {
-        return readAngularProject(root, project).name;
+        return readAngularProject(root, project);
     } catch (error) {
         if (error instanceof PrototypeSetupError) return undefined;
         throw error;

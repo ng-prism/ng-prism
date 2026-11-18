@@ -54,10 +54,14 @@ export function compilerMessages(diagnostics: readonly Diagnostic[], context: Me
     return { errors, warnings };
 }
 
-/** A stylesheet of a component that does not compile (see `createResourceHost`): the component's file, and why. */
+/**
+ * A stylesheet of a component that does not compile (see `createResourceHost`): the component's file, and why; `line`
+ * is the line in that file when it is known.
+ */
 export interface StyleProblem {
     file: string;
     message: string;
+    line?: number;
 }
 
 /**
@@ -73,7 +77,10 @@ export function styleMessages(
     const own = (file: string): boolean => samePath(file, prototypeFile) || (configFile !== undefined && samePath(file, configFile));
 
     return {
-        errors: problems.filter(({ file }) => own(file)).map(({ message }) => ({ message })),
+        // A line counts in the prototype only: one of ng-prism.prototype.ts would be taken for one of the prototype.
+        errors: problems
+            .filter(({ file }) => own(file))
+            .map(({ file, message, line }) => ({ message, ...(line !== undefined && samePath(file, prototypeFile) && { line }) })),
         warnings: problems.filter(({ file }) => !own(file)).map(({ file, message }) => ({ message: `${relative(root, file)}: ${message}` }))
     };
 }

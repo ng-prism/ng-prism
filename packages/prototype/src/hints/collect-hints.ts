@@ -1,4 +1,5 @@
 import { checkTemplateTool, type DiscoveredCatalog, type TokenHit } from '@ng-prism/mcp';
+import type { StyleLanguage } from '../app/angular-project.js';
 import type { CompilerMessage } from '../compile/diagnostics.js';
 import type { Hint } from '../shared/view-protocol.js';
 import type { PrototypeParts } from './prototype-parts.js';
@@ -13,21 +14,26 @@ export type { Hint } from '../shared/view-protocol.js';
  *
  * A template finding reads `error: …`, `warning: …` or `hint: …` (its severity), with what the finding says to write instead
  * at the end; it carries the line of the prototype's file when the template's own line is known. A prototype without
- * a template has no template hints.
+ * a template has no template hints. `styleLanguage` is that of the prototype's styles (see
+ * `AngularProject.prototypeStyleLanguage`): only SCSS and Sass can use an SCSS token.
  */
 export function collectHints({
     parts,
     catalogs,
-    compilerWarnings
+    compilerWarnings,
+    styleLanguage
 }: {
     parts: PrototypeParts;
     catalogs: DiscoveredCatalog[];
     compilerWarnings: CompilerMessage[];
+    styleLanguage: StyleLanguage;
 }): Hint[] {
+    const scss = styleLanguage === 'scss' || styleLanguage === 'sass';
+
     return [
         ...templateHints(parts, catalogs),
         ...compilerWarnings.map(compilerHint),
-        ...tokenHints(parts.styles, catalogTokens(catalogs)).map((hint) => (parts.stylesLine === undefined ? hint : { ...hint, line: parts.stylesLine }))
+        ...tokenHints(parts.styles, catalogTokens(catalogs), { scss }).map((hint) => (parts.stylesLine === undefined ? hint : { ...hint, line: parts.stylesLine }))
     ];
 }
 

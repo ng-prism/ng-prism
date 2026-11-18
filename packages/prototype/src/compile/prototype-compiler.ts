@@ -80,7 +80,12 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
     const { host, forget } = cachingHost(
         ts,
         options,
-        createResourceHost({ ...project, root }, (file, message) => styleProblems.push({ file, message }))
+        createResourceHost(
+            { ...project, root },
+            // The prototypes are the files of the work folder; ng-prism.prototype.ts belongs to the app.
+            (file) => samePath(dirname(file), work),
+            (file, message, line) => styleProblems.push({ file, message, ...(line !== undefined && { line }) })
+        )
     );
     /** The JavaScript of each source file of the app, by its real path, as the last compile that changed it emitted it. */
     const emitted = new Map<string, string>();
@@ -344,6 +349,10 @@ function checkedId(id: string): string {
  */
 function inRealFolder(file: string): string {
     return join(realpathSync(dirname(file)), basename(file));
+}
+
+function samePath(a: string, b: string): boolean {
+    return a.replace(/\\/g, '/') === b.replace(/\\/g, '/');
 }
 
 function realPath(path: string): string {

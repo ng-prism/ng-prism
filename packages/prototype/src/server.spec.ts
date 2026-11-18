@@ -365,6 +365,59 @@ describe('createPrototypeServer when the app cannot be prepared yet', () => {
     });
 });
 
+describe('createPrototypeServer in an app that writes .scss files and sets no inlineStyleLanguage', () => {
+    let fixture: FixtureWorkspace;
+    let client: Client;
+
+    beforeAll(async () => {
+        fixture = await createFixtureWorkspace();
+
+        const file = join(fixture.root, 'angular.json');
+        const angularJson = JSON.parse(readFileSync(file, 'utf-8'));
+        const project = angularJson.projects['fixture-app'];
+
+        delete project.architect.build.options.inlineStyleLanguage;
+        project.schematics = { '@schematics/angular:component': { style: 'scss' } };
+        writeFileSync(file, JSON.stringify(angularJson, null, 2));
+        client = await connect(fixture.root);
+    }, 120_000);
+
+    afterAll(async () => {
+        await client?.close();
+        fixture?.cleanup();
+    });
+
+    const styled = prototype(
+        "import { Component } from '@angular/core';",
+        '',
+        '@Component({',
+        "    selector: 'proto-note',",
+        '    template: \'<p class="note">Note</p>\',',
+        "    styles: `@use 'fixture-lib/styles/tokens'; .note { margin-block: tokens.$fx-space-gap; }`",
+        '})',
+        'export default class Prototype {}'
+    );
+
+    it("asks for SCSS like the app's stylesheets in its instructions, and says where the styles go", () => {
+        const instructions = client.getInstructions() ?? '';
+
+        expect(instructions).toContain("Write `styles` in SCSS, like this app's component stylesheets");
+        expect(instructions).toContain("the styles go into the component's `.scss` file (`styleUrl`), because the inline styles of this app are plain CSS");
+    });
+
+    it('renders SCSS styles, and says once where they go when the code moves into the app', async () => {
+        const first = await client.callTool({ name: 'render_prototype', arguments: { title: 'Note', source: styled } });
+        const second = await client.callTool({ name: 'render_prototype', arguments: { title: 'Note', source: styled } });
+
+        expect(first.isError).toBeFalsy();
+        expect(textOf(first)).toContain(
+            "The styles are SCSS, like this app's component stylesheets. When the code moves into the app, the styles go into the component's `.scss` file"
+        );
+        expect(second.isError).toBeFalsy();
+        expect(textOf(second)).not.toContain('`.scss` file');
+    });
+});
+
 describe('createPrototypeServer in a folder that is no Angular CLI workspace', () => {
     let root: string;
     let client: Client;

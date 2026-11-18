@@ -25,7 +25,16 @@ export interface AngularProject {
     styles: string[];
     /** `stylePreprocessorOptions.includePaths` of the build target. */
     includePaths: string[];
-    inlineStyleLanguage: 'css' | 'scss' | 'sass' | 'less';
+    /** The language of the inline `styles` of the app's components: the build target's `inlineStyleLanguage`, `css` by default. */
+    inlineStyleLanguage: StyleLanguage;
+    /**
+     * The language of the inline `styles` of a prototype: the build target's `inlineStyleLanguage` when it sets one, else
+     * `scss` or `sass` when the component schematic of angular.json (the project's, else the workspace's) writes component
+     * stylesheets in it, else `css`. An app whose developers write their styles in `.scss` files and set no inline style
+     * language gets prototypes in SCSS, whose styles move into a component's `.scss` file; its own components keep
+     * `inlineStyleLanguage`.
+     */
+    prototypeStyleLanguage: StyleLanguage;
     /** Whether `zone.js` is among the `polyfills`, which means the app runs with zone-based change detection. */
     zone: boolean;
 }
@@ -38,7 +47,13 @@ const BUILDERS = [
     '@angular-devkit/build-angular:browser-esbuild'
 ];
 
+/** A language of component styles that the Angular CLI compiles. */
+export type StyleLanguage = 'css' | 'scss' | 'sass' | 'less';
+
 const STYLE_LANGUAGES: readonly string[] = ['css', 'scss', 'sass', 'less'];
+
+/** The schematic whose `style` option says in which language the app writes the stylesheets of its components. */
+const COMPONENT_SCHEMATIC = '@schematics/angular:component';
 
 type JsonObject = Record<string, unknown>;
 
@@ -61,7 +76,8 @@ export function readAngularProject(root: string, project?: string): AngularProje
         );
     }
 
-    const projects = objectOrEmpty(objectOrEmpty(readJson(file))['projects']);
+    const workspace = objectOrEmpty(readJson(file));
+    const projects = objectOrEmpty(workspace['projects']);
     const name = chooseApplication(projects, project);
     const config = projects[name] as JsonObject;
     const build = objectOrEmpty(config['architect'] ?? config['targets'])['build'];
@@ -86,7 +102,7 @@ export function readAngularProject(root: string, project?: string): AngularProje
     }
 
     const sourceRoot = typeof config['sourceRoot'] === 'string' ? config['sourceRoot'] : join(typeof config['root'] === 'string' ? config['root'] : '', 'src');
-    const inlineStyleLanguage = options['inlineStyleLanguage'];
+    const inlineStyleLanguage = styleLanguage(options['inlineStyleLanguage']);
 
     return {
         root: workspaceRoot,
@@ -95,12 +111,23 @@ export function readAngularProject(root: string, project?: string): AngularProje
         tsConfig: resolve(workspaceRoot, tsConfig),
         styles: arrayOrEmpty(options['styles']).flatMap((style) => styleInput(style, workspaceRoot)),
         includePaths: strings(objectOrEmpty(options['stylePreprocessorOptions'])['includePaths']).map((path) => resolve(workspaceRoot, path)),
-        inlineStyleLanguage:
-            typeof inlineStyleLanguage === 'string' && STYLE_LANGUAGES.includes(inlineStyleLanguage)
-                ? (inlineStyleLanguage as AngularProject['inlineStyleLanguage'])
-                : 'css',
+        inlineStyleLanguage: inlineStyleLanguage ?? 'css',
+        prototypeStyleLanguage: inlineStyleLanguage ?? schematicSass(config, workspace) ?? 'css',
         zone: strings(options['polyfills']).includes('zone.js')
     };
+}
+
+function styleLanguage(value: unknown): StyleLanguage | undefined {
+    return typeof value === 'string' && STYLE_LANGUAGES.includes(value) ? (value as StyleLanguage) : undefined;
+}
+
+/** `scss` or `sass` when the component schematic of the project, else that of the workspace, writes stylesheets in it. */
+function schematicSass(project: JsonObject, workspace: JsonObject): 'scss' | 'sass' | undefined {
+    const style = [project, workspace]
+        .map((owner) => objectOrEmpty(objectOrEmpty(owner['schematics'])[COMPONENT_SCHEMATIC])['style'])
+        .find((value) => typeof value === 'string');
+
+    return style === 'scss' || style === 'sass' ? style : undefined;
 }
 
 /** The stylesheet of an entry of `styles`, a path or `{ input }`, as a list: empty for one that is loaded on demand. */

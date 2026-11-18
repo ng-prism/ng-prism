@@ -219,6 +219,60 @@ describe('createPrototypeCompiler', () => {
         expect(bundle).not.toContain('tokens.$');
     });
 
+    it("compiles a prototype's styles in SCSS and the app's inline styles as CSS in an app that writes .scss files and sets no inlineStyleLanguage", async () => {
+        // The shape of an app whose component schematic writes .scss files: its inline styles are plain CSS.
+        const scssFiles = createPrototypeCompiler({ ...input, project: { ...input.project, inlineStyleLanguage: 'css', prototypeStyleLanguage: 'scss' } });
+
+        write(
+            join(fixture.root, 'src/app/plain.component.ts'),
+            "import { Component } from '@angular/core';\n\n@Component({ selector: 'app-plain', template: '<i class=\"plain\"></i>', styles: '.plain { gap: $app-gap; }' })\nexport class PlainComponent {}\n"
+        );
+
+        const source = prototype(
+            "import { Component } from '@angular/core';",
+            "import { PlainComponent } from '../../../src/app/plain.component';",
+            '',
+            '@Component({',
+            "    selector: 'proto-scss-files',",
+            '    imports: [PlainComponent],',
+            '    template: \'<app-plain /><p class="note">Note</p>\',',
+            "    styles: `@use 'fixture-lib/styles/tokens'; .note { margin-block: tokens.$fx-space-gap; }`",
+            '})',
+            'export default class Prototype {}'
+        );
+        const bundle = js(await scssFiles.compile({ id: 'p30', source }));
+
+        expect(bundle).toContain('margin-block: 16px');
+        // Not compiled as SCSS, which would fail on the undefined variable: the app builds it as CSS.
+        expect(bundle).toContain('$app-gap');
+    });
+
+    it('reports SCSS in the styles of a prototype in a CSS app as an error with its line, and compiles plain CSS', async () => {
+        const css = createPrototypeCompiler({ ...input, project: { ...input.project, inlineStyleLanguage: 'css', prototypeStyleLanguage: 'css' } });
+        const withScss = prototype(
+            "import { Component } from '@angular/core';",
+            '',
+            '@Component({',
+            "    selector: 'proto-css',",
+            '    template: \'<p class="note">Note</p>\',',
+            '    styles: `',
+            "        @use 'fixture-lib/styles/tokens';",
+            '        .note { margin-block: tokens.$fx-space-gap; }',
+            '    `',
+            '})',
+            'export default class Prototype {}'
+        );
+
+        expect(errors(await css.compile({ id: 'p31', source: withScss }))).toEqual([
+            { line: 7, message: expect.stringContaining('The styles of this app are plain CSS, and `@use` is SCSS') },
+            { line: 8, message: expect.stringContaining('`tokens.$fx-space-gap` is SCSS') }
+        ]);
+
+        const plain = withScss.replace("        @use 'fixture-lib/styles/tokens';\n", '').replace('tokens.$fx-space-gap', '16px /* tokens.$fx-space-gap */');
+
+        expect(js(await css.compile({ id: 'p31', source: plain }))).toContain('margin-block: 16px');
+    });
+
     it('reports styles of the prototype that do not compile as an error', async () => {
         const source = prototype(
             "import { Component } from '@angular/core';",
