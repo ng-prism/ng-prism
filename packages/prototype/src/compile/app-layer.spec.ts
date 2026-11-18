@@ -8,6 +8,7 @@ import { readPrototypeConfig } from '../app/prototype-config.js';
 import { loadToolchain } from '../app/toolchain.js';
 import { prepareWorkDir } from '../app/work-dir.js';
 import { librarySources } from '../sources/component-source.js';
+import { LAYER_THRESHOLD } from './app-layer.js';
 import { type CompileResult, createPrototypeCompiler, type PrototypeCompiler, type PrototypeCompilerInput } from './prototype-compiler.js';
 import { buildRuntime, type Runtime } from './runtime.js';
 
@@ -29,6 +30,16 @@ beforeAll(async () => {
 
     runtime = await buildRuntime({ project, toolchain, sources: librarySources(fixture.root).sources, config, workDir, prototypeVersion: '0.0.0-test' });
     input = { project, toolchain, config, workDir, runtime, appCatalog: () => undefined };
+
+    // A package a little over the threshold, which makes a prototype that uses it reach that much code outside the runtime.
+    const heavy = join(fixture.root, 'node_modules/fixture-heavy');
+
+    write(join(heavy, 'package.json'), { name: 'fixture-heavy', version: '1.0.0', type: 'module', main: 'index.js', types: 'index.d.ts' });
+    write(join(heavy, 'index.js'), `export const HEAVY = ${JSON.stringify('x'.repeat(LAYER_THRESHOLD + 64 * 1024))};\n`);
+    write(join(heavy, 'index.d.ts'), 'export declare const HEAVY: string;\n');
+    // The app file through which the prototypes reach it: a prototype after the first takes this small file from the
+    // layer, and reaches the package only through the layer's own imports.
+    write(join(fixture.root, 'src/app/heavy.ts'), "export { HEAVY } from 'fixture-heavy';\n");
 });
 
 beforeEach(() => {
@@ -44,6 +55,14 @@ async function compile(source: string): Promise<Compiled> {
 
     if (!result.ok) throw new Error(`The prototype does not compile:\n${result.errors.map(({ line, message }) => `- line ${line}: ${message}`).join('\n')}`);
     return result;
+}
+
+/**
+ * `source` as a prototype that reaches more of the app's code than the threshold, through src/app/heavy.ts and
+ * fixture-heavy, so that it uses the layer: the layer specs need one that does.
+ */
+function large(source: string): string {
+    return `import { HEAVY } from '../../../src/app/heavy';\n${source}export const heavy = HEAVY.length;\n`;
 }
 
 /** A prototype that shows `text` and the badge that SharedModule exports (which uses fixture-shared and fixture-js). */
@@ -100,11 +119,17 @@ function occurrences(text: string, part: string): number {
 
 describe('the app layer of the prototypes', () => {
     it('reuses the app layer for a follow-up compile that reaches no new file', async () => {
-        const first = await compile(badgePrototype('First'));
-        const second = await compile(badgePrototype('Second'));
+        const first = await compile(large(badgePrototype('First')));
+        const second = await compile(large(badgePrototype('Second')));
 
         expect(first.layer.files).toEqual(
-            expect.arrayContaining(['ng-prism.prototype.ts', 'src/app/tokens.ts', 'src/app/shared/shared.module.ts', 'fixture-js/dist/fixture.min.js'])
+            expect.arrayContaining([
+                'fixture-heavy/index.js',
+                'ng-prism.prototype.ts',
+                'src/app/tokens.ts',
+                'src/app/shared/shared.module.ts',
+                'fixture-js/dist/fixture.min.js'
+            ])
         );
         // Not built again: the same layer.
         expect(second.layer).toBe(first.layer);
@@ -113,16 +138,17 @@ describe('the app layer of the prototypes', () => {
         // one included), nor the file of fixture-js.
         expect(second.js).toContain('Second');
         expect(second.js).toMatch(/window\.__prism\.app\b[^;]*\.files\["src\/app\/shared\/shared\.module\.ts"\]/);
-        expect(second.js).not.toContain('ɵɵdefineNgModule');
+        expect(second.js).not.toContain('defineNgModule');
         expect(second.js).not.toContain('secret');
         expect(second.js).not.toContain('fixture-js');
         expect(second.layer.js).toContain('secret');
+        expect(second.layer.js).toContain('defineNgModule');
         expect(second.js.length).toBeLessThan(first.layer.js.length);
     });
 
     it('extends the layer when a prototype reaches an app file it lacks', async () => {
-        const badge = await compile(badgePrototype('Badge'));
-        const tag = await compile(TAG_PROTOTYPE);
+        const badge = await compile(large(badgePrototype('Badge')));
+        const tag = await compile(large(TAG_PROTOTYPE));
 
         expect(badge.layer.files).not.toContain('src/app/tag.component.ts');
         expect(tag.layer.version).not.toBe(badge.layer.version);
@@ -132,17 +158,17 @@ describe('the app layer of the prototypes', () => {
         expect(tag.layer.js).toContain('#0055ff');
 
         // The badge again: the layer that has both serves it as it is.
-        expect((await compile(badgePrototype('Badge again'))).layer.version).toBe(tag.layer.version);
+        expect((await compile(large(badgePrototype('Badge again')))).layer.version).toBe(tag.layer.version);
     });
 
     it('rebuilds the layer when the emitted code of one of its files changes', async () => {
         const module = join(fixture.root, 'src/app/shared/shared.module.ts');
         const original = readFileSync(module, 'utf-8');
-        const before = await compile(badgePrototype('Before'));
+        const before = await compile(large(badgePrototype('Before')));
 
         writeFileSync(module, original.replace('<span class="badge">', '<span class="badge changed">'));
         try {
-            const after = await compile(badgePrototype('After'));
+            const after = await compile(large(badgePrototype('After')));
 
             expect(after.layer.version).not.toBe(before.layer.version);
             expect(after.layer.files).toEqual(before.layer.files);
@@ -150,6 +176,23 @@ describe('the app layer of the prototypes', () => {
             expect(before.layer.js).not.toContain('badge changed');
         } finally {
             writeFileSync(module, original);
+        }
+    });
+
+    it('rebuilds the layer when a stylesheet of one of its components changes, though the component file did not', async () => {
+        const stylesheet = join(fixture.root, 'src/app/tag.component.scss');
+        const original = readFileSync(stylesheet, 'utf-8');
+        const before = await compile(large(TAG_PROTOTYPE));
+
+        writeFileSync(stylesheet, original.replace('tokens.$fx-color-brand', '#00aa55'));
+        try {
+            const after = await compile(large(TAG_PROTOTYPE));
+
+            expect(before.layer.js).toContain('color: #0055ff');
+            expect(after.layer.js).toContain('color: #00aa55');
+            expect(after.layer.version).not.toBe(before.layer.version);
+        } finally {
+            writeFileSync(stylesheet, original);
         }
     });
 
@@ -173,14 +216,16 @@ describe('the app layer of the prototypes', () => {
         );
         try {
             const first = await compile(
-                [
-                    "import { Component } from '@angular/core';",
-                    "import { UsesGoneComponent } from '../../../src/app/uses-gone.component';",
-                    '',
-                    "@Component({ selector: 'proto-gone', imports: [UsesGoneComponent], template: '<app-uses-gone />' })",
-                    'export default class Prototype {}',
-                    ''
-                ].join('\n')
+                large(
+                    [
+                        "import { Component } from '@angular/core';",
+                        "import { UsesGoneComponent } from '../../../src/app/uses-gone.component';",
+                        '',
+                        "@Component({ selector: 'proto-gone', imports: [UsesGoneComponent], template: '<app-uses-gone />' })",
+                        'export default class Prototype {}',
+                        ''
+                    ].join('\n')
+                )
             );
 
             expect(first.layer.files).toContain('src/app/gone.ts');
@@ -188,7 +233,7 @@ describe('the app layer of the prototypes', () => {
 
             // The badge does not reach the component, so nothing compiles it again: the layer still has its code, which
             // imports the removed file.
-            const badge = await compile(badgePrototype('After the removal'));
+            const badge = await compile(large(badgePrototype('After the removal')));
 
             expect(badge.layer.files).toEqual(expect.arrayContaining(['src/app/shared/shared.module.ts']));
             expect(badge.layer.files).not.toContain('src/app/gone.ts');
@@ -200,7 +245,7 @@ describe('the app layer of the prototypes', () => {
     });
 
     it('keeps the class names of app and Angular code readable in the bundles', async () => {
-        const result = await compile(badgePrototype('Names'));
+        const result = await compile(large(badgePrototype('Names')));
         const { page, exports } = pageWith(result);
 
         try {
@@ -230,16 +275,18 @@ describe('the app layer of the prototypes', () => {
         );
 
         const loud = await compile(
-            [
-                "import { Component } from '@angular/core';",
-                "import { LoudComponent } from '../../../src/app/loud.component';",
-                '',
-                "@Component({ selector: 'proto-loud', imports: [LoudComponent], template: '<app-loud />' })",
-                'export default class Prototype {}',
-                ''
-            ].join('\n')
+            large(
+                [
+                    "import { Component } from '@angular/core';",
+                    "import { LoudComponent } from '../../../src/app/loud.component';",
+                    '',
+                    "@Component({ selector: 'proto-loud', imports: [LoudComponent], template: '<app-loud />' })",
+                    'export default class Prototype {}',
+                    ''
+                ].join('\n')
+            )
         );
-        const badge = await compile(badgePrototype('Quiet'));
+        const badge = await compile(large(badgePrototype('Quiet')));
 
         expect(badge.layer.files).toContain('src/app/loud.component.ts');
 
@@ -263,17 +310,19 @@ describe('the app layer of the prototypes', () => {
 
     it('leaves what the runtime holds to the runtime, though a file of the layer imports it', async () => {
         const result = await compile(
-            [
-                "import { Component } from '@angular/core';",
-                "import { toSignal } from '@angular/core/rxjs-interop';",
-                "import { of } from 'rxjs';",
-                '',
-                "@Component({ selector: 'proto-signal', template: '<p>{{ value() }}</p>' })",
-                'export default class Prototype {',
-                "    protected readonly value = toSignal(of('from RxJS'), { requireSync: true });",
-                '}',
-                ''
-            ].join('\n')
+            large(
+                [
+                    "import { Component } from '@angular/core';",
+                    "import { toSignal } from '@angular/core/rxjs-interop';",
+                    "import { of } from 'rxjs';",
+                    '',
+                    "@Component({ selector: 'proto-signal', template: '<p>{{ value() }}</p>' })",
+                    'export default class Prototype {',
+                    "    protected readonly value = toSignal(of('from RxJS'), { requireSync: true });",
+                    '}',
+                    ''
+                ].join('\n')
+            )
         );
         const { page, exports } = pageWith(result);
 
@@ -324,14 +373,16 @@ describe('the app layer of the prototypes', () => {
         );
 
         const result = await compile(
-            [
-                "import { Component } from '@angular/core';",
-                "import { KindsComponent } from '../../../src/app/kinds.component';",
-                '',
-                "@Component({ selector: 'proto-kinds', imports: [KindsComponent], template: '<app-kinds />' })",
-                'export default class Prototype {}',
-                ''
-            ].join('\n')
+            large(
+                [
+                    "import { Component } from '@angular/core';",
+                    "import { KindsComponent } from '../../../src/app/kinds.component';",
+                    '',
+                    "@Component({ selector: 'proto-kinds', imports: [KindsComponent], template: '<app-kinds />' })",
+                    'export default class Prototype {}',
+                    ''
+                ].join('\n')
+            )
         );
         const { page, exports } = pageWith(result);
 
@@ -355,16 +406,18 @@ describe('the app layer of the prototypes', () => {
         write(join(fixture.root, 'node_modules/fixture-cjs/index.d.ts'), 'declare function legacy(): string;\nexport = legacy;\n');
 
         const result = await compile(
-            [
-                "import { Component } from '@angular/core';",
-                "import legacy from 'fixture-cjs';",
-                '',
-                "@Component({ selector: 'proto-cjs', template: '<p>{{ text }}</p>' })",
-                'export default class Prototype {',
-                '    protected readonly text = legacy();',
-                '}',
-                ''
-            ].join('\n')
+            large(
+                [
+                    "import { Component } from '@angular/core';",
+                    "import legacy from 'fixture-cjs';",
+                    '',
+                    "@Component({ selector: 'proto-cjs', template: '<p>{{ text }}</p>' })",
+                    'export default class Prototype {',
+                    '    protected readonly text = legacy();',
+                    '}',
+                    ''
+                ].join('\n')
+            )
         );
         const { page, exports } = pageWith(result);
 
@@ -383,7 +436,7 @@ describe('the app layer of the prototypes', () => {
     });
 
     it('mounts runtime, layer and prototype together', async () => {
-        const result = await compile(TITLE_PROTOTYPE);
+        const result = await compile(large(TITLE_PROTOTYPE));
         const { page, exports } = pageWith(result);
 
         try {
@@ -404,25 +457,62 @@ describe('the app layer of the prototypes', () => {
         }
     });
 
-    it('hands a prototype that takes nothing from the app the empty layer', async () => {
-        // Without ng-prism.prototype.ts, which every prototype of an app that has one takes from the layer.
-        compiler = createPrototypeCompiler({ ...input, config: { ...input.config, file: undefined, hasProviders: false } });
-
+    it('bundles a prototype that reaches little of the layer on its own, as without a layer, and leaves the layer as it is', async () => {
+        const big = await compile(large(badgePrototype('Large')));
+        // Config, tokens, SharedModule and fixture-js, all of them in the layer: a few kilobytes.
+        const small = await compile(TITLE_PROTOTYPE);
+        // A file the layer lacks.
         const tag = await compile(TAG_PROTOTYPE);
-        const lone = await compile(
+        const again = await compile(large(badgePrototype('Large again')));
+        const { page, exports } = pageWith(small);
+
+        try {
+            expect(small.layer.files).toEqual([]);
+            expect(small.layer.js.length).toBeLessThan(200);
+            expect(tag.layer).toBe(small.layer);
+            // The prototype's own copy of the app code it uses, the module and its components included.
+            expect(small.js).toContain('defineNgModule');
+            expect(small.js).toContain('"APP_TITLE"');
+            expect(again.layer).toBe(big.layer);
+            expect(big.layer.files).not.toContain('src/app/tag.component.ts');
+
+            await page.prism.mount(exports['prototype'] as Record<string, unknown>, exports['config'] as Record<string, unknown>, page.host);
+            await rendered(page);
+
+            expect(page.host.querySelector('h1')?.textContent).toBe('Fixture');
+            expect(page.host.querySelector('.badge')?.textContent).toBe('shared fixture-js');
+            expect(page.errors).toEqual([]);
+        } finally {
+            page.dom.window.close();
+        }
+    });
+
+    it('uses the layer for a prototype that reaches much of the app, after one that did not', async () => {
+        const small = await compile(TAG_PROTOTYPE);
+        const big = await compile(large(badgePrototype('Large')));
+
+        expect(small.layer.files).toEqual([]);
+        expect(small.js).toContain('#0055ff');
+        expect(big.layer.files).toEqual(expect.arrayContaining(['fixture-heavy/index.js', 'src/app/shared/shared.module.ts']));
+        expect(big.layer.files).not.toContain('src/app/tag.component.ts');
+        expect(big.js).not.toContain('defineNgModule');
+        expect(big.layer.js).toContain('defineNgModule');
+        expect(big.js).not.toContain('xxxxxxxxxx');
+    });
+
+    it('does not count the prototype itself, which no layer holds', async () => {
+        const result = await compile(
             [
                 "import { Component } from '@angular/core';",
                 '',
-                "@Component({ selector: 'proto-lone', template: '<p>Alone</p>' })",
-                'export default class Prototype {}',
+                "@Component({ selector: 'proto-long', template: '<p>{{ text.length }}</p>' })",
+                'export default class Prototype {',
+                `    protected readonly text = ${JSON.stringify('y'.repeat(LAYER_THRESHOLD + 64 * 1024))};`,
+                '}',
                 ''
             ].join('\n')
         );
 
-        expect(tag.layer.files).toEqual(['src/app/tag.component.ts']);
-        // Built against the layer of the tag, but it takes none of its files: the view need not load it.
-        expect(lone.layer.files).toEqual([]);
-        expect(lone.layer.js.length).toBeLessThan(200);
-        expect(lone.layer.version).not.toBe(tag.layer.version);
+        expect(result.layer.files).toEqual([]);
     });
 });

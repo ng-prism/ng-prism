@@ -38,12 +38,18 @@ export interface AppBundleEntry {
     layer?: LayerFiles;
 }
 
+/** A file that a bundle holds itself: the size of its code as loaded, whether it is CommonJS or JSON, and what it imports of the bundle's own files. */
+export interface BundledFile {
+    bytes: number;
+    commonjs: boolean;
+    imports: string[];
+}
+
 /**
- * A bundle of the app's code: the script; `files`, the real path of each file it holds itself, with those whose module
- * is CommonJS or JSON among `commonjs`; and `standIns`, the real path of each file it takes from the page. Or esbuild's
- * errors.
+ * A bundle of the app's code: the script; `files`, each file it holds itself by its real path; and `standIns`, the real
+ * path of each file it takes from the page. Or esbuild's errors.
  */
-export type AppBundle = { ok: true; js: string; files: string[]; commonjs: Set<string>; standIns: Set<string> } | { ok: false; errors: CompilerMessage[] };
+export type AppBundle = { ok: true; js: string; files: ReadonlyMap<string, BundledFile>; standIns: ReadonlySet<string> } | { ok: false; errors: CompilerMessage[] };
 
 export interface PrototypeBundleInput extends AppBundleInput {
     /** The source files whose modules the bundle exports: `prototype`, and `config` when the app has `ng-prism.prototype.ts`. */
@@ -106,17 +112,20 @@ export async function bundleApp(input: AppBundleInput, entry: AppBundleEntry): P
             plugins: [globalsPlugin(runtime, { layer: entry.layer, standIns }), appSourcesPlugin(input), showcaseStubPlugin, linkerPlugin(toolchain, linked)]
         });
         // The files on disk (see metafileFiles), without the entry and the stand-ins.
-        const inputs = [...metafileFiles(result.metafile, root)]
-            .filter(([path]) => path !== resolvePath(root, entry.sourcefile) && !standIns.has(path))
-            .map(([path, { format }]) => ({ path, commonjs: format === 'cjs' || path.endsWith('.json') }));
+        const own = [...metafileFiles(result.metafile, root)].filter(([path]) => path !== resolvePath(root, entry.sourcefile) && !standIns.has(path));
+        const paths = new Set(own.map(([path]) => path));
+        const files = new Map(
+            own.map(([path, { bytes, format, imports }]) => [
+                path,
+                {
+                    bytes,
+                    commonjs: format === 'cjs' || path.endsWith('.json'),
+                    imports: imports.map((imported) => resolvePath(root, imported.path)).filter((imported) => paths.has(imported))
+                }
+            ])
+        );
 
-        return {
-            ok: true,
-            js: result.outputFiles[0].text,
-            files: inputs.map(({ path }) => path),
-            commonjs: new Set(inputs.filter(({ commonjs }) => commonjs).map(({ path }) => path)),
-            standIns
-        };
+        return { ok: true, js: result.outputFiles[0].text, files, standIns };
     } catch (error) {
         return { ok: false, errors: bundleErrors(error) };
     }

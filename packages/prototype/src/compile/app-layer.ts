@@ -1,18 +1,25 @@
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import { relative, sep } from 'node:path';
-import { type AppBundleInput, bundleApp } from './bundle-prototype.js';
+import { type AppBundle, type AppBundleInput, bundleApp, type BundledFile } from './bundle-prototype.js';
 import type { CompilerMessage } from './diagnostics.js';
 import type { LayerFiles } from './esbuild-plugins.js';
 import { runtimeFileKey } from './runtime-file-key.js';
 import type { Runtime } from './runtime.js';
 
 /**
- * The app layer of the prototypes: the app's code that prototypes reached so far, bundled once, as the runtime bundles
- * Angular and the libraries once. A prototype that uses an app component reaches much of the app (an NgModule, the
- * stores and services its components inject, the packages only they use), and its bundle takes all of it from the
- * layer, so that it holds little more than its own file. The view loads the runtime, the layer of the prototype, then
- * the prototype's bundle.
+ * How much of the app's code (bytes of the files a layer would hold) a prototype has to reach for it to use the layer.
+ * Below it, the prototype is bundled on its own, which takes a fraction of a second for that little code, and the view
+ * need not load a layer that has grown with every large prototype before: a view loads all of it.
+ */
+export const LAYER_THRESHOLD = 1024 * 1024;
+
+/**
+ * The app layer of the prototypes: the app's code that the large prototypes reached so far, bundled once, as the
+ * runtime bundles Angular and the libraries once. A prototype that uses an app component can reach much of the app (an
+ * NgModule, the stores and services its components inject, the packages only they use); when that is more than
+ * {@link LAYER_THRESHOLD}, its bundle takes all of it from the layer, so that it holds little more than its own file.
+ * The view loads the runtime, the layer of the prototype, then the prototype's bundle.
  */
 export interface AppLayer {
     /** Changes whenever the layer's content changes; the view loads a layer once per version. */
@@ -27,17 +34,28 @@ export interface AppLayer {
     files: string[];
 }
 
-/** A layer, with what a bundle needs to take its files from it (see `globalsPlugin`). */
+/**
+ * A layer, with what a bundle needs to take its files from it (see `globalsPlugin`), and `code`: each file its bundle
+ * holds (those it registers, and any they import), by real path, which tells how much of it a prototype reaches.
+ */
 export interface HeldLayer extends LayerFiles {
     layer: AppLayer;
+    code: ReadonlyMap<string, BundledFile>;
 }
 
 export type LayerResult = { ok: true; held: HeldLayer } | { ok: false; errors: CompilerMessage[] };
 
 /** The layer of one compiler, in memory: the current one, built anew only when what it holds changes. */
 export interface AppLayers {
-    /** The layer that holds nothing: what a prototype that takes no file of the layer is loaded with. */
+    /** The layer that holds nothing: what a prototype that does not use the layer is loaded with. */
     readonly empty: AppLayer;
+    /** The current layer as it is, without building it anew: what a prototype is first bundled against, to tell what it reaches. */
+    peek(): HeldLayer;
+    /**
+     * How much of the app's code `bundle`, built against `held`, reaches, in bytes: the files of the layer it takes (with
+     * every file of the layer they import), and the files it holds itself that a layer would hold (all but the prototype).
+     */
+    reach(held: HeldLayer, bundle: Pick<Extract<AppBundle, { ok: true }>, 'files' | 'standIns'>): number;
     /**
      * The current layer: the same as before, or built anew with the same files when the code of one of them changed,
      * such as the code that the compiler emitted for an app file that was edited.
@@ -48,7 +66,7 @@ export interface AppLayers {
      * there is one, the current one otherwise. A prototype's own file is no part of a layer, and a file that has the key
      * of another one in the layer (a second copy of a package) stays with the bundles.
      */
-    extend(app: AppBundleInput, files: readonly string[]): Promise<LayerResult>;
+    extend(app: AppBundleInput, files: Iterable<string>): Promise<LayerResult>;
     /** Makes the empty layer the current one, so that the next one holds what the prototypes from now on reach. */
     reset(): void;
 }
@@ -63,8 +81,8 @@ export interface AppLayersInput {
 }
 
 /**
- * The layer of a compiler (see {@link AppLayers}). It grows as prototypes reach more of the app: each layer holds every
- * file of the one before, so that the prototypes before stay valid with theirs, and a new one replaces the current
+ * The layer of a compiler (see {@link AppLayers}). It grows as large prototypes reach more of the app: each layer holds
+ * every file of the one before, so that the prototypes before stay valid with theirs, and a new one replaces the current
  * layer only when a prototype reaches a file it lacks or the content of one of its files changed. Its version is a hash
  * of the keys and the content of its files (the emitted code of an app file, the modification time and size of any
  * other) and of the runtime it takes from.
@@ -75,7 +93,7 @@ export function createAppLayers({ root, work, runtime }: AppLayersInput): AppLay
     const empty: AppLayer = { version: emptyVersion, js: `window.__prism.app={version:${JSON.stringify(emptyVersion)},files:{}};\n`, files: [] };
     /** The real path of each file of the current layer, by key, sorted by key. */
     let paths = new Map<string, string>();
-    let held = heldLayer(empty, paths, new Set());
+    let held = heldLayer(empty, paths, new Set(), new Map());
 
     function versionOf(files: ReadonlyMap<string, string>, emitted: ReadonlyMap<string, string>): string {
         const hash = createHash('sha256').update(runtimeIdentity);
@@ -93,15 +111,34 @@ export function createAppLayers({ root, work, runtime }: AppLayersInput): AppLay
 
         if (!bundle.ok) return bundle;
 
-        const commonjs = new Set([...files].filter(([, path]) => bundle.commonjs.has(path)).map(([key]) => key));
+        const commonjs = new Set([...files].filter(([, path]) => bundle.files.get(path)?.commonjs === true).map(([key]) => key));
 
         paths = files;
-        held = heldLayer({ version, js: bundle.js, files: [...files.keys()] }, files, commonjs);
+        held = heldLayer({ version, js: bundle.js, files: [...files.keys()] }, files, commonjs, bundle.files);
         return { ok: true, held };
     }
 
     return {
         empty,
+        peek: () => held,
+        reach(layer, { files, standIns }) {
+            let bytes = 0;
+
+            for (const [path, file] of files) if (!path.startsWith(work + sep)) bytes += file.bytes;
+
+            const reached = new Set<string>();
+            const pending = [...standIns].filter((path) => layer.code.has(path));
+
+            for (let path = pending.pop(); path !== undefined; path = pending.pop()) {
+                const file = layer.code.get(path);
+
+                if (file === undefined || reached.has(path)) continue;
+                reached.add(path);
+                bytes += file.bytes;
+                pending.push(...file.imports);
+            }
+            return bytes;
+        },
         current: (app) => layerOf(app, paths),
         async extend(app, files) {
             const additions = new Map<string, string>();
@@ -115,7 +152,7 @@ export function createAppLayers({ root, work, runtime }: AppLayersInput): AppLay
         },
         reset() {
             paths = new Map();
-            held = heldLayer(empty, paths, new Set());
+            held = heldLayer(empty, paths, new Set(), new Map());
         }
     };
 }
@@ -125,8 +162,8 @@ function layerKey(root: string, path: string): string | undefined {
     return /[\\/]node_modules[\\/]/.test(path) ? runtimeFileKey(path) : relative(root, path).split(sep).join('/');
 }
 
-function heldLayer(layer: AppLayer, paths: ReadonlyMap<string, string>, commonjs: ReadonlySet<string>): HeldLayer {
-    return { layer, keys: new Map([...paths].map(([key, path]) => [path, key])), commonjs };
+function heldLayer(layer: AppLayer, paths: ReadonlyMap<string, string>, commonjs: ReadonlySet<string>, code: ReadonlyMap<string, BundledFile>): HeldLayer {
+    return { layer, keys: new Map([...paths].map(([key, path]) => [path, key])), commonjs, code };
 }
 
 /**

@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AppCatalog } from '@ng-prism/core/app-scan';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
-import { openPage, rendered, runPrototype, runScript } from '../__test-utils__/page.js';
+import { openPage, rendered, runPrototype } from '../__test-utils__/page.js';
 import { PARTIAL_DECLARATION } from '../__test-utils__/partial-declarations.js';
 import { write } from '../__test-utils__/tree.js';
 import { readAngularProject } from '../app/angular-project.js';
@@ -45,20 +45,10 @@ beforeAll(async () => {
 
 afterAll(() => fixture.cleanup());
 
-/** A result that has to be a bundle. */
-function compiled(result: CompileResult): Extract<CompileResult, { ok: true }> {
-    if (!result.ok) throw new Error(`The prototype does not compile:\n${result.errors.map(({ line, message }) => `- line ${line}: ${message}`).join('\n')}`);
-    return result;
-}
-
 /** The bundle of a result that has to be one. */
 function js(result: CompileResult): string {
-    return compiled(result).js;
-}
-
-/** The app layer of a result that has to be a bundle: the app's code that the prototype reached, as the layer holds it. */
-function layerJs(result: CompileResult): string {
-    return compiled(result).layer.js;
+    if (!result.ok) throw new Error(`The prototype does not compile:\n${result.errors.map(({ line, message }) => `- line ${line}: ${message}`).join('\n')}`);
+    return result.js;
 }
 
 /** The errors of a result that has to fail. */
@@ -126,8 +116,7 @@ describe('createPrototypeCompiler', () => {
             "@Component({ selector: 'proto-badge', imports: [SharedModule], template: '<app-badge />' })",
             'export default class Prototype {}'
         );
-        // The app's code is in the app layer that the bundle is loaded with.
-        const bundle = layerJs(await compiler.compile({ id: 'p3', source }));
+        const bundle = js(await compiler.compile({ id: 'p3', source }));
 
         expect(bundle).toContain('"app-badge"');
         // FIXTURE_JS of node_modules/fixture-js/dist/fixture.min.js, which only the `paths` of tsconfig.app.json, the
@@ -222,13 +211,12 @@ describe('createPrototypeCompiler', () => {
             '})',
             'export default class Prototype {}'
         );
-        const result = await compiler.compile({ id: 'p7', source });
+        const bundle = js(await compiler.compile({ id: 'p7', source }));
 
-        // The inline styles of the prototype, in the app's inlineStyleLanguage, and the styleUrl of TagComponent, which
-        // is in the app layer.
-        expect(js(result)).toContain('margin-block: 16px');
-        expect(layerJs(result)).toContain('color: #0055ff');
-        expect(js(result) + layerJs(result)).not.toContain('tokens.$');
+        // The inline styles of the prototype, in the app's inlineStyleLanguage, and the styleUrl of TagComponent.
+        expect(bundle).toContain('margin-block: 16px');
+        expect(bundle).toContain('color: #0055ff');
+        expect(bundle).not.toContain('tokens.$');
     });
 
     it('reports styles of the prototype that do not compile as an error', async () => {
@@ -255,12 +243,11 @@ describe('createPrototypeCompiler', () => {
             'export default class Prototype {}'
         );
 
-        expect(layerJs(await compiler.compile({ id: 'p15', source }))).toContain('color: #0055ff');
+        expect(js(await compiler.compile({ id: 'p15', source }))).toContain('color: #0055ff');
         writeFileSync(stylesheet, original.replace('tokens.$fx-color-brand', '#00aa55'));
         try {
-            // TagComponent's own file did not change: only the stylesheet tells the compiler to analyse it again, and
-            // the code emitted for it anew the layer to build itself anew.
-            expect(layerJs(await compiler.compile({ id: 'p15', source }))).toContain('color: #00aa55');
+            // TagComponent's own file did not change: only the stylesheet tells the compiler to analyse it again.
+            expect(js(await compiler.compile({ id: 'p15', source }))).toContain('color: #00aa55');
         } finally {
             writeFileSync(stylesheet, original);
         }
@@ -294,9 +281,8 @@ describe('createPrototypeCompiler', () => {
             'export default class Prototype {}'
         );
 
-        expect(layerJs(await below.compile({ id: 'p16', source }))).toContain('"generated label"');
+        expect(js(await below.compile({ id: 'p16', source }))).toContain('"generated label"');
     });
-
     it('keeps an extended diagnostic the app raises to error as an error', async () => {
         const source = prototype(
             "import { Component } from '@angular/core';",
@@ -349,7 +335,7 @@ describe('createPrototypeCompiler', () => {
         expect(await compiler.compile({ id: 'p11', source: buttonPrototype })).toMatchObject({ ok: true });
     });
 
-    it('bundles the prototype and the config, which the runtime mounts with the layer and the providers of the config', async () => {
+    it('bundles the prototype and the config, which the runtime mounts with the providers of the config', async () => {
         const source = prototype(
             "import { Component, inject } from '@angular/core';",
             "import { SharedModule } from '@shared/shared.module';",
@@ -365,19 +351,16 @@ describe('createPrototypeCompiler', () => {
             '    protected readonly title = inject(APP_TITLE);',
             '}'
         );
-        const result = compiled(await compiler.compile({ id: 'p12', source }));
+        const bundle = js(await compiler.compile({ id: 'p12', source }));
         const page = openPage(runtime);
 
         try {
-            // As the view loads them: the runtime, the app layer of the prototype, then its bundle.
-            runScript(page.dom, result.layer.js);
-
-            const exports = runPrototype(page, result.js);
+            const exports = runPrototype(page, bundle);
 
             await page.prism.mount(exports['prototype'] as Record<string, unknown>, exports['config'] as Record<string, unknown>, page.host);
             await rendered(page);
 
-            // APP_TITLE of the prototype and of ng-prism.prototype.ts are one token: the app file is in the layer once.
+            // APP_TITLE of the prototype and of ng-prism.prototype.ts are one token: the app file is in the bundle once.
             expect(page.host.querySelector('h1')?.textContent).toBe('Fixture');
             expect(page.host.querySelector('.badge')?.textContent).toBe('shared fixture-js');
             expect(page.host.querySelector('lib-button button')?.textContent).toBe('Save');

@@ -8,7 +8,7 @@ import { type AngularProject, PrototypeSetupError } from '../app/angular-project
 import type { Toolchain } from '../app/toolchain.js';
 import type { WorkDir } from '../app/work-dir.js';
 import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
-import { type AppLayer, type AppLayers, createAppLayers } from './app-layer.js';
+import { type AppLayer, type AppLayers, createAppLayers, LAYER_THRESHOLD } from './app-layer.js';
 import { type AppBundleInput, bundlePrototype } from './bundle-prototype.js';
 import { type CompilerMessage, compilerMessages, styleMessages, type StyleProblem } from './diagnostics.js';
 import { createResourceHost, fileVersion, type ResourceHost } from './resource-host.js';
@@ -19,8 +19,9 @@ export type { CompilerMessage } from './diagnostics.js';
 
 /**
  * The outcome of a compile: the bundle with the app layer to load before it, and the warnings; or the errors. `layer`
- * is the layer the bundle was built against, or the empty one when the bundle takes none of its files. `file` is the
- * prototype's file in the work folder, `ms` the time the compile took.
+ * is the layer the bundle was built against, or the empty one for a prototype that reaches too little of the app's code
+ * to use the layer (see `LAYER_THRESHOLD`), whose bundle holds all of it. `file` is the prototype's file in the work
+ * folder, `ms` the time the compile took.
  */
 export type CompileResult =
     { ok: true; js: string; layer: AppLayer; warnings: CompilerMessage[]; ms: number; file: string } | { ok: false; errors: CompilerMessage[]; ms: number; file: string };
@@ -57,10 +58,11 @@ const ID = /^[\w-]+$/;
  * the prototype and of `ng-prism.prototype.ts` count (see `compilerMessages`); the extended diagnostics are warnings
  * unless the app makes them errors.
  *
- * What compiles is bundled with the code it reaches (see `bundlePrototype`), and the app's code among it, with the
- * packages only the app uses, is bundled once into the app layer, which grows with every prototype that reaches more of
- * the app (see `createAppLayers`): a prototype after the first that reaches nothing new bundles its own file only.
- * Compiles run one at a time, in the order they were asked for.
+ * What compiles is bundled with the code it reaches (see `bundlePrototype`). When that is much of the app's code (a
+ * component of an NgModule with the stores and services it injects), it is bundled once into the app layer, with the
+ * packages only the app uses, and the layer grows with every such prototype that reaches more of the app (see
+ * `createAppLayers` and `bundleWithLayer`): a large prototype after the first that reaches nothing new bundles its own
+ * file only. Compiles run one at a time, in the order they were asked for.
  *
  * @throws PrototypeSetupError when the tsconfig of the app's build target cannot be read.
  */
@@ -132,9 +134,12 @@ export function createPrototypeCompiler(input: PrototypeCompilerInput): Prototyp
 type LayeredBundle = { ok: true; js: string; layer: AppLayer } | { ok: false; errors: CompilerMessage[] };
 
 /**
- * Bundles a prototype against the app layer: the current one, rebuilt first when the code of one of its files changed.
- * When the bundle holds files of the app or of `node_modules` that the layer lacks, the layer is extended by them and
- * the prototype bundled again, against the new layer: its bundle then holds its own file and little else.
+ * Bundles a prototype, first against the app layer as it is, which tells how much of the app's code it reaches (see
+ * `AppLayers.reach`). One that reaches less than {@link LAYER_THRESHOLD} is bundled on its own, as without a layer, and
+ * loaded with the empty one; it neither builds nor extends the layer, so that a view need not load the layer's code that
+ * other prototypes reached. One that reaches more uses the layer: the current one, rebuilt first when the code of one of
+ * its files changed, extended by the files the prototype reached that it lacks, and the prototype bundled against it,
+ * which then holds its own file and little else.
  *
  * A layer that does not build any more is replaced once by a new one, from what this prototype reaches: the layer
  * holds the code that the compiler emitted for each of its files when a prototype last reached it, and that code may
@@ -146,27 +151,30 @@ async function bundleWithLayer(layers: AppLayers, app: AppBundleInput, entries: 
         layers.reset();
         return bundleWithLayer(layers, app, entries, false);
     };
+    const probed = layers.peek();
+    const probe = await bundlePrototype({ ...app, entries, layer: probed });
+
+    if (!probe.ok) return probe;
+    if (layers.reach(probed, probe) < LAYER_THRESHOLD) {
+        if (![...probe.standIns].some((path) => probed.keys.has(path))) return { ok: true, js: probe.js, layer: layers.empty };
+
+        const alone = await bundlePrototype({ ...app, entries });
+
+        return alone.ok ? { ok: true, js: alone.js, layer: layers.empty } : alone;
+    }
+
     const current = await layers.current(app);
 
     if (!current.ok) return layerFailed(current);
 
-    let { held } = current;
-    let bundle = await bundlePrototype({ ...app, entries, layer: held });
-
-    if (!bundle.ok) return bundle;
-
-    const extended = await layers.extend(app, bundle.files);
+    const extended = await layers.extend(app, probe.files.keys());
 
     if (!extended.ok) return layerFailed(extended);
-    if (extended.held !== held) {
-        held = extended.held;
-        bundle = await bundlePrototype({ ...app, entries, layer: held });
-        if (!bundle.ok) return bundle;
-    }
+    if (extended.held === probed) return { ok: true, js: probe.js, layer: probed.layer };
 
-    const takesFromLayer = [...bundle.standIns].some((path) => held.keys.has(path));
+    const bundle = await bundlePrototype({ ...app, entries, layer: extended.held });
 
-    return { ok: true, js: bundle.js, layer: takesFromLayer ? held.layer : layers.empty };
+    return bundle.ok ? { ok: true, js: bundle.js, layer: extended.held.layer } : bundle;
 }
 
 /**
