@@ -2,12 +2,26 @@ import { STAGE_WIDTHS } from '../shared/stage-widths.js';
 import type { PanelName } from './panels.js';
 import type { StageWidth } from './stage.js';
 
+/** A step of the picking of a frame's area: the parent area, the largest child, or saving the area chosen. */
+export type AreaStep = 'larger' | 'smaller' | 'fits';
+
 /** What the buttons of the toolbar ask for. */
 export interface ToolbarActions {
     width(width: StageWidth): void;
     panel(name: PanelName): void;
     frame(): void;
+    area(step: AreaStep): void;
     fullscreen(): void;
+}
+
+/** What the buttons that pick the area of a frame can do now. */
+export interface PickerState {
+    /** The area has a parent in the structure. */
+    larger: boolean;
+    /** The area has children in the structure. */
+    smaller: boolean;
+    /** The area chosen is the one saved for the frame from this view. */
+    saved: boolean;
 }
 
 /** The bar above the stage: what is shown, the widths, and the switches for the frame, the panels and fullscreen. */
@@ -18,8 +32,12 @@ export interface Toolbar {
     /** The number of hints on the Hints button; `undefined` hides the button (no prototype yet). */
     showHints(count: number | undefined): void;
     showPanel(name: PanelName, open: boolean): void;
-    /** The Frame switch shows only for a prototype in a frame (Task 16 fills it in). */
+    /** The Frame switch shows only for a prototype in a frame, pressed while the frame shows around it. */
     showFrame(available: boolean, on?: boolean): void;
+    /** Larger, Smaller and Fits show only for a frame to pick an area of (`show_frame`); `undefined` hides them. */
+    showPicker(state: PickerState | undefined): void;
+    /** What the toolbar says after Fits: that the area is saved, or why it is not; empty says nothing. */
+    showStatus(text: string, kind?: 'done' | 'error'): void;
     /** The Fullscreen button shows only when the host offers that display mode. */
     showFullscreen(available: boolean, active: boolean): void;
 }
@@ -30,6 +48,11 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
     const title = document.createElement('span');
     const widths = document.createElement('div');
     const frame = chip('Frame', () => actions.frame());
+    const picker = document.createElement('div');
+    const larger = chip('Larger', () => actions.area('larger'));
+    const smaller = chip('Smaller', () => actions.area('smaller'));
+    const fits = chip('Fits', () => actions.area('fits'));
+    const status = document.createElement('span');
     const hints = chip('Hints', () => actions.panel('hints'));
     const code = chip('Code', () => actions.panel('code'));
     const fullscreen = chip('Fullscreen', () => actions.fullscreen());
@@ -58,12 +81,23 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
     }
     frame.setAttribute('aria-pressed', 'false');
     frame.hidden = true;
+    picker.className = 'toolbar__picker';
+    picker.setAttribute('role', 'group');
+    picker.setAttribute('aria-label', 'Area');
+    picker.hidden = true;
+    larger.title = 'The area around this one';
+    smaller.title = 'The largest area in this one';
+    fits.title = 'Show prototypes of this frame in this area';
+    fits.setAttribute('aria-pressed', 'false');
+    status.className = 'toolbar__status';
+    status.setAttribute('role', 'status');
+    picker.append(larger, smaller, fits, status);
     hints.setAttribute('aria-expanded', 'false');
     hints.hidden = true;
     code.setAttribute('aria-expanded', 'false');
     code.hidden = true;
     fullscreen.hidden = true;
-    element.append(brand, title, widths, frame, hints, code, fullscreen);
+    element.append(brand, title, widths, frame, picker, hints, code, fullscreen);
 
     return {
         element,
@@ -86,6 +120,16 @@ export function createToolbar(actions: ToolbarActions): Toolbar {
         showFrame(available, on = false) {
             frame.hidden = !available;
             frame.setAttribute('aria-pressed', String(on));
+        },
+        showPicker(state) {
+            picker.hidden = state === undefined;
+            larger.disabled = state?.larger !== true;
+            smaller.disabled = state?.smaller !== true;
+            fits.setAttribute('aria-pressed', String(state?.saved === true));
+        },
+        showStatus(text, kind = 'done') {
+            status.textContent = text;
+            status.dataset['kind'] = kind;
         },
         showFullscreen(available, active) {
             fullscreen.hidden = !available;

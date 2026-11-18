@@ -45,6 +45,8 @@ export interface ShownView {
     sizes: { width?: number; height?: number }[];
     /** The display modes the view asked the host for, in order. */
     displayModes: string[];
+    /** The texts the view gave the model as context (`ui/update-model-context`), in order. */
+    modelContexts: string[];
     /** The CSP violations of every frame (host, view, stage) so far, as `<directive> <blocked URI or "inline"> (<document> <line>:<column>)`. */
     violations(): Promise<string[]>;
 }
@@ -54,7 +56,7 @@ export interface HostSim {
     /** The client the host talks to the server with. */
     client: Client;
     /** Calls `render_prototype` and shows its result in a new view. */
-    render(args: { title?: string; source: string }, options?: ShowOptions): Promise<ShownView>;
+    render(args: { title?: string; source: string; frame?: string }, options?: ShowOptions): Promise<ShownView>;
     /** Shows a result of `render_prototype` in a new view, as the host hands it over. */
     show(result: CallToolResult, options?: ShowOptions): Promise<ShownView>;
     close(): Promise<void>;
@@ -71,12 +73,16 @@ window.__showView = async ({ html, input, result, hostContext, width }) => {
     frame.style.cssText = 'display: block; border: 1px solid rgb(128 128 128 / 40%); border-radius: 10px; height: 160px; width: ' + width + 'px';
     document.body.append(frame);
 
-    const bridge = new AppBridge(null, { name: 'host-sim', version: '1.0.0' }, { serverTools: {}, openLinks: {} }, { hostContext });
+    const bridge = new AppBridge(null, { name: 'host-sim', version: '1.0.0' }, { serverTools: {}, openLinks: {}, updateModelContext: { text: {} } }, { hostContext });
 
     bridge.oncalltool = (params) => window.__callTool(params);
     bridge.onsizechange = ({ width, height }) => {
         window.__sizes.push({ width, height });
         if (height !== undefined) frame.style.height = height + 'px';
+    };
+    bridge.onupdatemodelcontext = async ({ content }) => {
+        window.__modelContexts.push((content ?? []).map((block) => (block.type === 'text' ? block.text : '[' + block.type + ']')).join('\\n'));
+        return {};
     };
     bridge.onrequestdisplaymode = async ({ mode }) => {
         window.__displayModes.push(mode);
@@ -120,6 +126,7 @@ export async function openHostSim(root: string): Promise<HostSim> {
         const errors: string[] = [];
         const sizes: ShownView['sizes'] = [];
         const displayModes: string[] = [];
+        const modelContexts: string[] = [];
 
         pages.push(page);
         page.on('pageerror', (error) => errors.push(error.message));
@@ -140,6 +147,7 @@ export async function openHostSim(root: string): Promise<HostSim> {
         await page.exposeFunction('__callTool', (params: Parameters<Client['callTool']>[0]) => client.callTool(params));
         await page.exposeFunction('__reportSize', (size: { width?: number; height?: number }) => sizes.push(size));
         await page.exposeFunction('__reportDisplayMode', (mode: string) => displayModes.push(mode));
+        await page.exposeFunction('__reportModelContext', (text: string) => modelContexts.push(text));
         await page.setContent(hostPage(hostScript, options.colorScheme ?? 'light'));
 
         // As `unknown`: Playwright's type of an argument would unfold the whole type of a tool result.
@@ -163,6 +171,7 @@ export async function openHostSim(root: string): Promise<HostSim> {
             errors,
             sizes,
             displayModes,
+            modelContexts,
             violations: async () => {
                 const found = await Promise.all(
                     page.frames().map((frame) => frame.evaluate(() => [...((window as unknown as { __cspViolations?: string[] }).__cspViolations ?? [])]).catch(() => []))
@@ -194,7 +203,7 @@ function withCsp(html: string): string {
     return html.replace('<head>', `<head>\n<meta http-equiv="Content-Security-Policy" content="${SPEC_CSP}">`);
 }
 
-/** The host page: a chat-like background and the bridge, which reports sizes and display modes to the spec through exposed functions. */
+/** The host page: a chat-like background and the bridge, which reports sizes, display modes and model contexts to the spec through exposed functions. */
 function hostPage(script: string, scheme: 'light' | 'dark'): string {
     const background = scheme === 'dark' ? '#262624' : '#f5f4ef';
 
@@ -203,7 +212,7 @@ function hostPage(script: string, scheme: 'light' | 'dark'): string {
         '<html><head><meta charset="utf-8">',
         `<style>body { margin: 0; padding: 24px; background: ${background}; }</style>`,
         '</head><body>',
-        '<script>window.__sizes = { push: (size) => window.__reportSize(size) }; window.__displayModes = { push: (mode) => window.__reportDisplayMode(mode) };</script>',
+        '<script>window.__sizes = { push: (size) => window.__reportSize(size) }; window.__displayModes = { push: (mode) => window.__reportDisplayMode(mode) }; window.__modelContexts = { push: (text) => window.__reportModelContext(text) };</script>',
         `<script>${script.replace(/<\/(script)/gi, '<\\/$1')}</script>`,
         '</body></html>'
     ].join('\n');

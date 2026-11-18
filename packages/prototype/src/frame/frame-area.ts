@@ -1,6 +1,8 @@
-import type { FrameNode } from '../shared/frame-structure.js';
+import { describeNode, type FrameNode } from '../shared/frame-structure.js';
 import type { FrameStore } from './frame-store.js';
 import { findArea, suggestArea } from './suggest-area.js';
+
+export { describeNode };
 
 /** The area of a frame that a prototype replaces, or why there is none, as the model is to read it. */
 export type FrameArea = { ok: true; name: string; area: string; node: FrameNode } | { ok: false; error: string };
@@ -26,11 +28,6 @@ export function frameArea(store: FrameStore, name: string): FrameArea {
     } catch (error) {
         return { ok: false, error: `The frame ${name} could not be read: ${error instanceof Error ? error.message : String(error)}` };
     }
-}
-
-/** `app-candidate-page (1040×1000)`: what the model may know of a node, its tag and size. */
-export function describeNode({ tag, size }: FrameNode): string {
-    return `${tag} (${size.width}×${size.height})`;
 }
 
 /** Why there is no frame `name`, with the names of those there are. */

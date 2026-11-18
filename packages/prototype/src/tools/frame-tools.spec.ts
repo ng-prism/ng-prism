@@ -384,12 +384,12 @@ describe('the frame browser and the page of a frame, on a server of their own', 
 
     it('says what to install when there is no browser', async () => {
         const client = await serve(async () => {
-            throw new Error('Install Google Chrome, or run npx playwright install chromium');
+            throw new Error('Install Google Chrome, or run npx playwright-core install chromium');
         }, 'https://staging.example.com');
         const opened = await client.callTool({ name: 'open_frame_browser', arguments: {} });
 
         expect(opened.isError).toBe(true);
-        expect(textOf(opened)).toBe('Chrome could not be opened: Install Google Chrome, or run npx playwright install chromium');
+        expect(textOf(opened)).toBe('Chrome could not be opened: Install Google Chrome, or run npx playwright-core install chromium');
         await client.close();
     });
 
@@ -415,6 +415,15 @@ describe('the frame browser and the page of a frame, on a server of their own', 
 
         expect(timedOut).toMatch(/^Chrome is open, but https:\/\/staging\.example\.com\/candidates\/:id did not load\. Ask the designer to go to the app/);
         await other.close();
+    });
+
+    it('names a network error with digits in its code whole', async () => {
+        const address = 'https://staging.example.com/candidates';
+        const client = await serve(fakeChrome(new Error(`page.goto: net::ERR_HTTP2_PROTOCOL_ERROR at ${address}`)).launch, address);
+        const opened = await client.callTool({ name: 'open_frame_browser', arguments: {} });
+
+        expect(textOf(opened)).toMatch(/^Chrome is open, but https:\/\/staging\.example\.com\/candidates did not load \(net::ERR_HTTP2_PROTOCOL_ERROR\)\. /);
+        await client.close();
     });
 
     it('closes Chrome when the server closes', async () => {

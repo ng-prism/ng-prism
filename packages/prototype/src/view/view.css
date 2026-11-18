@@ -133,6 +133,26 @@ button:focus-visible,
     border-color: var(--view-warn-border);
 }
 
+.chip:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+/* Larger, Smaller and Fits, for a frame to pick an area of, and what Fits did. */
+.toolbar__picker {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.toolbar__status {
+    color: var(--view-muted);
+}
+
+.toolbar__status[data-kind='error'] {
+    color: var(--view-danger-text);
+}
+
 /* ── Stage ── */
 
 .stage {

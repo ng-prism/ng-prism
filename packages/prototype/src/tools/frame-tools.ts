@@ -40,8 +40,8 @@ const GO_TO_THE_APP = `Ask the designer to go to the app, log in, open the page,
 /** What `get_frame` answers a chat that does not show MCP Apps, which may show the tool to the model like any other. */
 const APPS_ONLY = 'The frame can only be shown in a chat that displays MCP Apps.';
 
-/** A network error of Chromium in Playwright's message, the one part of it that names no address: `net::ERR_CONNECTION_REFUSED`. */
-const NET_ERROR = /\bnet::ERR_[A-Z_]+/;
+/** A network error of Chromium in Playwright's message, the one part of it that names no address: `net::ERR_CONNECTION_REFUSED`, `net::ERR_HTTP2_PROTOCOL_ERROR`. */
+const NET_ERROR = /\bnet::ERR_[A-Z0-9_]+/;
 
 const NAME = z.string().describe('The name of the frame, as list_frames gives it.');
 const AREA = z.string().describe('The id of a node of the frame\'s structure (get_frame_structure), such as "n42".');

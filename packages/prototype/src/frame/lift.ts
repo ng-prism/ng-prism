@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page, Request } from 'playwright-core';
 import type { DroppedAssets } from '../compile/inline-assets.js';
 import type { RedactRule } from '../shared/prototype-config.types.js';
-import { FRAME_WIDTHS } from '../shared/stage-widths.js';
+import { FRAME_HEIGHT, FRAME_WIDTHS } from '../shared/stage-widths.js';
 import { fetchWithContext, type FrameWidth, inlineFrameAssets } from './fetch-assets.js';
 import { GUIDE_BAR, hideGuide } from './guide-bar.js';
 import { forgetIds, FRAME_ID_ATTRIBUTE, type LiftedPage, liftPageScript, listForeignSheets } from './lift-page.js';
@@ -10,10 +10,7 @@ import { redactText } from './redact.js';
 import { scopeCss } from './scope-css.js';
 import type { FrameStructure } from './structure.js';
 
-export { FRAME_WIDTHS };
-
-/** The height of the window at each width, as the view's Desktop has it. */
-export const FRAME_HEIGHT = 800;
+export { FRAME_HEIGHT, FRAME_WIDTHS };
 
 /** A page of the app as the designer took it: static, redacted, at the view's widths. Only the view sees its HTML. */
 export interface LiftedFrame {

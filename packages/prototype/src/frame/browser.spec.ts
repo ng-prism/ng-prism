@@ -100,7 +100,7 @@ describe('launchChrome', () => {
     it('says what to install when there is neither', async () => {
         const { chromium } = fakeChromium(NO_CHROME, NO_CHROMIUM);
 
-        await expect(launchChrome('/profile', chromium)).rejects.toThrow(/^Install Google Chrome, or run npx playwright install chromium/);
+        await expect(launchChrome('/profile', chromium)).rejects.toThrow(/^Install Google Chrome, or run npx playwright-core install chromium$/);
     });
 
     it('passes on any other failure as it is, such as a profile in use', async () => {

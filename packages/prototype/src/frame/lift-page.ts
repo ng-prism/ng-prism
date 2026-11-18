@@ -1,10 +1,10 @@
 /// <reference lib="dom" />
+import { FRAME_ID_ATTRIBUTE } from '../shared/frame-structure.js';
 import type { RedactRule } from '../shared/prototype-config.types.js';
 import { redactText } from './redact.js';
 import { describeStructure, type FrameStructure } from './structure.js';
 
-/** The attribute that names each element of a frame (`n1` for `body`, then in document order). */
-export const FRAME_ID_ATTRIBUTE = 'data-ngp-id';
+export { FRAME_ID_ATTRIBUTE };
 
 /** An image or font that the lifted page refers to, by its absolute URL: `__ngp_asset_<index>__` in the HTML and CSS. */
 export interface PageAsset {

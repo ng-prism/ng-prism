@@ -1,5 +1,16 @@
-import { STAGE_WIDTHS } from '../shared/stage-widths.js';
-import { isStageReport, MAX_STAGE_HEIGHT, MIN_STAGE_HEIGHT, type StageLoad, type StageReport, type StageScreen, type StageScreenSize } from './stage-messages.js';
+import { FRAME_HEIGHT, STAGE_WIDTHS } from '../shared/stage-widths.js';
+import {
+    type FramePage,
+    isStageReport,
+    MAX_STAGE_HEIGHT,
+    MIN_STAGE_HEIGHT,
+    type StageFrameUpdate,
+    type StageLoad,
+    type StageReport,
+    type StageScreen,
+    type StageScreenSize,
+    type StageScript
+} from './stage-messages.js';
 import runner from './stage-runner.js?script';
 
 /** The name of a width the toolbar offers (`STAGE_WIDTHS`, shared with the lift of a frame, which takes the same). */
@@ -31,6 +42,23 @@ const STAGE_DOCUMENT = [
     '</html>'
 ].join('\n');
 
+/** What a new stage runs: the runtime's styles and the scripts, and a frame around the prototype or to pick an area of. */
+export interface StageRun {
+    css: string;
+    scripts: StageScript[];
+    frame?: StageFrameInput;
+}
+
+/** A frame on the stage: a page of the app, and its area. */
+export interface StageFrameInput {
+    /** The page at each width (`FrameContent.widths`): the stage shows the one of its width. */
+    pages: FramePage[];
+    /** The area: the element the prototype replaces, or the area outlined as chosen while the designer picks one. */
+    area: string;
+    /** While the designer picks an area (`show_frame`): the ids of the structure's nodes. Then nothing is mounted. */
+    pick?: string[];
+}
+
 /** The part of the view that shows the prototype, or a message in its place. */
 export interface Stage {
     readonly element: HTMLElement;
@@ -41,10 +69,20 @@ export interface Stage {
      * replaces the screen height of the width, so that content as high as the screen fills what the host has.
      */
     setAvailableHeight(height: number | undefined): void;
-    /** Starts a new stage and runs `load` in it: the styles, the scripts in order, then the mount. */
-    run(load: Omit<StageLoad, 'type' | 'screen'>): void;
+    /** Starts a new stage and runs `load` in it: the styles, the scripts in order, then the mount, into the area of a frame if there is one. */
+    run(load: StageRun): void;
+    /** Shows the frame around the prototype, or the prototype alone (the Frame switch). */
+    showFrame(visible: boolean): void;
+    /** Outlines another area as chosen, while the designer picks one. */
+    selectArea(area: string): void;
     /** Shows a text in place of the prototype: a note while something loads, or an error (an alert). */
     showMessage(text: string, kind?: 'progress' | 'error'): void;
+}
+
+/** What the stage tells the view beyond what it shows. */
+export interface StageEvents {
+    /** The designer clicked an area of the frame they pick from: the id of a node of its structure. */
+    picked(area: string): void;
 }
 
 /**
@@ -59,14 +97,21 @@ export interface Stage {
  * the new screen and tells the script; each screen has a number (`seq`), and a report measured at an earlier one is
  * dropped. When the view is narrower than the stage, it is scaled down with `transform: scale()`. The view's own height
  * follows, and ext-apps reports it to the host.
+ *
+ * A frame (a page of the app, see stage-frame.ts) has the screen height it was taken at at every width,
+ * {@link FRAME_HEIGHT}, so that what its CSS made of the window's height fits; in fullscreen, what the host has. The
+ * stage gets the page of its width, and the page of the new width when the width changes.
  */
-export function createStage(): Stage {
+export function createStage(events: StageEvents): Stage {
     const element = document.createElement('div');
     const fit = document.createElement('div');
     const viewport = document.createElement('div');
     const message = document.createElement('div');
     let frame: HTMLIFrameElement | undefined;
-    let pending: Omit<StageLoad, 'type' | 'screen'> | undefined;
+    /** The styles and scripts the stage runs once its script is ready, with the frame as `framed` has it by that time. */
+    let pending: Omit<StageRun, 'frame'> | undefined;
+    /** The frame of the stage that runs, and what it shows of it now, at the scale the stage was told last. */
+    let framed: (StageFrameInput & { visible: boolean; scale: number }) | undefined;
     let readyTimer: ReturnType<typeof setTimeout> | undefined;
     let widthName: StageWidth = 'Desktop';
     let width: number = STAGE_WIDTHS.Desktop;
@@ -100,11 +145,15 @@ export function createStage(): Stage {
         frame.style.transform = factor < 1 ? `scale(${factor})` : '';
         viewport.style.width = `${width * factor}px`;
         viewport.style.setProperty('--stage-height', `${Math.min(shown, screen.height) * factor}px`);
+        if (framed !== undefined && framed.scale !== factor) {
+            framed.scale = factor;
+            updateFrame({ scale: factor });
+        }
     }
 
-    /** The screen height of the width, or in fullscreen what the host has below the toolbar, in CSS px of the stage. */
+    /** The screen height of the width (of a frame, the one it was taken at), or in fullscreen what the host has below the toolbar, in CSS px of the stage. */
     function screenHeight(): number {
-        if (available === undefined) return SCREEN_HEIGHTS[widthName];
+        if (available === undefined) return framed === undefined ? SCREEN_HEIGHTS[widthName] : FRAME_HEIGHT;
 
         const style = getComputedStyle(element);
         const room = available - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
@@ -134,12 +183,47 @@ export function createStage(): Stage {
         }
     }
 
+    /** The frame's page of the width the stage has; the widest when the frame has none of it. */
+    function framePage(pages: FramePage[]): FramePage {
+        return pages.find((page) => page.width === width) ?? pages[0];
+    }
+
+    /** Tells the stage what changed about its frame. */
+    function updateFrame(update: Omit<StageFrameUpdate, 'type'>): void {
+        // Before the stage is ready, `pending` takes it all from `framed` at once.
+        if (pending !== undefined) return;
+        frame?.contentWindow?.postMessage({ type: 'prism-stage-frame', ...update } satisfies StageFrameUpdate, '*');
+    }
+
     function receive(report: StageReport): void {
         switch (report.kind) {
-            case 'ready':
+            case 'ready': {
                 clearTimeout(readyTimer);
-                if (pending !== undefined) frame?.contentWindow?.postMessage({ type: 'prism-stage-load', ...pending, screen } satisfies StageLoad, '*');
+                if (pending === undefined) break;
+
+                const load: StageLoad = {
+                    type: 'prism-stage-load',
+                    css: pending.css,
+                    scripts: pending.scripts,
+                    screen,
+                    ...(framed !== undefined && {
+                        frame: {
+                            page: framePage(framed.pages),
+                            area: framed.area,
+                            visible: framed.visible,
+                            scale: framed.scale,
+                            ...(framed.pick !== undefined && { pick: framed.pick })
+                        }
+                    })
+                };
+
                 pending = undefined;
+                frame?.contentWindow?.postMessage(load, '*');
+                break;
+            }
+            case 'picked':
+                // Only while picking, and only an area there is: the code of a prototype runs in the stage too, and can post anything.
+                if (framed?.pick?.includes(report.area) === true) events.picked(report.area);
                 break;
             case 'height':
                 // Measured at an earlier screen (it crossed a switch on its way), or posted by the prototype's code, which
@@ -173,6 +257,8 @@ export function createStage(): Stage {
         setWidth(name) {
             widthName = name;
             width = STAGE_WIDTHS[name];
+            // The page first, so that the height measured for the new screen is that of the new page.
+            if (framed !== undefined) updateFrame({ page: framePage(framed.pages) });
             layout();
             applyScreen(true);
         },
@@ -180,20 +266,31 @@ export function createStage(): Stage {
             available = next;
             applyScreen(false);
         },
+        showFrame(visible) {
+            if (framed === undefined || framed.visible === visible) return;
+            framed.visible = visible;
+            updateFrame({ visible });
+        },
+        selectArea(area) {
+            if (framed === undefined || framed.area === area) return;
+            framed.area = area;
+            updateFrame({ area });
+        },
         run(load) {
             const next = document.createElement('iframe');
 
-            next.title = 'Prototype';
+            next.title = load.frame?.pick === undefined ? 'Prototype' : 'Frame';
             next.setAttribute('sandbox', 'allow-scripts');
             next.srcdoc = STAGE_DOCUMENT;
             frame = next;
-            pending = load;
+            pending = { css: load.css, scripts: load.scripts };
+            framed = load.frame === undefined ? undefined : { ...load.frame, visible: true, scale: scale() };
             screen = { height: screenHeight(), seq: screen.seq + 1 };
             shown = screen.height;
             element.dataset['state'] = 'loading';
             viewport.replaceChildren(next);
             layout();
-            showMessage('Loading the prototype …');
+            showMessage(load.frame?.pick === undefined ? 'Loading the prototype …' : 'Loading the frame …');
             clearTimeout(readyTimer);
             readyTimer = setTimeout(
                 () => showMessage('The stage of the prototype did not start: the host may not allow a frame inside the view, or its scripts.', 'error'),

@@ -1,8 +1,9 @@
 /**
  * What the view and its stage, the iframe the prototype runs in, post each other. The stage has an origin of its own
- * (an opaque one: it is sandboxed), so the view cannot reach into its document: it hands over the code to run, and the
- * stage reports back.
+ * (an opaque one: it is sandboxed), so the view cannot reach into its document: it hands over the code to run and the
+ * page of a frame to show, and the stage reports back.
  */
+import type { FrameContent } from '../shared/view-protocol.js';
 
 /** The highest screen the stage gets, in CSS px: it bounds the screen height in fullscreen, where the host gives it. */
 export const MAX_STAGE_HEIGHT = 10_000;
@@ -27,13 +28,50 @@ export interface StageScreenSize {
     seq: number;
 }
 
-/** View → stage: the runtime's global styles, and the scripts to run as classic scripts in this order before the mount. */
+/**
+ * View → stage: the runtime's global styles, and the scripts to run as classic scripts in this order before the mount.
+ * With `frame`, the stage shows a page of the app and the prototype in its area; a frame to pick an area of comes
+ * without styles and scripts.
+ */
 export interface StageLoad {
     type: 'prism-stage-load';
     css: string;
     scripts: StageScript[];
     /** The screen the stage starts at: the iframe has its height when the stage loads. */
     screen: StageScreenSize;
+    frame?: StageFrameLoad;
+}
+
+/** A page of a frame at one width: its root element `div.ngp-frame` as HTML, and its CSS, scoped under `.ngp-frame`. */
+export type FramePage = FrameContent['widths'][number];
+
+/** The frame the stage shows, and what it shows of it. */
+export interface StageFrameLoad {
+    /** The page of the width the stage has. */
+    page: FramePage;
+    /** The id of the area (`data-ngp-id`): the element the prototype replaces, or the area chosen while picking. */
+    area: string;
+    /** Whether the page shows around the prototype (the Frame switch); without it, the prototype alone. */
+    visible: boolean;
+    /**
+     * The ids of the nodes of the frame's structure, while the designer picks an area (`show_frame`): the pointer and a
+     * click resolve to the nearest of them, and no prototype is mounted. Not set for a prototype in the frame.
+     */
+    pick?: string[];
+    /**
+     * The factor the view scales the stage down by to fit it (1 when it fits): the outlines of the picking divide their
+     * lines and labels by it, so that they keep their size on the screen.
+     */
+    scale: number;
+}
+
+/** View → stage, for a stage with a frame: the page of another width, the Frame switch, another area picked, or another scale. */
+export interface StageFrameUpdate {
+    type: 'prism-stage-frame';
+    page?: FramePage;
+    visible?: boolean;
+    area?: string;
+    scale?: number;
 }
 
 export interface StageScript {
@@ -57,7 +95,9 @@ export type StageReport =
     /** A script failed, or the mount: what keeps the prototype from showing. */
     | { type: 'prism-stage'; kind: 'failed'; message: string }
     /** How high the view is to show the stage, in CSS px, measured at the screen with the number `seq`. */
-    | { type: 'prism-stage'; kind: 'height'; height: number; seq: number };
+    | { type: 'prism-stage'; kind: 'height'; height: number; seq: number }
+    /** The designer clicked an area of the frame they pick from: the id of its node in the structure. */
+    | { type: 'prism-stage'; kind: 'picked'; area: string };
 
 export function isStageReport(data: unknown): data is StageReport {
     return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'prism-stage';
@@ -65,6 +105,10 @@ export function isStageReport(data: unknown): data is StageReport {
 
 export function isStageLoad(data: unknown): data is StageLoad {
     return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'prism-stage-load' && isScreenSize((data as { screen?: unknown }).screen);
+}
+
+export function isStageFrameUpdate(data: unknown): data is StageFrameUpdate {
+    return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'prism-stage-frame';
 }
 
 export function isStageScreen(data: unknown): data is StageScreen {

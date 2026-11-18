@@ -2,8 +2,13 @@ import { join } from 'node:path';
 import type { McpUiStyles } from '@modelcontextprotocol/ext-apps';
 import type { Locator } from 'playwright';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
-import { type HostSim, openHostSim, type ShownView } from '../__test-utils__/host-sim.js';
+import { type HostSim, openHostSim, type ShownView, type ShowOptions } from '../__test-utils__/host-sim.js';
 import { write } from '../__test-utils__/tree.js';
+import type { FrameWidth } from '../frame/fetch-assets.js';
+import { createFrameStore } from '../frame/frame-store.js';
+import type { LiftedFrame } from '../frame/lift.js';
+import type { FrameStructure } from '../shared/frame-structure.js';
+import { FRAME_WIDTHS } from '../shared/stage-widths.js';
 import type { PrototypeView } from '../shared/view-protocol.js';
 
 /** A prototype file: one standalone component as the default export, the lines given as they are. */
@@ -257,6 +262,139 @@ const FAKE_HEIGHT = prototype(
     '}'
 );
 
+/** Links: one out of the stage, which the app counts, one to an element of the same document, and one the app cancels. */
+const LINKS = prototype(
+    "import { Component, signal } from '@angular/core';",
+    '',
+    '@Component({',
+    "    selector: 'proto-links',",
+    '    template: `',
+    '        <a href="https://example.com/away" (click)="clicks.set(clicks() + 1)">Away</a>',
+    '        <a href="#below">Down</a>',
+    '        <a href="#below" (click)="$event.preventDefault(); clicks.set(clicks() + 1)">Stay</a>',
+    '        <p id="below">Clicks: {{ clicks() }}</p>',
+    '    `',
+    '})',
+    'export default class Prototype {',
+    '    protected readonly clicks = signal(0);',
+    '}'
+);
+
+/** A counter on a library button, to show in the area of a frame: its count tells whether the prototype kept its state. */
+const COUNTER = prototype(
+    "import { Component, signal } from '@angular/core';",
+    "import { ButtonComponent } from 'fixture-lib';",
+    '',
+    '@Component({',
+    "    selector: 'proto-counter',",
+    '    imports: [ButtonComponent],',
+    '    template: \'<lib-button (click)="count.set(count() + 1)">Count</lib-button><p class="count">Count: {{ count() }}</p>\'',
+    '})',
+    'export default class Prototype {',
+    '    protected readonly count = signal(0);',
+    '}'
+);
+
+/**
+ * A page of the app as the lift gives it at `width`: the root `div.ngp-frame` (with a class that names the width) and
+ * its scoped CSS. A header, a navigation with a link, and in `main` after the router outlet the routed page, in a
+ * wrapper `div` (`n8`) that the structure draws together onto it. The page's heading names a person, as real data does.
+ */
+function framePage(width: number): FrameWidth {
+    const html = [
+        `<div class="ngp-frame w-${width}" data-ngp-id="n1">`,
+        '<header class="top" data-ngp-id="n2">Acme</header>',
+        '<div class="layout" data-ngp-id="n3">',
+        '<nav data-ngp-id="n4"><a href="/candidates" data-ngp-id="n5">Candidates</a></nav>',
+        '<main data-ngp-id="n6">',
+        '<router-outlet data-ngp-id="n7"></router-outlet>',
+        '<div class="wrap" data-ngp-id="n8">',
+        '<app-candidates-page data-ngp-id="n42">',
+        '<h1 data-ngp-id="n43">Candidates of Max Mustermann</h1>',
+        '<section class="list" data-ngp-id="n44"><h2 data-ngp-id="n45">Open positions</h2><div class="card" data-ngp-id="n46"><span data-ngp-id="n47">Card</span></div></section>',
+        '</app-candidates-page>',
+        '</div>',
+        '</main>',
+        '</div>',
+        '</div>'
+    ].join('');
+    const css = [
+        '.ngp-frame{margin:0;padding:0;font:16px/1.4 sans-serif}',
+        '.ngp-frame .top{height:60px;color:#fff;background:rgb(1, 2, 3)}',
+        '.ngp-frame .layout{display:flex}',
+        `.ngp-frame nav{flex:none;width:${width > 400 ? 240 : 80}px;height:740px;background:#eee}`,
+        '.ngp-frame main{flex:1}',
+        '.ngp-frame app-candidates-page{display:block;padding:20px}',
+        '.ngp-frame h1{margin:0 0 20px}',
+        '.ngp-frame .card{height:200px;border:1px solid #ccc}'
+    ].join('');
+
+    return { width, html, css, bytes: html.length + css.length };
+}
+
+/** The structure of {@link framePage} at 1280 px: `n8` is drawn together onto the page, and `n47` is too small to count. */
+const FRAME_STRUCTURE: FrameStructure = {
+    root: {
+        id: 'n1',
+        tag: 'body',
+        size: { width: 1280, height: 800 },
+        children: [
+            { id: 'n2', tag: 'header', landmark: 'banner', classes: ['top'], size: { width: 1280, height: 60 } },
+            {
+                id: 'n3',
+                tag: 'div',
+                classes: ['layout'],
+                size: { width: 1280, height: 740 },
+                children: [
+                    {
+                        id: 'n4',
+                        tag: 'nav',
+                        landmark: 'navigation',
+                        size: { width: 240, height: 740 },
+                        children: [{ id: 'n5', tag: 'a', size: { width: 90, height: 22 } }]
+                    },
+                    {
+                        id: 'n6',
+                        tag: 'main',
+                        landmark: 'main',
+                        size: { width: 1040, height: 740 },
+                        children: [
+                            { id: 'n7', tag: 'router-outlet', outlet: true, size: { width: 0, height: 0 } },
+                            {
+                                id: 'n42',
+                                tag: 'app-candidates-page',
+                                size: { width: 1040, height: 368 },
+                                children: [
+                                    { id: 'n43', tag: 'h1', heading: 1, size: { width: 1000, height: 45 } },
+                                    {
+                                        id: 'n44',
+                                        tag: 'section',
+                                        classes: ['list'],
+                                        size: { width: 1000, height: 263 },
+                                        children: [
+                                            { id: 'n45', tag: 'h2', heading: 2, size: { width: 1000, height: 30 } },
+                                            { id: 'n46', tag: 'div', classes: ['card'], size: { width: 1000, height: 202 } }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+};
+
+/** The page of {@link framePage} as the designer took it. Its routed component names it "Candidates Page". */
+const FRAME: LiftedFrame = {
+    url: 'https://staging.example.com/candidates',
+    takenAt: '2026-11-18T10:00:00.000Z',
+    widths: FRAME_WIDTHS.map(framePage),
+    structure: FRAME_STRUCTURE,
+    dropped: { images: 0, fonts: 0 }
+};
+
 /** Waits until the locator shows, up to a few seconds: the view loads the bundle and mounts it after the host's result. */
 async function visible(locator: Locator): Promise<void> {
     await locator.waitFor({ state: 'visible', timeout: 15_000 });
@@ -307,6 +445,31 @@ async function shownWhole(shown: ShownView, element: Locator): Promise<boolean> 
     const bottom = await element.evaluate((target) => target.getBoundingClientRect().bottom);
 
     return (await stageHeight(shown)) >= bottom;
+}
+
+/** The box of an element in the viewport of its document, rounded. */
+function box(locator: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+    return locator.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+
+        return { x: Math.round(rect.x), y: Math.round(rect.y), width: Math.round(rect.width), height: Math.round(rect.height) };
+    });
+}
+
+/** The outline the stage draws over a frame: around the chosen area (`selected`), or around the one under the pointer (`hover`). */
+function outline(shown: ShownView, kind: 'selected' | 'hover'): Locator {
+    return shown.stage.locator(`[data-outline="${kind}"]`);
+}
+
+/** Waits until the outline of `kind` is around the area `id`. */
+async function untilOutlined(shown: ShownView, kind: 'selected' | 'hover', id: string): Promise<void> {
+    await until(
+        async () =>
+            (await outline(shown, kind)
+                .getAttribute('data-area', { timeout: 1000 })
+                .catch(() => null)) === id,
+        `the ${kind} outline is around ${id}`
+    );
 }
 
 /** Does `action` in the forms of {@link FORMS}, then submits "Marks" and returns the log once "mark" is in it. */
@@ -693,6 +856,205 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
             await shown.view.getByRole('button', { name: 'Mobile' }).click();
             await shown.page.waitForTimeout(200);
             expect(Math.max(...(await sample()))).toBeLessThanOrEqual(812);
+        });
+    });
+
+    it('follows no link of a prototype out of the stage, and keeps a link within its document', async () => {
+        const shown = await host.render({ title: 'Links', source: LINKS });
+
+        await visible(shown.stage.getByText('Clicks: 0'));
+        await shown.stage.getByRole('link', { name: 'Away' }).click();
+        // The app's own listener runs; the browser does not go to the address.
+        await visible(shown.stage.getByText('Clicks: 1'));
+        await shown.page.waitForTimeout(500);
+        expect(await shown.stage.getByText('Clicks: 1').count()).toBe(1);
+        // A link the app cancels, as a `href="#"` that stands for a button: no jump.
+        await shown.stage.getByRole('link', { name: 'Stay' }).click();
+        await visible(shown.stage.getByText('Clicks: 2'));
+        await shown.page.waitForTimeout(200);
+        expect(await shown.stage.locator('body').evaluate(() => location.hash)).toBe('');
+        // A link to an element of the stage's document jumps there, and the stage stays.
+        await shown.stage.getByRole('link', { name: 'Down' }).click();
+        await until(async () => (await shown.stage.locator('body').evaluate(() => location.hash)) === '#below', 'the stage jumped to #below');
+        expect(await shown.stage.getByText('Clicks: 2').count()).toBe(1);
+        expect((await shown.violations()).filter((violation) => !violation.startsWith('font-src data'))).toEqual([]);
+    });
+
+    describe('a frame', () => {
+        let store: ReturnType<typeof createFrameStore>;
+        /** The frame the specs pick areas of, and the one prototypes are rendered into: the same page, taken twice. */
+        let picked: string;
+        let framed: string;
+
+        beforeAll(() => {
+            store = createFrameStore(join(fixture.root, '.ng-prism/prototype/frames'));
+            picked = store.save(FRAME);
+            framed = store.save(FRAME);
+        });
+
+        /** Shows the frame `name` as `show_frame` does, and waits until the stage shows it. */
+        async function showFrame(name: string, options: ShowOptions = {}): Promise<ShownView> {
+            const shown = await host.show(await host.client.callTool({ name: 'show_frame', arguments: { name } }), { input: { name }, ...options });
+
+            await untilShown(shown);
+            return shown;
+        }
+
+        /** The area saved for the frame `name`, as frame.json holds it. */
+        function savedArea(name: string): string | undefined {
+            return store.list().find((frame) => frame.name === name)?.area?.id;
+        }
+
+        it('is named after its routed component', () => {
+            expect([picked, framed]).toEqual(['Candidates Page', 'Candidates Page 2']);
+        });
+
+        it('outlines the suggested area and picks a larger one', async () => {
+            const shown = await showFrame(picked);
+            const selected = outline(shown, 'selected');
+
+            await untilOutlined(shown, 'selected', 'n42');
+            expect(await box(selected)).toEqual(await box(shown.stage.locator('[data-ngp-id="n42"]')));
+            expect(await selected.evaluate((element) => getComputedStyle(element).borderTopStyle)).toBe('solid');
+            // The label names the area by the first heading in it, which stays in the view.
+            expect(await selected.textContent()).toBe('Candidates of Max Mustermann');
+            // The stage is scaled down to fit the view; the label keeps its height of 18px on the screen.
+            const factor = await shown.view
+                .locator('iframe[title="Frame"]')
+                .evaluate((frame) => frame.getBoundingClientRect().width / (frame as HTMLElement).offsetWidth);
+
+            expect(factor).toBeLessThan(0.6);
+            expect((await box(selected.locator('.label'))).height * factor).toBeCloseTo(18, 0);
+            await visible(shown.view.getByText('Candidates Page'));
+            expect(await shown.view.getByRole('button', { name: /^Hints/ }).isVisible()).toBe(false);
+            expect(await shown.view.getByRole('button', { name: 'Frame' }).isVisible()).toBe(false);
+
+            await shown.view.getByRole('button', { name: 'Larger' }).click();
+            await untilOutlined(shown, 'selected', 'n6');
+            expect(await selected.textContent()).toBe('Main content');
+            expect(savedArea(picked)).toBeUndefined();
+
+            await shown.view.getByRole('button', { name: 'Fits' }).click();
+            await until(async () => savedArea(picked) === 'n6', 'frame.json holds the area');
+            await until(async () => shown.modelContexts.length > 0, 'the model is told the area');
+            expect(shown.modelContexts).toEqual(['Frame area chosen: main (1040×740)']);
+            expect(await shown.view.getByRole('button', { name: 'Fits' }).getAttribute('aria-pressed')).toBe('true');
+            expect(shown.errors).toEqual([]);
+            expect((await shown.violations()).filter((violation) => !violation.startsWith('font-src data'))).toEqual([]);
+        });
+
+        it('outlines the area under the pointer dashed, picks it with a click, and moves along the structure, not the DOM', async () => {
+            const shown = await showFrame(picked);
+            const hover = outline(shown, 'hover');
+            const larger = shown.view.getByRole('button', { name: 'Larger' });
+            const smaller = shown.view.getByRole('button', { name: 'Smaller' });
+
+            // The area the spec above saved, not the suggested one.
+            await untilOutlined(shown, 'selected', 'n6');
+            // The text of the card is too small to be a node of the structure: the card is the area under the pointer.
+            await shown.stage.getByText('Card', { exact: true }).hover();
+            await untilOutlined(shown, 'hover', 'n46');
+            expect(await hover.evaluate((element) => getComputedStyle(element).borderTopStyle)).toBe('dashed');
+            expect(await hover.textContent()).toBe('div');
+            await shown.stage.getByRole('heading', { name: 'Open positions' }).hover();
+            await untilOutlined(shown, 'hover', 'n45');
+            expect(await hover.textContent()).toBe('Open positions');
+
+            await shown.stage.getByText('Card', { exact: true }).click();
+            await untilOutlined(shown, 'selected', 'n46');
+            expect(await smaller.isDisabled()).toBe(true);
+            await larger.click();
+            await untilOutlined(shown, 'selected', 'n44');
+            await larger.click();
+            await untilOutlined(shown, 'selected', 'n42');
+            // The wrapper div n8 is no node of the structure: the next larger area is main.
+            await larger.click();
+            await untilOutlined(shown, 'selected', 'n6');
+            await smaller.click();
+            await untilOutlined(shown, 'selected', 'n42');
+            expect(await shown.view.getByRole('button', { name: 'Fits' }).getAttribute('aria-pressed')).toBe('false');
+            // A link of the frame is an area like any other: the stage stays.
+            await shown.stage.getByRole('link', { name: 'Candidates' }).click();
+            await untilOutlined(shown, 'selected', 'n5');
+            await shown.stage.getByText('Card', { exact: true }).click();
+            await untilOutlined(shown, 'selected', 'n46');
+            for (let step = 0; step < 4; step++) await larger.click();
+            await untilOutlined(shown, 'selected', 'n3');
+            await larger.click();
+            await untilOutlined(shown, 'selected', 'n1');
+            expect(await larger.isDisabled()).toBe(true);
+            expect(shown.errors).toEqual([]);
+        });
+
+        it('tells the model the tag and the size of the area it saves, never a text of the page', async () => {
+            const shown = await showFrame(picked);
+
+            await shown.stage.getByRole('heading', { name: 'Candidates of Max Mustermann' }).click();
+            await untilOutlined(shown, 'selected', 'n43');
+            await shown.view.getByRole('button', { name: 'Larger' }).click();
+            await untilOutlined(shown, 'selected', 'n42');
+            expect(await outline(shown, 'selected').textContent()).toBe('Candidates of Max Mustermann');
+            await shown.view.getByRole('button', { name: 'Fits' }).click();
+            await until(async () => shown.modelContexts.length > 0, 'the model is told the area');
+            expect(shown.modelContexts).toEqual(['Frame area chosen: app-candidates-page (1040×368)']);
+            expect(shown.modelContexts.join('\n')).not.toMatch(/Mustermann|Candidates of|Open positions|staging/);
+            await until(async () => savedArea(picked) === 'n42', 'frame.json holds the area');
+        });
+
+        it('renders the prototype inside the area and hides the frame on toggle', async () => {
+            const shown = await host.render({ title: 'Counter', source: COUNTER, frame: framed });
+            const toggle = shown.view.getByRole('button', { name: 'Frame' });
+            const root = shown.stage.locator('.ngp-frame');
+
+            await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+            // The area is emptied, and the frame is inserted as it was lifted: one root, at the top left, with its CSS and
+            // without the padding that the app's global styles give the body.
+            expect(await shown.stage.getByText('Candidates of Max Mustermann').count()).toBe(0);
+            expect(await root.count()).toBe(1);
+            expect(await box(root)).toMatchObject({ x: 0, y: 0, width: 1280 });
+            expect(await shown.stage.locator('header').evaluate((header) => getComputedStyle(header).backgroundColor)).toBe('rgb(1, 2, 3)');
+            expect(await toggle.getAttribute('aria-pressed')).toBe('true');
+
+            await shown.stage.locator('lib-button').click();
+            await visible(shown.stage.getByText('Count: 1'));
+            await toggle.click();
+            await until(async () => (await shown.stage.locator('nav').count()) === 0, 'the frame is hidden');
+            // The prototype alone, as it was.
+            await visible(shown.stage.getByText('Count: 1'));
+            expect(await toggle.getAttribute('aria-pressed')).toBe('false');
+            await toggle.click();
+            await visible(shown.stage.locator('nav'));
+            await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+            await visible(shown.stage.getByText('Count: 1'));
+            expect(shown.errors).toEqual([]);
+            expect((await shown.violations()).filter((violation) => !violation.startsWith('font-src data'))).toEqual([]);
+        });
+
+        it('loads the page of the width it is switched to, with the prototype in it, at the height the frame was taken at', async () => {
+            const shown = await host.render({ title: 'Counter', source: COUNTER, frame: framed });
+
+            await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+            await shown.stage.locator('lib-button').click();
+            await visible(shown.stage.getByText('Count: 1'));
+            await shown.view.getByRole('button', { name: 'Mobile' }).click();
+            await visible(shown.stage.locator('.ngp-frame.w-375 [data-ngp-id="n42"] lib-button'));
+            await visible(shown.stage.getByText('Count: 1'));
+            expect(await shown.stage.locator('.ngp-frame').count()).toBe(1);
+            // Each width of a frame was taken in a window 800 px high, not on the screen of the width (812 for Mobile).
+            expect(await shown.stage.locator('body').evaluate(() => ({ width: innerWidth, height: innerHeight }))).toEqual({ width: 375, height: 800 });
+            await shown.view.getByRole('button', { name: 'Tablet' }).click();
+            await visible(shown.stage.locator('.ngp-frame.w-768 [data-ngp-id="n42"] lib-button'));
+            expect(await shown.stage.locator('body').evaluate(() => innerHeight)).toBe(800);
+        });
+
+        it('does not follow a link of the frame around a prototype', async () => {
+            const shown = await host.render({ title: 'Counter', source: COUNTER, frame: framed });
+
+            await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
+            await shown.stage.getByRole('link', { name: 'Candidates' }).click();
+            await shown.page.waitForTimeout(500);
+            await visible(shown.stage.locator('nav'));
+            await visible(shown.stage.locator('[data-ngp-id="n42"] lib-button'));
         });
     });
 

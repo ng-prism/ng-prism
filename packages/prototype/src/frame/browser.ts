@@ -136,7 +136,7 @@ export function createFrameBrowser(input: { workDir: WorkDir; config: PrototypeC
  * Opens the frame browser with `profileDir` as its profile: the installed Chrome, else Playwright's Chromium. Visible,
  * at the view's widest width.
  *
- * @throws Error "Install Google Chrome, or run npx playwright install chromium" when there is neither; any other
+ * @throws Error "Install Google Chrome, or run npx playwright-core install chromium" when there is neither; any other
  *         failure (a profile that another Chrome uses, say) as it is.
  */
 export async function launchChrome(profileDir: string, chromium: Pick<BrowserType, 'launchPersistentContext'>): Promise<BrowserContext> {
@@ -151,7 +151,7 @@ export async function launchChrome(profileDir: string, chromium: Pick<BrowserTyp
         return await chromium.launchPersistentContext(profileDir, options);
     } catch (error) {
         if (!isMissingBrowser(error)) throw error;
-        throw new Error('Install Google Chrome, or run npx playwright install chromium', { cause: error });
+        throw new Error('Install Google Chrome, or run npx playwright-core install chromium', { cause: error });
     }
 }
 
