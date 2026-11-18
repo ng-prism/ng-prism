@@ -9,7 +9,7 @@
  * './stage-runner.js?script'`) is bundled on its own the same way and comes in as a string too: the script of the
  * stage, which the view writes into the stage's document.
  */
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
@@ -49,10 +49,64 @@ const scriptPlugin = {
     }
 };
 
-await build({
+/** The packages of the MCP SDK that ext-apps imports. */
+const SDK_FILE = /[\\/]@modelcontextprotocol[\\/](?:client|core)[\\/]/;
+
+/**
+ * Leaves out of the view what it never runs, which took half of it (684 → 343 KiB):
+ *
+ * - A second `@modelcontextprotocol/core`: ext-apps imports the one at the top of `node_modules`, the client its own,
+ *   of another version, in its folder. Both resolve to the client's.
+ * - zod's locales: ext-apps uses zod's namespace object, which carries `locales` with every language. Nothing reads
+ *   them; zod's English messages come from `locales/en.js` itself.
+ * - What the view's one import of the client, `Protocol`, does not reach (OAuth, the transports): the client and core
+ *   say nothing about side effects, so esbuild keeps every module they import. Their modules count as free of them.
+ */
+const slimSdkPlugin = {
+    name: 'slim-sdk',
+    setup(context) {
+        let clientDir;
+
+        context.onResolve({ filter: /.*/ }, async (args) => {
+            if (args.pluginData === 'slim-sdk') return undefined;
+            if (/[\\/]zod[\\/]/.test(args.importer) && /\/locales\/index\.js$/.test(args.path)) return { path: 'zod-locales', namespace: 'slim-sdk' };
+
+            const core = args.path === '@modelcontextprotocol/core';
+            const sdk = core || args.path.startsWith('@modelcontextprotocol/client') || SDK_FILE.test(args.importer);
+
+            if (!sdk) return undefined;
+            if (core && clientDir === undefined) {
+                const client = await context.resolve('@modelcontextprotocol/client', { kind: 'import-statement', resolveDir: PACKAGE_ROOT, pluginData: 'slim-sdk' });
+
+                clientDir = dirname(client.path);
+            }
+
+            const resolved = await context.resolve(args.path, {
+                kind: args.kind,
+                importer: args.importer,
+                resolveDir: core ? clientDir : args.resolveDir,
+                pluginData: 'slim-sdk'
+            });
+
+            if (resolved.errors.length > 0) return { errors: resolved.errors };
+            return {
+                path: resolved.path,
+                namespace: resolved.namespace,
+                external: resolved.external,
+                sideEffects: SDK_FILE.test(resolved.path) ? false : resolved.sideEffects
+            };
+        });
+        context.onLoad({ filter: /.*/, namespace: 'slim-sdk' }, () => ({ contents: 'export {};', loader: 'js' }));
+    }
+};
+
+const { metafile } = await build({
     ...OPTIONS,
     entryPoints: ['src/view/main.ts'],
     outfile: 'dist/view/view.js',
-    plugins: [scriptPlugin]
+    metafile: true,
+    plugins: [scriptPlugin, slimSdkPlugin]
 });
-console.log('build-view: dist/view/view.js bundled');
+const bytes = Object.values(metafile.outputs).reduce((sum, output) => sum + output.bytes, 0);
+
+console.log(`build-view: dist/view/view.js bundled (${Math.ceil(bytes / 1024)} KiB)`);
