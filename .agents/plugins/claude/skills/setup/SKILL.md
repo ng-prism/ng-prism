@@ -326,7 +326,9 @@ export default {
 - `styles`: global stylesheets relative to the app root; default the `styles` of the build target. `styles: []` loads
   none of the app's own.
 - `scan: { exclude }`: globs relative to the app root for the app's own components the scan leaves out.
-- `frame`: reserved, read and checked but without effect.
+- `frame: { url, redact }`: the page of the running app that the server opens in Chrome for the designer to take as a
+  frame (a page a prototype is shown in), and `redact` rules (`{ pattern, flags?, replacement }` or
+  `{ selector, replacement }`) applied to its text when it is taken.
 
 The server reads `styles`, `frame` and `scan` without running the file, so they must be literals: the default export is
 an object literal (`satisfies PrototypeConfig` is fine, `defineConfig(...)` or a variable is not), and those three hold

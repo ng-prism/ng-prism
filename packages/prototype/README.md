@@ -35,7 +35,7 @@ It needs Node.js ^22.22.3, ^24.15.0 or >= 26, and the app's own `node_modules`: 
 
 - An **Angular CLI workspace** (`angular.json`) with **Angular 20 or later**, whose application builds with `@angular/build:application` or one of the `@angular-devkit/build-angular` builders `application`, `browser` and `browser-esbuild`. Nx workspaces are not supported yet. With several applications, `--project <name>` picks one.
 - Libraries that publish a catalog with `@ng-prism/core` (`node_modules/<library>/ng-prism/catalog.json`) provide their components, tokens, styles and setup. A library of the workspace itself, read from its sources, is not supported yet.
-- Optionally, `ng-prism.prototype.ts` in the app's root with `providers`, `styles`, `scan` and `frame`, which is reserved for the frame and does nothing yet:
+- Optionally, `ng-prism.prototype.ts` in the app's root with `providers`, `styles`, `scan` and `frame`, the page of the app that the designer takes as a frame for a prototype and what is redacted in it:
 
 ```ts
 import { provideRouter } from '@angular/router';

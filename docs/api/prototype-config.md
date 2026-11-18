@@ -95,10 +95,10 @@ export default {
 
 **Type** `{ url?: string; redact?: RedactRule[] }` · **Default** `{ redact: [] }`
 
-**Reserved.** The field belongs to the frame, a page of the running app that a prototype can sit in, which is not available yet. The server reads and checks it today, so that a mistake is found early, and nothing uses it. The shape:
+The frame is a page of the running app that a prototype is shown in, in place of an area of it. The designer takes it in a Chrome window that the server opens (the tool `open_frame_browser`). The shape:
 
-- **`url`** is the page to open, the staging system for instance. A string.
-- **`redact`** is a list of replacements for the text of the frame, meant to be applied before the designer sees it: each is a [`RedactRule`](#redactrule).
+- **`url`** is the page that window opens, the staging system for instance. A string. Without it, the designer goes to the app by hand.
+- **`redact`** is a list of replacements for the text of the page, applied in the browser when the page is taken, before it is stored and before the designer sees it in the chat: each is a [`RedactRule`](#redactrule).
 
 ### `RedactRule`
 
