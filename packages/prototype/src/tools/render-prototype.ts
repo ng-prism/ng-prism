@@ -6,7 +6,7 @@ import type { CompileResult, CompilerMessage } from '../compile/prototype-compil
 import { collectHints } from '../hints/collect-hints.js';
 import { findMocks } from '../hints/mocks.js';
 import { readPrototypeParts } from '../hints/prototype-parts.js';
-import type { Prepared } from '../prepare.js';
+import { type Prepared, setupFailure } from '../prepare.js';
 import type { Hint, PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
 import { VIEW_URI } from '../view-html.js';
 import { BundleStore } from './bundle-store.js';
@@ -22,9 +22,12 @@ export const KEPT_BUNDLES = 20;
 /** How many warnings about the setup the first result lists at most. */
 const MAX_SETUP_WARNINGS = 10;
 
+/** Why `get_prototype_bundle` refuses a prototype of another session, after "The prototype [id]". */
+const EARLIER_RUN = 'belongs to an earlier run of the server, which keeps the bundles in memory only: render it again.';
+
 export interface PrototypeToolsInput {
-    /** The prepared app (see `prepare`); every compile waits for it. */
-    ready: Promise<Prepared>;
+    /** The prepared app (see `preparing`), which every compile waits for; after a failed attempt, a call starts the next one. */
+    ready: () => Promise<Prepared>;
     /** The catalogs that the hints compare a prototype with: the app's and those of the libraries, as the catalog tools see them. */
     catalogs: () => DiscoveredCatalog[];
 }
@@ -81,9 +84,9 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             let prepared: Prepared;
 
             try {
-                prepared = await ready;
+                prepared = await ready();
             } catch (error) {
-                return failure(error instanceof PrototypeSetupError ? error.message : `The server could not prepare the app for prototypes: ${messageOf(error)}`);
+                return failure(`${setupFailure(error)}\nOnce this is fixed, call render_prototype again: the next call prepares the app again, without a restart.`);
             }
 
             const id = `p${(count += 1)}`;
@@ -142,15 +145,17 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             description: 'For the view of the prototypes only: the compiled bundle of a prototype that render_prototype rendered, and the app layer it needs.',
             inputSchema: z.object({
                 id: z.string().describe('The id of the prototype, from the structured content of render_prototype.'),
-                session: z.string().optional().describe('The session of the prototype, from the same: a prototype of an earlier run of the server is refused.')
+                // Required: ids start at p1 in every run, and a view without the session (one of an earlier run, shown
+                // again after a restart) would get another prototype. Missing, it is refused with the same answer.
+                session: z
+                    .string({ error: `The prototype ${EARLIER_RUN}` })
+                    .describe('The session of the prototype, from the same structured content: a prototype of an earlier run of the server is refused.')
             }),
             annotations: { readOnlyHint: true, openWorldHint: false },
             _meta: { ui: { resourceUri: VIEW_URI, visibility: ['app'] } }
         },
         ({ id, session: asked }): ToolResult => {
-            if (asked !== undefined && asked !== session) {
-                return failure(`The prototype ${id} is from an earlier run of the server, which keeps the bundles in memory only: render it again.`);
-            }
+            if (asked !== session) return failure(`The prototype ${id} ${EARLIER_RUN}`);
 
             const bundle = bundles.get(id);
 

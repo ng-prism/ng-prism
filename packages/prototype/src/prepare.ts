@@ -1,5 +1,5 @@
 import type { AppCatalog } from '@ng-prism/core/app-scan';
-import { type AngularProject, readAngularProject } from './app/angular-project.js';
+import { type AngularProject, PrototypeSetupError, readAngularProject } from './app/angular-project.js';
 import { readPrototypeConfig } from './app/prototype-config.js';
 import { loadToolchain, type Toolchain } from './app/toolchain.js';
 import { prepareWorkDir, type WorkDir } from './app/work-dir.js';
@@ -27,11 +27,64 @@ export interface Prepared {
     warnings: string[];
 }
 
+/** One attempt to prepare the app (see `prepare`). */
 export interface Preparation {
     /** Resolves when the app is ready for prototypes; rejects with what keeps it from being prepared (a `PrototypeSetupError` for what the user has to fix). */
     ready: Promise<Prepared>;
     /** The catalog of the app as soon as it is scanned, which may be before `ready`; `undefined` until then. */
     appCatalog(): AppCatalog | undefined;
+}
+
+/** The preparation of the app for the server: attempts, of which a failed one is followed by the next (see `preparing`). */
+export interface Preparing {
+    /**
+     * The prepared app: the outcome of the attempt that runs or succeeded. After an attempt failed, the next call starts
+     * a new one, and every call until that one ends shares it.
+     */
+    ready(): Promise<Prepared>;
+    /** The catalog of the app from the latest attempt that scanned one; `undefined` until one did. */
+    appCatalog(): AppCatalog | undefined;
+}
+
+/**
+ * The preparation of the app, started at once with `start` and started again by the next call after an attempt
+ * failed: what keeps the app from being prepared, such as `ng-prism.prototype.ts` that is no literal or a package that is
+ * not installed, is fixed in the app's files, and the server goes on without a restart. An attempt that succeeded is
+ * kept for the run of the server.
+ */
+export function preparing(start: () => Preparation): Preparing {
+    let current = start();
+    let failed = false;
+    let catalog: AppCatalog | undefined;
+
+    const watch = (attempt: Preparation): void => {
+        attempt.ready.catch(() => {
+            if (attempt === current) failed = true;
+        });
+    };
+
+    watch(current);
+    return {
+        ready() {
+            if (failed) {
+                failed = false;
+                current = start();
+                watch(current);
+            }
+            return current.ready;
+        },
+        appCatalog() {
+            catalog = current.appCatalog() ?? catalog;
+            return catalog;
+        }
+    };
+}
+
+/** What keeps the app from being prepared, as the tools and the view say it: the text of a setup error as it is. */
+export function setupFailure(error: unknown): string {
+    return error instanceof PrototypeSetupError
+        ? error.message
+        : `The server could not prepare the app for prototypes: ${error instanceof Error ? error.message : String(error)}`;
 }
 
 /**

@@ -129,6 +129,7 @@ describe('createPrototypeServer', () => {
         expect(tool('get_prototype_bundle')._meta).toMatchObject({ ui: { visibility: ['app'] } });
         expect(names).toEqual(expect.arrayContaining(['list_libraries', 'search', 'get_component', 'get_guide', 'check_template', 'get_tokens']));
         expect(Object.keys(tool('render_prototype').inputSchema.properties ?? {})).toEqual(['title', 'source']);
+        expect(tool('get_prototype_bundle').inputSchema).toMatchObject({ required: ['id', 'session'] });
     });
 
     it('describes the app as a source in its instructions, apart from what the catalog tools found at the start', () => {
@@ -180,14 +181,24 @@ describe('createPrototypeServer', () => {
         expect(textOf(bundle)).not.toContain('__prismPrototype');
     });
 
-    it('refuses a bundle it no longer has, or one from an earlier run of the server', async () => {
-        const unknown = await call('get_prototype_bundle', { id: 'p999' });
-        const earlier = await call('get_prototype_bundle', { id: 'p1', session: 'an-earlier-run' });
+    it('hands a bundle only to a view of this run of the server, which names it by its session', async () => {
+        const { id, session } = (await call('render_prototype', { title: 'Session', source: buttonPrototype })).structuredContent as unknown as PrototypeView;
+        const matching = await call('get_prototype_bundle', { id, session });
+        // Ids start at p1 in every run: a view of an earlier run, re-rendered after a restart, must not get this one.
+        const earlier = await call('get_prototype_bundle', { id, session: 'an-earlier-run' });
+        const without = await call('get_prototype_bundle', { id });
+        const unknown = await call('get_prototype_bundle', { id: 'p999', session });
 
+        expect(matching.isError).toBeFalsy();
+        expect((matching.structuredContent as unknown as PrototypeBundle).id).toBe(id);
+        for (const refused of [earlier, without]) {
+            expect(refused.isError).toBe(true);
+            expect(textOf(refused)).toContain('belongs to an earlier run of the server');
+            expect(textOf(refused)).toContain('render it again');
+            expect(refused.structuredContent).toBeUndefined();
+        }
         expect(unknown.isError).toBe(true);
         expect(textOf(unknown)).toContain('p999');
-        expect(earlier.isError).toBe(true);
-        expect(textOf(earlier)).toContain('earlier run');
     });
 
     it('returns compile errors as an error result with lines', async () => {
@@ -293,6 +304,52 @@ describe('createPrototypeServer', () => {
         } finally {
             writeFileSync(file, original);
         }
+    });
+});
+
+describe('createPrototypeServer when the app cannot be prepared yet', () => {
+    let fixture: FixtureWorkspace;
+    let client: Client;
+    let config: string;
+    let original: string;
+
+    beforeAll(async () => {
+        fixture = await createFixtureWorkspace();
+        config = join(fixture.root, 'ng-prism.prototype.ts');
+        original = readFileSync(config, 'utf-8');
+        // `styles` has to be a literal: the server reads it without running the file.
+        writeFileSync(config, original.replace('export default {', "const STYLES = ['src/styles.scss'];\n\nexport default {\n    styles: STYLES,"));
+        client = await connect(fixture.root);
+    }, 120_000);
+
+    afterAll(async () => {
+        await client?.close();
+        fixture?.cleanup();
+    });
+
+    async function render(): Promise<ToolResult> {
+        return client.callTool({ name: 'render_prototype', arguments: { title: 'Sign up', source: buttonPrototype } });
+    }
+
+    async function page(): Promise<string> {
+        return ((await client.readResource({ uri: VIEW_URI })).contents[0] as { text: string }).text;
+    }
+
+    it('prepares the app again with the next call, once the developer fixed what the failure names', async () => {
+        const failed = await render();
+
+        expect(failed.isError).toBe(true);
+        expect(textOf(failed)).toContain('`styles` must be written as literal values');
+        expect(textOf(failed)).toContain('the next call prepares the app again');
+        expect(await page()).toContain('`styles` must be written as literal values');
+
+        writeFileSync(config, original);
+
+        const fixed = await render();
+
+        expect(fixed.isError).toBeFalsy();
+        expect(fixed.structuredContent).toMatchObject({ mode: 'prototype', id: 'p1', version: 1 });
+        expect(await page()).toContain('id="prism-runtime"');
     });
 });
 

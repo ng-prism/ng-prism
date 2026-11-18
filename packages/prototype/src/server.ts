@@ -2,7 +2,7 @@ import { resolve } from 'node:path';
 import { createServer, type DiscoveredCatalog, findCatalogs } from '@ng-prism/mcp';
 import { PrototypeSetupError, readAngularProject } from './app/angular-project.js';
 import { prototypeInstructions } from './instructions.js';
-import { prepare } from './prepare.js';
+import { prepare, type Prepared, preparing, setupFailure } from './prepare.js';
 import { registerPrototypeTools } from './tools/render-prototype.js';
 import { unavailableViewHtml, VIEW_MIME, VIEW_URI, viewHtml } from './view-html.js';
 
@@ -26,13 +26,15 @@ export interface PrototypeServerOptions {
  *
  * It returns before the app is prepared (see `prepare`), which takes seconds and on a large app longer than a client
  * waits for a server to start: the catalog tools answer at once, and the prototype tools and the view wait for the
- * preparation. When it fails, they answer with what keeps it from working, and the catalog tools go on.
+ * preparation. When it fails, they answer with what keeps it from working, and the catalog tools go on; the next
+ * prototype tool call or read of the view prepares the app again (see `preparing`), so a fix in the app's files needs no
+ * restart.
  *
  * @experimental Experimental until 23.0.0: the tools and their answers may change in a 22.x minor release.
  */
 export async function createPrototypeServer({ root, project, version }: PrototypeServerOptions): Promise<PrototypeServer> {
     const appRoot = resolve(root);
-    const preparation = prepare(appRoot, project, version);
+    const preparation = preparing(() => prepare(appRoot, project, version));
     const appCatalogs = (): DiscoveredCatalog[] => {
         const catalog = preparation.appCatalog();
 
@@ -45,23 +47,32 @@ export async function createPrototypeServer({ root, project, version }: Prototyp
         extraCatalogs: appCatalogs,
         instructions: prototypeInstructions(projectName(appRoot, project))
     });
-    let page: Promise<string> | undefined;
+    /** The page of the view, built once per attempt of the preparation: the runtime is the same for every prototype it prepares. */
+    let page: { of: Promise<Prepared>; html: Promise<string> } | undefined;
 
     server.registerResource(
         'prototype-view',
         VIEW_URI,
         { title: 'Prototype', description: 'The live view of a prototype, built from the components of the app and its libraries.', mimeType: VIEW_MIME },
         async () => {
-            // Built once: the runtime is the same for every prototype of this run of the server.
-            page ??= preparation.ready.then(
-                ({ runtime }) => viewHtml(runtime),
-                (error: unknown) => unavailableViewHtml(error instanceof Error ? error.message : String(error))
-            );
+            // After a failed attempt, this starts the next one, as a prototype tool does.
+            const ready = preparation.ready();
 
-            return { contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: await page, _meta: { ui: { prefersBorder: true } } }] };
+            if (page?.of !== ready) {
+                page = {
+                    of: ready,
+                    html: ready.then(
+                        ({ runtime }) => viewHtml(runtime),
+                        (error: unknown) =>
+                            unavailableViewHtml(`${setupFailure(error)}\n\nOnce this is fixed, ask for the prototype again: the server then prepares the app again.`)
+                    )
+                };
+            }
+
+            return { contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: await page.html, _meta: { ui: { prefersBorder: true } } }] };
         }
     );
-    registerPrototypeTools(server, { ready: preparation.ready, catalogs: () => [...appCatalogs(), ...findCatalogs(appRoot).catalogs] });
+    registerPrototypeTools(server, { ready: () => preparation.ready(), catalogs: () => [...appCatalogs(), ...findCatalogs(appRoot).catalogs] });
     return server;
 }
 

@@ -24,8 +24,8 @@ export interface PrototypeView {
     /** Names the prototype within one run of the server: `p1`, `p2`, … The view hands it to `get_prototype_bundle`. */
     id: string;
     /**
-     * The run of the server the prototype is from. Ids start at `p1` in every run, so the view hands it to
-     * `get_prototype_bundle` with the id: a view of an earlier run then gets an error, not another prototype.
+     * The run of the server the prototype is from. Ids start at `p1` in every run, so `get_prototype_bundle` requires
+     * it with the id: a view of an earlier run, shown again after a restart, gets an error, not another prototype.
      */
     session: string;
     title: string;
