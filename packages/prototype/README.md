@@ -38,11 +38,11 @@ It needs Node.js ^22.22.3, ^24.15.0 or >= 26, and the app's own `node_modules`: 
 - Optionally, `ng-prism.prototype.ts` in the app's root with `providers`, `styles`, `scan` and `frame`, the page of the app that the designer takes as a frame for a prototype and what is redacted in it:
 
 ```ts
-import { provideRouter } from '@angular/router';
+import { provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import type { PrototypeConfig } from '@ng-prism/prototype';
 
 export default {
-    providers: [provideRouter([])],
+    providers: [provideRouter([], withDisabledInitialNavigation())],
     styles: ['src/styles.scss'],
     scan: { exclude: ['src/app/legacy/**'] }
 } satisfies PrototypeConfig;

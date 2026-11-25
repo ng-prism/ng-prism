@@ -8,11 +8,11 @@ The file is optional. When it exists, it is in the root of the app, the folder o
 
 ```typescript
 import { provideHttpClient } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import type { PrototypeConfig } from '@ng-prism/prototype';
 
 export default {
-    providers: [provideRouter([]), provideHttpClient()],
+    providers: [provideRouter([], withDisabledInitialNavigation()), provideHttpClient()],
     styles: ['src/styles.scss'],
     scan: { exclude: ['src/app/legacy/**'] }
 } satisfies PrototypeConfig;

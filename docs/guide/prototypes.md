@@ -131,6 +131,7 @@ Hand the code from the **Code** panel to a developer. It compiled with the app's
 
 - **Imports from a library** are as the library's catalog gives them, and work as they are.
 - **Imports of the app's components** use a path alias of the app's `tsconfig` (`@app/…`) or a path below its `baseUrl`, where the app has either, and those work as they are. Where it has neither, they are relative to `.ng-prism/prototype/work/`, the folder the prototypes live in, and have to be changed to the new place of the file.
+- **The class and its template** follow the app's conventions once they move: the prototype's `export default class` with its `proto-` selector becomes a named class with the app's prefix, and an app that keeps templates and styles in their own files moves them there.
 - **Mocks** stand for components that cannot be imported. A developer replaces them with the real thing or with what the app has.
 - **`export const providers`** in the code holds fakes for this one prototype, such as a service that answers with sample data. They are not meant for the app.
 
@@ -233,7 +234,7 @@ Do not give it the real backends. Fake what the screens need, as in this file, w
 
 ```typescript
 import { HttpResponse, type HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import { provideRouter, withDisabledInitialNavigation } from '@angular/router';
 import type { PrototypeConfig } from '@ng-prism/prototype';
 import { provideStore } from '@ngrx/store';
 import { provideTranslateService, TranslateLoader } from '@ngx-translate/core';
@@ -247,7 +248,7 @@ const fakeApi: HttpInterceptorFn = (request, next) =>
 
 export default {
     providers: [
-        provideRouter([]),
+        provideRouter([], withDisabledInitialNavigation()),
         provideTranslateService({
             lang: 'en',
             loader: { provide: TranslateLoader, useValue: { getTranslation: () => of(en) } }
@@ -262,7 +263,7 @@ export default {
 } satisfies PrototypeConfig;
 ```
 
-- **The router** gets no routes. A component with a `routerLink` or an injected `Router` then works, and the link goes nowhere.
+- **The router** gets no routes. A component with a `routerLink` or an injected `Router` then works, and the link goes nowhere. `withDisabledInitialNavigation()` skips the router's first navigation: the prototype runs in an `about:srcdoc` frame, whose path `srcdoc` no route matches, so without it every prototype logs Angular's `NG04002` error.
 - **ngx-translate** cannot load `assets/i18n/en.json` over HTTP, since a prototype has no network. The JSON is imported and handed over as the loader's answer, which needs `resolveJsonModule` in the app's `tsconfig`.
 - **The NgRx store** is the app's own reducers with a starting state. Leave effects out, so that nothing calls a server.
 - **The interceptor** answers the calls a screen makes with sample data. A call it does not know goes on and fails, since there is no network.
