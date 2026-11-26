@@ -10,7 +10,7 @@ import { prepareWorkDir, type WorkDir } from '../app/work-dir.js';
 import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
 import { createFrameBrowser, type FrameBrowser } from './browser.js';
 import { createFrameStore } from './frame-store.js';
-import { type LiftedPage, liftPageScript } from './lift-page.js';
+import { forgetIds, type LiftedPage, liftPageScript } from './lift-page.js';
 import type { LiftedFrame } from './lift.js';
 import type { FrameNode } from './structure.js';
 
@@ -90,6 +90,8 @@ describe('the frame browser', () => {
     let page: Page;
     const frames: LiftedFrame[] = [];
     let frame: LiftedFrame;
+    /** The answers to the requests for fonts under `/assets/held-fonts/`, which the server holds until a spec sends them. */
+    const heldFonts: (() => void)[] = [];
 
     /** Takes the page through the binding the guide bar calls, and waits for the frame. */
     async function take(): Promise<LiftedFrame> {
@@ -114,6 +116,10 @@ describe('the frame browser', () => {
                 send(response, 401, 'text/plain', 'Log in first');
             } else if (url.pathname.startsWith('/assets/fonts/')) {
                 if (!sendFont(response, url.pathname)) send(response, 404, 'text/plain', 'Not found');
+            } else if (url.pathname.startsWith('/assets/held-fonts/')) {
+                heldFonts.push(() => {
+                    if (!sendFont(response, url.pathname)) send(response, 404, 'text/plain', 'Not found');
+                });
             } else if (url.pathname.startsWith('/assets/') && TYPES[extname(url.pathname)] !== undefined) {
                 try {
                     send(response, 200, TYPES[extname(url.pathname)], readFileSync(join(FIXTURE, url.pathname.slice('/assets/'.length))));
@@ -222,9 +228,19 @@ describe('the frame browser', () => {
             // Not the weight of Fixture Sans that no text has, nor its range that no text is in, nor Remote Sans in italic.
             expect(faces).toHaveLength(2);
             expect(faces[0]).toMatch(/^@font-face \{ font-family: "Fixture Sans"; src: url\("data:font\/woff2;base64,[^"]+"\) format\("woff2"\); \}$/);
-            expect(faces[1]).toMatch(/^@font-face \{ font-family: "Remote Sans"; src: url\("data:font\/woff2;base64,[^"]+"\) format\("woff2"\); \}$/);
+            expect(faces[1]).toMatch(/^@font-face \{ font-family: "Remote Sans"; src: .*url\("data:font\/woff2;base64,[^"]+"\) format\("woff2"\).*; \}$/);
+            expect(faces.map((face) => face.split('url(').length - 1)).toEqual([1, 1]);
         }
         expect(frame.dropped).toEqual({ images: 1, fonts: 0 });
+    });
+
+    it('keeps the local() sources of a face where they are, around its one file', () => {
+        // Remote Sans lists a local font, its woff2 and ttf, and another local font.
+        for (const { css } of frame.widths) {
+            expect(css).toMatch(
+                /@font-face \{ font-family: "Remote Sans"; src: local\("Remote Sans Local"\), url\("data:font\/woff2;base64,[^"]+"\) format\("woff2"\), local\("Remote Sans Last"\); \}/
+            );
+        }
     });
 
     it('reads the stylesheet of another origin through the browser context', () => {
@@ -405,6 +421,50 @@ describe('the frame browser', () => {
         );
         // Refused before the page got its ids.
         expect(await page.locator('[data-ngp-id]').count()).toBe(0);
+    });
+
+    it('keeps a face that the page still loads when the lift stops waiting for the fonts', async () => {
+        /** The status of the face of Slow Sans in the page. */
+        const slowFace = (): Promise<string | undefined> =>
+            page.evaluate(() => {
+                let status: string | undefined;
+
+                document.fonts.forEach((face) => {
+                    if (face.family === 'Slow Sans') status = face.status;
+                });
+                return status;
+            });
+
+        // Text in a face whose file the server holds back: Chrome has started to load it, and does not finish.
+        await page.evaluate(() => {
+            const style = document.createElement('style');
+            const text = document.createElement('p');
+
+            style.id = 'slow-face';
+            style.textContent =
+                "@font-face { font-family: 'Slow Sans'; src: url('/assets/held-fonts/slow-sans.woff2') format('woff2'); } .slow { font-family: 'Slow Sans'; }";
+            text.className = 'slow';
+            text.textContent = 'Slow';
+            document.head.append(style);
+            document.body.append(text);
+        });
+        try {
+            for (const start = Date.now(); (await slowFace()) !== 'loading' && Date.now() - start < 5000;) await page.waitForTimeout(20);
+
+            const lifted = (await page.evaluate(
+                liftPageScript({ first: true, redact: REDACT, foreignSheets: {}, guideId: 'not-the-guide', idAttribute: 'data-ngp-id' })
+            )) as LiftedPage;
+
+            await page.evaluate(forgetIds, 'data-ngp-id');
+            expect(await slowFace()).toBe('loading');
+            expect(lifted.css).toMatch(/@font-face \{ font-family: "Slow Sans"; src: url\("__ngp_asset_\d+__"\) format\("woff2"\); \}/);
+        } finally {
+            for (const send of heldFonts.splice(0)) send();
+            await page.evaluate(() => {
+                document.getElementById('slow-face')?.remove();
+                document.querySelector('p.slow')?.remove();
+            });
+        }
     });
 
     it('closes', async () => {

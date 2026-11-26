@@ -53,9 +53,9 @@ export function liftPageScript(input: LiftPageInput): string {
  * 2. Collects the CSS that is used: style rules whose selector (without pseudo-classes and pseudo-elements) matches an
  *    element, `@media`, `@supports` and `@layer` with the rules of them that are used (a media query only if it
  *    matches at this width), `@keyframes` that the used rules name, `@property`, and the custom properties of `:root`
- *    as they are. Of the `@font-face` rules only the faces the page loaded (`document.fonts`, by family, style, weight,
- *    stretch and unicode-range) whose family the used rules name, each with its `local()` sources and the one file of
- *    its `src` that Chrome takes, the first in a format it knows. A stylesheet of another origin, which the page may not
+ *    as they are. Of the `@font-face` rules only the faces the page loaded or still loads (`document.fonts`, by family,
+ *    style, weight, stretch and unicode-range) whose family the used rules name, each with its `local()` sources and
+ *    the one file of its `src` that Chrome takes, the first in a format it knows. A stylesheet of another origin, which the page may not
  *    read, comes as text in `foreignSheets`. Every `url()` becomes absolute, and an image or font becomes a token of
  *    `assets`.
  * 3. Clones `body` into a document without a window (which loads nothing and runs nothing), and from the live elements
@@ -421,12 +421,13 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
 
     // Keyframes are used if the used rules name them, also through a custom property. A face is, if the page loaded it,
     // at this width or before, and the used rules name its family: a page may offer dozens of faces, each in several
-    // formats, and load a handful. The faces of a stylesheet of another origin are in `document.fonts` as well.
+    // formats, and load a handful. One it still loads when the wait for the fonts ends counts too, since Chrome loads
+    // only a face that text needs. The faces of a stylesheet of another origin are in `document.fonts` as well.
     const usedText = (rootProperties + rulesCss).toLowerCase();
     const loadedFaces: string[] = [];
 
     document.fonts.forEach((face) => {
-        if (face.status === 'loaded') loadedFaces.push(faceKey(face.family, face));
+        if (face.status === 'loaded' || face.status === 'loading') loadedFaces.push(faceKey(face.family, face));
     });
 
     const css =
