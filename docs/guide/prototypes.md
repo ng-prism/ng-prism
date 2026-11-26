@@ -147,7 +147,7 @@ A prototype can be shown inside a real page of the app, in place of a part of it
 4. Click **Take this page** in the bar at the top of the window. The bar says when the page is taken, and you can set up and take another one.
 5. Tell Claude that you took it.
 
-The server takes the page at the three widths of the view, 1280, 768 and 375 px, each in a window 800 px high, as a copy that does nothing: its HTML, the CSS it uses, and its images and fonts, without any of its scripts. Of the fonts, it keeps only those the page used, each with one file: of a font the app offers as woff2, woff and ttf, the woff2 that Chrome took. The frame is named after the component of the page's route: a page whose route shows `app-candidates-page` becomes **Candidates Page**, and a second one **Candidates Page 2**. Ask Claude which frames there are.
+The server takes the page at the three widths of the view, 1280, 768 and 375 px, each in a window 800 px high, as a copy that does nothing: its HTML, the CSS it uses, and its images and fonts, without any of its scripts. Of the fonts, it keeps only those the page used, each with one file: of a font the app offers as woff2, woff and ttf, the woff2 that Chrome took. Tablet and Mobile are taken by resizing the page in the window to 768 and 375 px, so what the app shows only at small widths, such as a notice that it is made for larger screens, is in those widths as it shows there. The frame is named after the component of the page's route: a page whose route shows `app-candidates-page` becomes **Candidates Page**, and a second one **Candidates Page 2**. Ask Claude which frames there are.
 
 ### Pick the area
 
@@ -161,7 +161,7 @@ You can also tell Claude in words which part you mean, such as "the list on the 
 
 ### Render a prototype into it
 
-Ask for a prototype in the frame: **"Render the new filter bar in the Candidates Page frame."** The view shows the page with the area emptied and the prototype in its place, live as always.
+Ask for a prototype in the frame: **"Render the new filter bar in the Candidates Page frame."** The view shows the page with the area emptied and the prototype in its place, live as always. The prototype gets the whole width of the area, also when the area lays out its children in a row or a grid.
 
 - **Frame** in the bar hides the page and shows the prototype alone, and shows the page again. The prototype keeps its state.
 - **Desktop, Tablet and Mobile** show the page as it was taken at that width, with the prototype in it. The stage is 800 px high at each width, the height of the window the page was taken in. A width whose page does not show the area, such as a sidebar that the narrow page hides, shows the prototype alone, and **Frame** is off there.
@@ -193,7 +193,7 @@ A frame is a copy, and some things do not survive it:
 
 - The server runs on your computer, in the checkout of the app. It talks to Claude Desktop over stdio. It reaches the network only through the Chrome window it opens for frames, which loads the app like any browser, and through which it fetches the stylesheets, images and fonts of a page you take.
 - Everything it writes goes to `.ng-prism/prototype/` in the app: the files of the prototypes, and a cache so that the next start is faster. `.ng-prism/` gets a `.gitignore` of its own, so none of it reaches the repository. Delete it when the server is not running, and the server builds it again.
-- Frames are in `.ng-prism/prototype/frames/`, a folder for each, with the page's HTML and CSS at each width and its structure. The Chrome window's profile, with your login to the app, is in `.ng-prism/prototype/browser/`. Delete a frame's folder to remove the frame, and the profile, while the server is not running, to log the window out.
+- Frames are in `.ng-prism/prototype/frames/`, a folder for each, with the page's HTML and CSS at each width and its structure. The Chrome window's profile is in `.ng-prism/prototype/browser/`. It holds your login to the app, and what Chrome keeps of any browsing: its cache of what the app loaded, which can hold the app's data, and the history of the pages you opened there, with their full addresses. The redaction does not reach them. Delete a frame's folder to remove the frame, and the profile, while the server is not running, to log the window out and remove its cache and history.
 - What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks, and of a frame its name and structure, see [What Claude sees of a frame](#what-claude-sees-of-a-frame). The compiled prototype, which can be megabytes, and the page of a frame go to the view and not to the model, and nothing of what the prototype shows is sent back.
 - The code of a prototype, which runs in one document with the page of a frame, cannot send anything off your machine: the stage loads nothing from an address, see [Limits](#limits).
 - A prototype lives in the chat. The server keeps the last 20 of a run in memory, and a view of an earlier run that asks for its prototype after a restart says to render it again.
