@@ -948,10 +948,13 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
         await visible(shown.stage.getByText('Clicks: 2'));
         await shown.page.waitForTimeout(200);
         expect(await shown.stage.locator('body').evaluate(() => location.hash)).toBe('');
-        // A link to an element of the stage's document jumps there, and the stage stays.
+        // A link to an element of the stage's document jumps there (link-guard.chromium.spec.ts), and the stage stays at
+        // its address: a router would take a new one for a navigation.
         await shown.stage.getByRole('link', { name: 'Down' }).click();
-        await until(async () => (await shown.stage.locator('body').evaluate(() => location.hash)) === '#below', 'the stage jumped to #below');
+        await shown.page.waitForTimeout(200);
+        expect(await shown.stage.locator('body').evaluate(() => location.href)).toBe('about:srcdoc');
         expect(await shown.stage.getByText('Clicks: 2').count()).toBe(1);
+        expect(shown.errors).toEqual([]);
         expect((await shown.violations()).filter((violation) => !violation.startsWith('font-src data'))).toEqual([]);
     });
 
