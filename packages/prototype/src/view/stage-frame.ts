@@ -89,9 +89,10 @@ const PLACE = [
  *   `events.picked`; `update({ area })` outlines another one, and `update({ scale })` keeps the outlines' size on the
  *   screen. Nothing is mounted.
  * - **A prototype in the frame:** the element of the area is emptied and `host` goes into it, for the prototype to be
- *   mounted there. An element that shows no HTML children (an image, a field, an `svg`) is replaced by a stand-in
- *   `div` with its id and classes, and with its box and its place in the layout once it has loaded, so that the page
- *   around it stays as it was. `update({ visible: false })` takes the page away and leaves `host` alone in `root`,
+ *   mounted there. `host` fills the content box of the area, whatever its layout: a block, a flex container in a row
+ *   or a column, inline or not, a grid (across all its columns and rows). An element that shows no HTML children (an
+ *   image, a field, an `svg`) is replaced by a stand-in `div` with its id and classes, and with its box and its place
+ *   in the layout once it has loaded, so that the page around it stays as it was. `update({ visible: false })` takes the page away and leaves `host` alone in `root`,
  *   and `true` puts it back into the area. Neither destroys the prototype, which keeps its state.
  *
  * `update({ page })` replaces the page with that of another width, and `host` moves into the new area as it is. A width
@@ -114,6 +115,12 @@ export function createStageFrame(root: HTMLElement, load: StageFrameLoad, events
     style.textContent = load.page.css;
     document.head.append(style, base);
     host.style.display = 'flow-root';
+    // As wide as the area's content box whatever the area's layout, as a block is in a block: an item of a flex container
+    // would be as wide as its content, an item of a grid one cell. Not wider either when its content is (`min-width`).
+    host.style.boxSizing = 'border-box';
+    host.style.width = '100%';
+    host.style.minWidth = '0';
+    host.style.gridArea = '1 / 1 / -1 / -1';
     place();
 
     /** The element of the area in the page, the page's root element included. */
