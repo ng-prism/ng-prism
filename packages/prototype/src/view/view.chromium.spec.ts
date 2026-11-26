@@ -265,7 +265,10 @@ const FAKE_HEIGHT = prototype(
     '}'
 );
 
-/** Links: one out of the stage, which the app counts, one to an element of the same document, and one the app cancels. */
+/**
+ * Links: one out of the stage, which the app counts, one to an element of the same document, below the screen, and one
+ * the app cancels.
+ */
 const LINKS = prototype(
     "import { Component, signal } from '@angular/core';",
     '',
@@ -275,6 +278,7 @@ const LINKS = prototype(
     '        <a href="https://example.com/away" (click)="clicks.set(clicks() + 1)">Away</a>',
     '        <a href="#below">Down</a>',
     '        <a href="#below" (click)="$event.preventDefault(); clicks.set(clicks() + 1)">Stay</a>',
+    '        <div style="height: 2000px"></div>',
     '        <p id="below">Clicks: {{ clicks() }}</p>',
     '    `',
     '})',
@@ -937,6 +941,10 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
     it('follows no link of a prototype out of the stage, and keeps a link within its document', async () => {
         const shown = await host.render({ title: 'Links', source: LINKS });
 
+        const below = shown.stage.locator('#below');
+        /** Whether the stage shows `#below`, which is a screen and more below the links: it scrolls inside the stage. */
+        const belowShown = (): Promise<boolean> => below.evaluate((element) => scrollY > 0 && element.getBoundingClientRect().bottom <= innerHeight);
+
         await visible(shown.stage.getByText('Clicks: 0'));
         await shown.stage.getByRole('link', { name: 'Away' }).click();
         // The app's own listener runs; the browser does not go to the address.
@@ -947,11 +955,11 @@ describe('the view of the prototypes in a host with the CSP of the spec', () => 
         await shown.stage.getByRole('link', { name: 'Stay' }).click();
         await visible(shown.stage.getByText('Clicks: 2'));
         await shown.page.waitForTimeout(200);
-        expect(await shown.stage.locator('body').evaluate(() => location.hash)).toBe('');
+        expect(await belowShown()).toBe(false);
         // A link to an element of the stage's document jumps there (link-guard.chromium.spec.ts), and the stage stays at
         // its address: a router would take a new one for a navigation.
         await shown.stage.getByRole('link', { name: 'Down' }).click();
-        await shown.page.waitForTimeout(200);
+        await until(belowShown, 'the stage scrolled to #below');
         expect(await shown.stage.locator('body').evaluate(() => location.href)).toBe('about:srcdoc');
         expect(await shown.stage.getByText('Clicks: 2').count()).toBe(1);
         expect(shown.errors).toEqual([]);
