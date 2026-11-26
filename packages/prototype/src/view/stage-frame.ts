@@ -92,8 +92,9 @@ const PLACE = [
  *   mounted there. `host` fills the content box of the area, whatever its layout: a block, a flex container in a row
  *   or a column, inline or not, a grid (across all its columns and rows). An element that shows no HTML children (an
  *   image, a field, an `svg`) is replaced by a stand-in `div` with its id and classes, and with its box and its place
- *   in the layout once it has loaded, so that the page around it stays as it was. `update({ visible: false })` takes the page away and leaves `host` alone in `root`,
- *   and `true` puts it back into the area. Neither destroys the prototype, which keeps its state.
+ *   in the layout once it has loaded, so that the page around it stays as it was. `update({ visible: false })` takes
+ *   the page away and leaves `host` alone in `root`, and `true` puts it back into the area. Neither destroys the
+ *   prototype, which keeps its state.
  *
  * `update({ page })` replaces the page with that of another width, and `host` moves into the new area as it is. A width
  * whose page has no element of the area, or does not show it (`display: none` there), shows the prototype alone, and
