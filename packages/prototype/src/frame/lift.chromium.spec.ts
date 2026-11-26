@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { extname, join } from 'node:path';
 import { build } from 'esbuild';
 import { type BrowserContext, chromium, type Page } from 'playwright';
+import { TEST_FONT_TYPES, testFont, type TestFontFormat } from '../__test-utils__/font.js';
 import { makeTempDir } from '../__test-utils__/tree.js';
 import { prepareWorkDir, type WorkDir } from '../app/work-dir.js';
 import type { PrototypeConfigStatic } from '../shared/prototype-config.types.js';
@@ -15,7 +16,7 @@ import type { FrameNode } from './structure.js';
 
 const FIXTURE = join(__dirname, '__fixtures__', 'page');
 
-const TYPES: Record<string, string> = { '.html': 'text/html', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES: Record<string, string> = { '.html': 'text/html', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 /** The cookie of the logged-in session: the server sends the logo only with it. */
 const SESSION = { name: 'session', value: 'fixture-session' };
@@ -31,6 +32,22 @@ async function serve(handle: (request: IncomingMessage, response: ServerResponse
 function send(response: ServerResponse, status: number, type: string, body: string | Buffer): void {
     response.writeHead(status, { 'content-type': type });
     response.end(body);
+}
+
+/**
+ * Sends the font a path names, `…/fixture-sans.woff2` a font of the family "Fixture Sans" as WOFF2, with CORS, which a
+ * font from another origin needs; `false` when the path names none.
+ */
+function sendFont(response: ServerResponse, pathname: string): boolean {
+    const [, name, format] = /\/([a-z-]+)\.(woff2|woff|ttf)$/.exec(pathname) ?? [];
+
+    if (name === undefined) return false;
+
+    const family = name.replace(/(^|-)([a-z])/g, (_match, dash: string, letter: string) => `${dash === '' ? '' : ' '}${letter.toUpperCase()}`);
+
+    response.writeHead(200, { 'content-type': TEST_FONT_TYPES[format as TestFontFormat], 'access-control-allow-origin': '*' });
+    response.end(testFont(family, format as TestFontFormat));
+    return true;
 }
 
 /** What the page shows of the logged-in app, which must reach neither the structure nor what is stored about the frame. */
@@ -84,9 +101,10 @@ describe('the frame browser', () => {
     }
 
     beforeAll(async () => {
-        remote = await serve((request, response) =>
-            request.url === '/remote.css' ? send(response, 200, 'text/css', readFileSync(join(FIXTURE, 'remote.css'))) : send(response, 404, 'text/plain', 'Not found')
-        );
+        remote = await serve((request, response) => {
+            if (request.url === '/remote.css') send(response, 200, 'text/css', readFileSync(join(FIXTURE, 'remote.css')));
+            else if (!sendFont(response, request.url ?? '')) send(response, 404, 'text/plain', 'Not found');
+        });
         app = await serve((request, response) => {
             const url = new URL(request.url ?? '/', 'http://localhost');
 
@@ -94,6 +112,8 @@ describe('the frame browser', () => {
                 send(response, 200, 'text/html', readFileSync(join(FIXTURE, 'index.html'), 'utf-8').replace('REMOTE_ORIGIN', remote.origin));
             } else if (url.pathname === '/assets/logo.png' && !(request.headers.cookie ?? '').includes(`${SESSION.name}=${SESSION.value}`)) {
                 send(response, 401, 'text/plain', 'Log in first');
+            } else if (url.pathname.startsWith('/assets/fonts/')) {
+                if (!sendFont(response, url.pathname)) send(response, 404, 'text/plain', 'Not found');
             } else if (url.pathname.startsWith('/assets/') && TYPES[extname(url.pathname)] !== undefined) {
                 try {
                     send(response, 200, TYPES[extname(url.pathname)], readFileSync(join(FIXTURE, url.pathname.slice('/assets/'.length))));
@@ -193,6 +213,18 @@ describe('the frame browser', () => {
         expect(css).not.toContain('never-used-anywhere');
         expect(css).not.toContain('never-run');
         expect(css).not.toContain('Unused Face');
+    });
+
+    it('keeps only the fonts the page loaded, from another origin too, each with the one file Chrome took of it', () => {
+        for (const { css } of frame.widths) {
+            const faces = css.match(/@font-face \{[^}]*\}/g) ?? [];
+
+            // Not the weight of Fixture Sans that no text has, nor its range that no text is in, nor Remote Sans in italic.
+            expect(faces).toHaveLength(2);
+            expect(faces[0]).toMatch(/^@font-face \{ font-family: "Fixture Sans"; src: url\("data:font\/woff2;base64,[^"]+"\) format\("woff2"\); \}$/);
+            expect(faces[1]).toMatch(/^@font-face \{ font-family: "Remote Sans"; src: url\("data:font\/woff2;base64,[^"]+"\) format\("woff2"\); \}$/);
+        }
+        expect(frame.dropped).toEqual({ images: 1, fonts: 0 });
     });
 
     it('reads the stylesheet of another origin through the browser context', () => {

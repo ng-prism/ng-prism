@@ -1,8 +1,26 @@
-/* The stylesheet of the fixture page that the lift spec takes (lift.chromium.spec.ts). */
+/* The stylesheet of the fixture page that the lift spec takes (lift.chromium.spec.ts), which serves the fonts. */
 
+/* The text of the page is in it. Chrome takes the first of its files that it can, the woff2. */
 @font-face {
     font-family: 'Fixture Sans';
-    src: url('fixture-sans.woff2') format('woff2');
+    src:
+        url('fonts/fixture-sans.woff2') format('woff2'),
+        url('fonts/fixture-sans.woff') format('woff'),
+        url('fonts/fixture-sans.ttf') format('truetype');
+}
+
+/* The family is used, but no text has this weight: the page does not load it. */
+@font-face {
+    font-family: 'Fixture Sans';
+    font-weight: 300;
+    src: url('fonts/fixture-sans-light.woff2') format('woff2');
+}
+
+/* The family and weight are used, but no text is in this range: the page does not load it. */
+@font-face {
+    font-family: 'Fixture Sans';
+    src: url('fonts/fixture-sans-cyrillic.woff2') format('woff2');
+    unicode-range: U+0400-04FF;
 }
 
 @font-face {

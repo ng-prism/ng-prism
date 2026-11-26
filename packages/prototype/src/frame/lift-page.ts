@@ -52,9 +52,12 @@ export function liftPageScript(input: LiftPageInput): string {
  *    structure.
  * 2. Collects the CSS that is used: style rules whose selector (without pseudo-classes and pseudo-elements) matches an
  *    element, `@media`, `@supports` and `@layer` with the rules of them that are used (a media query only if it
- *    matches at this width), `@font-face` and `@keyframes` that the used rules name, `@property`, and the custom
- *    properties of `:root` as they are. A stylesheet of another origin, which the page may not read, comes as text in
- *    `foreignSheets`. Every `url()` becomes absolute, and an image or font becomes a token of `assets`.
+ *    matches at this width), `@keyframes` that the used rules name, `@property`, and the custom properties of `:root`
+ *    as they are. Of the `@font-face` rules only the faces the page loaded (`document.fonts`, by family, style, weight,
+ *    stretch and unicode-range) whose family the used rules name, each with its `local()` sources and the one file of
+ *    its `src` that Chrome takes, the first in a format it knows. A stylesheet of another origin, which the page may not
+ *    read, comes as text in `foreignSheets`. Every `url()` becomes absolute, and an image or font becomes a token of
+ *    `assets`.
  * 3. Clones `body` into a document without a window (which loads nothing and runs nothing), and from the live elements
  *    puts what the designer typed and picked into attributes (no password), the current source into each image, and an
  *    empty box of the same size in place of an `iframe`, `canvas`, `video`, `embed` or `object`. Leaves out scripts,
@@ -75,6 +78,8 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
     const PLACEHOLDERS = ['iframe', 'canvas', 'video', 'embed', 'object'];
     const REDACTED_ATTRIBUTES = ['alt', 'title', 'placeholder', 'value', 'aria-label', 'aria-description', 'aria-valuetext'];
     const URL_FUNCTION = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)"'\s]*))\s*\)/gi;
+    /** The formats of a font file that Chrome takes, as `format()` names them. */
+    const FONT_FORMATS = /^(?:woff2|woff|truetype|opentype|collection)(?:-variations)?$/i;
     const SVG = 'http://www.w3.org/2000/svg';
 
     const patterns = input.redact.filter((rule) => 'pattern' in rule);
@@ -232,9 +237,98 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
         return used;
     }
 
-    // Kept only if the used rules name them: their URLs become assets once that is known, so that no unused font is fetched.
-    const fontFaces: { family: string; text: string; base: string }[] = [];
+    // Kept only if the page loaded them, and keyframes only if the used rules name them: the URLs of a face become assets
+    // once that is known, so that no unused font is fetched.
+    const fontFaces: { family: string; face: string; text: string; base: string }[] = [];
     const keyframes: { name: string; text: string }[] = [];
+
+    /** A family name as the browser compares it: `"Source Sans Pro"` is `source sans pro`. */
+    function familyName(value: string): string {
+        return value
+            .trim()
+            .replace(/^["']|["']$/g, '')
+            .toLowerCase();
+    }
+
+    /**
+     * What tells a face from the other faces of `family`: its style, weight, stretch and unicode-range as the browser
+     * writes them in a `FontFace`, a face of `document.fonts` and one made from the descriptors of a rule alike.
+     */
+    function faceKey(family: string, face: FontFace): string {
+        return [familyName(family), face.style, face.weight, face.stretch, face.unicodeRange].join('|');
+    }
+
+    /** The face of an `@font-face` rule, through a `FontFace` of its descriptors, which loads nothing. */
+    function ruleFaceKey(family: string, descriptors: CSSStyleDeclaration): string {
+        const given: FontFaceDescriptors = {};
+        const style = descriptors.getPropertyValue('font-style');
+        const weight = descriptors.getPropertyValue('font-weight');
+        const stretch = descriptors.getPropertyValue('font-stretch');
+        const unicodeRange = descriptors.getPropertyValue('unicode-range');
+
+        // One that is not given stays the default: an empty one would not parse.
+        if (style !== '') given.style = style;
+        if (weight !== '') given.weight = weight;
+        if (stretch !== '') given.stretch = stretch;
+        if (unicodeRange !== '') given.unicodeRange = unicodeRange;
+        return faceKey(family, new FontFace('ngp', 'local("ngp")', given));
+    }
+
+    /** The entries of a comma-separated list, such as the sources of `src`, with the commas inside quotes and brackets. */
+    function listEntries(value: string): string[] {
+        const entries: string[] = [];
+        let depth = 0;
+        let quote = '';
+        let start = 0;
+
+        for (let at = 0; at < value.length; at += 1) {
+            const char = value.charAt(at);
+
+            if (char === '\\') at += 1;
+            else if (quote !== '') quote = char === quote ? '' : quote;
+            else if (char === '"' || char === "'") quote = char;
+            else if (char === '(') depth += 1;
+            else if (char === ')') depth -= 1;
+            else if (char === ',' && depth === 0) {
+                entries.push(value.slice(start, at).trim());
+                start = at + 1;
+            }
+        }
+        entries.push(value.slice(start).trim());
+        return entries.filter((entry) => entry !== '');
+    }
+
+    /**
+     * The `src` of a face as Chrome uses it: its `local()` sources, and of its files only the first in a format Chrome
+     * takes (or of no `format()`), which is the one it loads; a face lists the same font as woff2, woff and ttf.
+     */
+    function takenSources(src: string): string {
+        const kept: string[] = [];
+        let file = false;
+
+        for (const entry of listEntries(src)) {
+            const format = /format\(\s*["']?([\w-]+)["']?\s*\)/i.exec(entry.replace(URL_FUNCTION, ''));
+
+            if (/^local\(/i.test(entry)) kept.push(entry);
+            else if (!file && (format === null || FONT_FORMATS.test(format[1]))) {
+                kept.push(entry);
+                file = true;
+            }
+        }
+        return kept.join(', ');
+    }
+
+    /** An `@font-face` rule with its descriptors as they are, and its `src` as Chrome uses it. */
+    function fontFaceText(descriptors: CSSStyleDeclaration): string {
+        let text = '';
+
+        for (const name of Array.from(descriptors)) {
+            const value = descriptors.getPropertyValue(name);
+
+            text += `${name}: ${name === 'src' ? takenSources(value) : value}; `;
+        }
+        return `@font-face { ${text}}`;
+    }
 
     function matches(media: string): boolean {
         return media === '' || matchMedia(media).matches;
@@ -290,12 +384,9 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
 
                 if (inner !== '') out += `@supports ${rule.conditionText}{${inner}}`;
             } else if (rule instanceof CSSFontFaceRule) {
-                const family = rule.style
-                    .getPropertyValue('font-family')
-                    .trim()
-                    .replace(/^["']|["']$/g, '');
+                const family = familyName(rule.style.getPropertyValue('font-family'));
 
-                fontFaces.push({ family: family.toLowerCase(), text: rule.cssText, base });
+                fontFaces.push({ family, face: ruleFaceKey(family, rule.style), text: fontFaceText(rule.style), base });
             } else if (rule instanceof CSSKeyframesRule) {
                 keyframes.push({ name: rule.name.toLowerCase(), text: rule.cssText });
             } else if (rule instanceof CSSLayerStatementRule || rule instanceof CSSPropertyRule) {
@@ -328,11 +419,19 @@ export async function liftPage(input: LiftPageInput, describe: typeof describeSt
     }
     rootProperties = rootProperties === '' ? '' : rewriteUrls(`:root { ${rootProperties}}`, document.baseURI, 'image');
 
-    // A font or keyframes is used if the used rules name it, also through a custom property.
+    // Keyframes are used if the used rules name them, also through a custom property. A face is, if the page loaded it,
+    // at this width or before, and the used rules name its family: a page may offer dozens of faces, each in several
+    // formats, and load a handful. The faces of a stylesheet of another origin are in `document.fonts` as well.
     const usedText = (rootProperties + rulesCss).toLowerCase();
+    const loadedFaces: string[] = [];
+
+    document.fonts.forEach((face) => {
+        if (face.status === 'loaded') loadedFaces.push(faceKey(face.family, face));
+    });
+
     const css =
         fontFaces
-            .filter(({ family }) => family !== '' && usedText.indexOf(family) !== -1)
+            .filter(({ family, face }) => family !== '' && usedText.indexOf(family) !== -1 && loadedFaces.indexOf(face) !== -1)
             .map(({ text, base }) => rewriteUrls(text, base, 'font'))
             .join('') +
         keyframes

@@ -77,12 +77,13 @@ describe('inlineFrameAssets', () => {
         expect(dropped).toEqual({ images: 2, fonts: 0 });
     });
 
-    it('takes the heaviest images out of a width over the budget until it fits, and leaves the fonts', async () => {
+    /** A width with a small image, an avatar twice and a font of `fontSize` bytes, and a narrow one with the small image. */
+    function heavyWidths(fontSize: number): { lifted: LiftedWidth[]; fetchAsset: FetchAsset } {
         const lifted: LiftedWidth[] = [
             {
                 width: 1280,
                 html: '<img src="__ngp_asset_0__"><img src="__ngp_asset_1__"><img src="__ngp_asset_1__">',
-                css: '@font-face { src: url("__ngp_asset_2__"); }',
+                css: '@font-face { src: url("__ngp_asset_2__") format("woff2"); }',
                 assets: [
                     { url: 'https://app.example.com/small.png', kind: 'image' },
                     { url: 'https://app.example.com/avatar.png', kind: 'image' },
@@ -94,16 +95,34 @@ describe('inlineFrameAssets', () => {
         const { fetchAsset } = fetcher({
             'https://app.example.com/small.png': png(300),
             'https://app.example.com/avatar.png': png(400),
-            'https://app.example.com/font.woff2': { body: Buffer.alloc(900, 1), contentType: 'font/woff2' }
+            'https://app.example.com/font.woff2': { body: Buffer.alloc(fontSize, 1), contentType: 'font/woff2' }
         });
 
-        const { widths, dropped } = await inlineFrameAssets(lifted, fetchAsset, 2500);
+        return { lifted, fetchAsset };
+    }
 
-        // The avatar, twice in the html, weighs the most: without it the width fits.
+    it('takes the heaviest asset out of a width over the budget until it fits: an image that the width holds twice weighs twice', async () => {
+        const { lifted, fetchAsset } = heavyWidths(600);
+
+        const { widths, dropped } = await inlineFrameAssets(lifted, fetchAsset, 2000);
+
+        // The avatar, twice in the html, weighs more than the font: without it the width fits.
         expect(widths[0].html).toMatch(/^<img src="data:image\/png;base64,[^"]+"><img src="data:image\/svg\+xml,[^"]+"><img src="data:image\/svg\+xml,[^"]+">$/);
         expect(widths[0].css).toContain('data:font/woff2;base64,');
-        expect(widths[0].bytes).toBeLessThanOrEqual(2500);
+        expect(widths[0].bytes).toBeLessThanOrEqual(2000);
         expect(widths[1].html).toMatch(/^<img src="data:image\/png;base64,/);
         expect(dropped).toEqual({ images: 1, fonts: 0 });
+    });
+
+    it('takes a font out of a width over the budget as it takes an image, when it is the heaviest', async () => {
+        const { lifted, fetchAsset } = heavyWidths(1500);
+
+        const { widths, dropped } = await inlineFrameAssets(lifted, fetchAsset, 2000);
+
+        // The font weighs more than the avatar twice: without it the width fits, with every image.
+        expect(widths[0].css).toBe('@font-face { src: none format("woff2"); }');
+        expect(widths[0].html).toMatch(/^(<img src="data:image\/png;base64,[^"]+">){3}$/);
+        expect(widths[0].bytes).toBeLessThanOrEqual(2000);
+        expect(dropped).toEqual({ images: 0, fonts: 1 });
     });
 });

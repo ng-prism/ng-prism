@@ -1,6 +1,19 @@
 /* Served from another origin without CORS, so that the page cannot read its rules (lift.chromium.spec.ts). */
 
+@font-face {
+    font-family: 'Remote Sans';
+    src: url('remote-sans.woff2') format('woff2');
+}
+
+/* No text of the page is italic: the page does not load it. */
+@font-face {
+    font-family: 'Remote Sans';
+    font-style: italic;
+    src: url('remote-sans-italic.woff2') format('woff2');
+}
+
 .remote-badge {
+    font-family: 'Remote Sans', sans-serif;
     color: rgb(1 2 3);
 }
 

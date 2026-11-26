@@ -2,7 +2,7 @@ import type { APIRequestContext } from 'playwright-core';
 import { ASSET_LIMITS, assetMediaType, type DroppedAssets } from '../compile/inline-assets.js';
 import type { PageAsset } from './lift-page.js';
 
-/** The most one width of a frame may weigh, HTML and CSS together, in bytes: above it, images are left out. */
+/** The most one width of a frame may weigh, HTML and CSS together, in bytes: above it, images and fonts are left out. */
 export const FRAME_BUDGET = 6 * 1024 * 1024;
 
 /** What stands in for an image that is left out: a grey box that takes the size of the image's element. */
@@ -59,8 +59,9 @@ const HTML_URL_TOKEN = /url\((?:&quot;|["'])?__ngp_asset_(\d+)__(?:&quot;|["'])?
 /**
  * Puts the images and fonts of the lifted widths into them as `data:` URLs, each fetched once with `fetchAsset`:
  * one larger than its {@link ASSET_LIMITS}, one that cannot be fetched or is no image or font (the login page a
- * server sends in its place, say) is left out. A width that weighs more than `budget` then loses its images, the
- * heaviest first, until it fits. A `url()` of an asset that is left out becomes `none`, an image's `src` a grey box.
+ * server sends in its place, say) is left out. A width that weighs more than `budget` then loses its images and
+ * fonts alike, the heaviest first, until it fits. A `url()` of an asset that is left out becomes `none` (a font face
+ * without it is not used, and its text shows in the next font of its `font-family`), an image's `src` a grey box.
  *
  * `dropped` counts the images and fonts left out, each once, whatever the widths.
  */
@@ -92,17 +93,17 @@ export async function inlineFrameAssets(lifted: LiftedWidth[], fetchAsset: Fetch
         let result = substitute(width, (index) => (excluded.has(index) ? undefined : included(index)));
 
         if (result.bytes > budget) {
-            // The heaviest images first: their data URL, as often as the width holds it.
-            const images = width.assets
+            // The heaviest images and fonts first: their data URL, as often as the width holds it.
+            const heaviest = width.assets
                 .map((asset, index) => ({ asset, index, weight: (included(index)?.length ?? 0) * occurrences(width, index) }))
-                .filter(({ asset, weight }) => asset.kind === 'image' && weight > 0)
+                .filter(({ weight }) => weight > 0)
                 .sort((a, b) => b.weight - a.weight);
             let bytes = result.bytes;
 
-            for (const { asset, index, weight } of images) {
+            for (const { asset, index, weight } of heaviest) {
                 if (bytes <= budget) break;
                 excluded.add(index);
-                leftOut.image.add(asset.url);
+                leftOut[asset.kind].add(asset.url);
                 bytes -= weight;
             }
             result = substitute(width, (index) => (excluded.has(index) ? undefined : included(index)));

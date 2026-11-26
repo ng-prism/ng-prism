@@ -147,7 +147,7 @@ A prototype can be shown inside a real page of the app, in place of a part of it
 4. Click **Take this page** in the bar at the top of the window. The bar says when the page is taken, and you can set up and take another one.
 5. Tell Claude that you took it.
 
-The server takes the page at the three widths of the view, 1280, 768 and 375 px, each in a window 800 px high, as a copy that does nothing: its HTML, the CSS it uses, and its images and fonts, without any of its scripts. The frame is named after the component of the page's route: a page whose route shows `app-candidates-page` becomes **Candidates Page**, and a second one **Candidates Page 2**. Ask Claude which frames there are.
+The server takes the page at the three widths of the view, 1280, 768 and 375 px, each in a window 800 px high, as a copy that does nothing: its HTML, the CSS it uses, and its images and fonts, without any of its scripts. Of the fonts, it keeps only those the page used, each with one file: of a font the app offers as woff2, woff and ttf, the woff2 that Chrome took. The frame is named after the component of the page's route: a page whose route shows `app-candidates-page` becomes **Candidates Page**, and a second one **Candidates Page 2**. Ask Claude which frames there are.
 
 ### Pick the area
 
@@ -181,7 +181,7 @@ A frame is a copy, and some things do not survive it:
 
 - **Content in a shadow DOM**, which some web components keep their content in, is not taken: such a component stays empty. Angular components are not affected, unless they use `ViewEncapsulation.ShadowDom`.
 - **Images from `blob:` addresses** and **icons from an external SVG sprite** (`<use href="/sprite.svg#check">`) are missing. Icon fonts and inline SVG work.
-- **Large images and fonts** are left out: an image over 256 KiB, a font over 512 KiB, and the largest images of a width that weighs more than 6 MiB. An image shows as a grey box, and text without its font in a system font.
+- **Large images and fonts** are left out: an image over 256 KiB, a font over 512 KiB, and of a width that weighs more than 6 MiB its largest images and fonts, until it fits. An image shows as a grey box, and text without its font in the next font of its `font-family`, or a system font.
 - **`@import` inside a stylesheet from another domain** is not followed.
 - **A menu that only opens on hover**, in CSS alone, closes when you move the pointer to the bar to take the page. Open it with a click if it has one.
 - **An `iframe`, `canvas`, `video`, `embed` or `object`** is an empty box of its size.
