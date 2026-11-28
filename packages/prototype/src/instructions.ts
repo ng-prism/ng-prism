@@ -17,7 +17,7 @@ export const DESIGN_GUIDANCE = [
     '4. Fix what you see, the errors in the stage (for a refused request, fake its data) and the hints that fit, and preview again: at most three previews per version.',
     '5. Show the version you are happy with: call `render_prototype` once.',
     'Without a browser, `preview_prototype` says so: show the prototype with `render_prototype` directly, and apply the hints of `render_prototype` with the next change the designer asks for.',
-    'The picture shows the prototype alone, as it starts, before a request faked with a timer answers: unless the loading state is what you check, start with the data or fake the request with a delay of 0. For a frame, preview at the width of its area from `get_frame_structure` (320 px or wider). When a state that matters is not in the picture, such as the empty or the filtered list, preview the prototype starting in that state.',
+    'The picture shows the prototype alone, as it starts, before a request faked with a timer answers: unless the loading state is what you check, start with the data or fake the request with a delay of 0. Do not give the prototype the height of the viewport (`100vh`), or the picture stops at the screen. For a frame, preview at the width of its area from `get_frame_structure` (320 px or wider). When a state that matters is not in the picture, such as the empty or the filtered list, preview the prototype starting in that state; that preview counts toward the three.',
     '',
     'Design: the designer judges your first version as a finished design, not as a wireframe.',
     '- Before you write, decide who uses the screen and the one or two questions it answers for them. Order and weight everything by that.',

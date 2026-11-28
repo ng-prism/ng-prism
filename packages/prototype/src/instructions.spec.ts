@@ -57,4 +57,12 @@ describe('DESIGN_GUIDANCE', () => {
         expect(flow).toMatch(/`render_prototype` once/);
         expect(flow).toMatch(/Without a browser.*`render_prototype` directly/);
     });
+
+    it('counts the preview of a state toward the three previews', () => {
+        expect(DESIGN_GUIDANCE).toMatch(/starting in that state[^.]*counts toward the three/);
+    });
+
+    it('keeps the prototype from taking the height of the viewport, where the picture stops', () => {
+        expect(DESIGN_GUIDANCE).toMatch(/Do not give the prototype the height of the viewport \(`100vh`\)[^.]*picture stops at the screen/);
+    });
 });
