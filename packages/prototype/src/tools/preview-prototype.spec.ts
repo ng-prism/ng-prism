@@ -12,6 +12,7 @@ import { DESIGN_GUIDANCE } from '../instructions.js';
 import type { Prepared } from '../prepare.js';
 import { MissingBrowserError, type PreviewBrowser } from '../preview/preview-browser.js';
 import { type PreviewImage, renderPreview, UnresponsiveStageError } from '../preview/render-preview.js';
+import { createSaidOnce } from './compile-steps.js';
 import { PREVIEW_DEADLINE_MS, registerPreviewTool } from './preview-prototype.js';
 import { registerPrototypeTools } from './render-prototype.js';
 
@@ -41,6 +42,19 @@ const source = [
     ''
 ].join('\n');
 
+/** A prototype with styles. */
+const styledSource = [
+    "import { Component } from '@angular/core';",
+    '',
+    '@Component({',
+    "    selector: 'proto-jobs',",
+    '    template: \'<h1 class="title">Jobs</h1>\',',
+    "    styles: '.title { margin: 0; }'",
+    '})',
+    'export default class Prototype {}',
+    ''
+].join('\n');
+
 /** A violation of the stage's policy, as Chrome logs it: a prototype that asked the network for something. */
 const VIOLATION = "Refused to connect to 'https://api.example.com/jobs' because it violates the following Content Security Policy directive: \"connect-src 'none'\".";
 
@@ -49,14 +63,23 @@ function picture(image: Partial<PreviewImage> = {}): PreviewImage {
     return { png: PIXEL, width: 1280, height: 800, contentHeight: 800, cut: false, errors: [], ...image };
 }
 
-/** The app as far as the tools use it, with a compiler that answers `compiled` (by default a bundle that names its id) and keeps the ids it compiled. */
-function fakeApp(compiled?: (id: string) => CompileResult): { prepared: Prepared; ids: string[] } {
+/** What the fake app warns about its setup, and the language of a prototype's styles in it (the app's inline styles are CSS). */
+interface FakeSetup {
+    warnings?: string[];
+    prototypeStyleLanguage?: 'css' | 'scss';
+}
+
+/**
+ * The app as far as the tools use it, with a compiler that answers `compiled` (by default a bundle that names its id) and
+ * keeps the ids it compiled.
+ */
+function fakeApp(compiled?: (id: string) => CompileResult, { warnings = [], prototypeStyleLanguage = 'css' }: FakeSetup = {}): { prepared: Prepared; ids: string[] } {
     const ids: string[] = [];
     const prepared = {
-        project: { inlineStyleLanguage: 'css', prototypeStyleLanguage: 'css' },
+        project: { inlineStyleLanguage: 'css', prototypeStyleLanguage },
         toolchain: { ts },
         runtime: { js: 'window.__prism = {};', css: 'body { margin: 0; }' },
-        warnings: [],
+        warnings,
         compiler: {
             compile: async ({ id }: { id: string }): Promise<CompileResult> => {
                 ids.push(id);
@@ -112,15 +135,24 @@ interface ServeOptions {
     ready?: () => Promise<Prepared>;
     browser?: PreviewBrowser;
     deadlineMs?: number;
+    /** Whether the two tools share what they said once, as in server.ts (the default), or each keeps its own. */
+    shareSaidOnce?: boolean;
 }
 
 /** A server with the prototype tools and the preview, on `app`, and a client of a chat that shows MCP Apps. */
-async function serve({ app = fakeApp(), ready = async () => app.prepared, browser = fakeBrowser().browser, deadlineMs }: ServeOptions = {}): Promise<Client> {
+async function serve({
+    app = fakeApp(),
+    ready = async () => app.prepared,
+    browser = fakeBrowser().browser,
+    deadlineMs,
+    shareSaidOnce = true
+}: ServeOptions = {}): Promise<Client> {
     const server = createServer({ root, version: '0.0.0-test', name: 'ng-prism-prototype' });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const tools = { ready, catalogs: () => [], ...(shareSaidOnce && { saidOnce: createSaidOnce() }) };
 
-    registerPrototypeTools(server, { ready, catalogs: () => [] });
-    registerPreviewTool(server, { ready, catalogs: () => [], browser, ...(deadlineMs !== undefined && { deadlineMs }) });
+    registerPrototypeTools(server, tools);
+    registerPreviewTool(server, { ...tools, browser, ...(deadlineMs !== undefined && { deadlineMs }) });
     await server.connect(serverTransport);
 
     const client = new Client({ name: 'test', version: '1.0.0' }, { capabilities: MCP_APPS });
@@ -396,5 +428,51 @@ describe('preview_prototype', () => {
         await client.callTool({ name: 'preview_prototype', arguments: { source } });
         await client.close();
         await expect(fake.closed).resolves.toBeUndefined();
+    });
+});
+
+describe('preview_prototype and render_prototype', () => {
+    const warnings = ['The entry point fixture-lib/charts is left out of the prototypes: it imports chart.js, which the app does not install.'];
+    const said = {
+        warnings: `Warnings about the setup of the app (said once):\n- ${warnings[0]}`,
+        movedStyles: "The styles are SCSS, like this app's component stylesheets."
+    };
+    const app = (): { prepared: Prepared } => fakeApp(undefined, { warnings, prototypeStyleLanguage: 'scss' });
+
+    async function previewThenRender(client: Client): Promise<{ preview: ToolResult; rendered: string }> {
+        const preview = await client.callTool({ name: 'preview_prototype', arguments: { source: styledSource } });
+
+        return { preview, rendered: textOf(await client.callTool({ name: 'render_prototype', arguments: { source: styledSource } })) };
+    }
+
+    it('do not say again in a render what a preview before it said once: the setup warnings and where the styles go', async () => {
+        const { preview, rendered } = await previewThenRender(await serve({ app: app() }));
+
+        expect(textBesidePicture(preview)).toContain(said.warnings);
+        expect(textBesidePicture(preview)).toContain(said.movedStyles);
+        expect(rendered).not.toContain('Warnings about the setup');
+        expect(rendered).not.toContain(said.movedStyles);
+    });
+
+    it('leave what is said once to the render when a preview ends without a picture', async () => {
+        const missing = await previewThenRender(await serve({ app: app(), browser: fakeBrowser(new MissingBrowserError()).browser }));
+
+        render.mockRejectedValueOnce(new UnresponsiveStageError('15', []));
+
+        const stuck = await previewThenRender(await serve({ app: app() }));
+
+        for (const { preview, rendered } of [missing, stuck]) {
+            expect(textOf(preview)).not.toContain('Warnings about the setup');
+            expect(rendered).toContain(said.warnings);
+            expect(rendered).toContain(said.movedStyles);
+        }
+    });
+
+    it('each say it once when they do not share what they said, as render_prototype does on its own', async () => {
+        const { preview, rendered } = await previewThenRender(await serve({ app: app(), shareSaidOnce: false }));
+
+        expect(textBesidePicture(preview)).toContain(said.warnings);
+        expect(rendered).toContain(said.warnings);
+        expect(rendered).toContain(said.movedStyles);
     });
 });

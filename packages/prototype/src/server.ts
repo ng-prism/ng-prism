@@ -3,6 +3,7 @@ import { createServer, type DiscoveredCatalog, findCatalogs } from '@ng-prism/mc
 import { type AngularProject, PrototypeSetupError, readAngularProject } from './app/angular-project.js';
 import { prototypeInstructions } from './instructions.js';
 import { prepare, type Prepared, preparing, setupFailure } from './prepare.js';
+import { createSaidOnce } from './tools/compile-steps.js';
 import { registerFrameTools } from './tools/frame-tools.js';
 import { registerPreviewTool } from './tools/preview-prototype.js';
 import { registerPrototypeTools } from './tools/render-prototype.js';
@@ -76,7 +77,8 @@ export async function createPrototypeServer({ root, project, version }: Prototyp
             return { contents: [{ uri: VIEW_URI, mimeType: VIEW_MIME, text: await page.html, _meta: { ui: { prefersBorder: true } } }] };
         }
     );
-    const tools = { ready: () => preparation.ready(), catalogs: () => [...appCatalogs(), ...findCatalogs(appRoot).catalogs] };
+    // The two tools share what they say once: a render after previews does not repeat what the model read in them.
+    const tools = { ready: () => preparation.ready(), catalogs: () => [...appCatalogs(), ...findCatalogs(appRoot).catalogs], saidOnce: createSaidOnce() };
 
     registerPrototypeTools(server, tools);
     registerPreviewTool(server, tools);

@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { createFixtureWorkspace, type FixtureWorkspace } from '../__test-utils__/fixture-workspace.js';
 import { nonWhitePixels, pngSize } from '../__test-utils__/png.js';
 import { prepare, preparing } from '../prepare.js';
-import { createPreviewBrowser } from '../preview/preview-browser.js';
+import { createPreviewBrowser, type PreviewBrowser } from '../preview/preview-browser.js';
 import { registerPreviewTool } from './preview-prototype.js';
 
 type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
@@ -31,6 +31,7 @@ function prototype(onCreate = ''): string {
 describe('preview_prototype in Chromium', () => {
     let fixture: FixtureWorkspace;
     let client: Client;
+    let browser: PreviewBrowser;
 
     beforeAll(async () => {
         fixture = await createFixtureWorkspace();
@@ -41,18 +42,16 @@ describe('preview_prototype in Chromium', () => {
         const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 
         // Playwright's Chromium, as everywhere in these specs; the default launch tries the installed Chrome first.
-        registerPreviewTool(server, {
-            ready: () => preparation.ready(),
-            catalogs: () => findCatalogs(root).catalogs,
-            browser: createPreviewBrowser({ launch: () => chromium.launch() })
-        });
+        browser = createPreviewBrowser({ launch: () => chromium.launch() });
+        registerPreviewTool(server, { ready: () => preparation.ready(), catalogs: () => findCatalogs(root).catalogs, browser });
         await server.connect(serverTransport);
         client = new Client({ name: 'test', version: '1.0.0' });
         await client.connect(clientTransport);
     }, 180_000);
 
     afterAll(async () => {
-        // Closes the browser of the previews with the server.
+        // First, and awaited: the server's close only starts closing the browser, and a second close returns at once.
+        await browser?.close();
         await client?.close();
         fixture?.cleanup();
     });

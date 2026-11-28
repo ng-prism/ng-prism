@@ -17,6 +17,23 @@ export interface PrototypeToolsInput {
     ready: () => Promise<Prepared>;
     /** The catalogs that the hints compare a prototype with: the app's and those of the libraries, as the catalog tools see them. */
     catalogs: () => DiscoveredCatalog[];
+    /** What the results say once, shared by the tools that are given the same (see `createSaidOnce`); by default one of the tool's own. */
+    saidOnce?: SaidOnce;
+}
+
+/**
+ * What the results of the prototype tools say once: the warnings about the setup and where the styles go. Tools given
+ * the same one say these once between them, so that `render_prototype` does not repeat what a preview before it said.
+ */
+export interface SaidOnce {
+    /** The warnings about the setup, for the first result of a compile only: the model need not read them twice. */
+    setupWarnings(prepared: Prepared): string[];
+    /**
+     * Where the styles go when the code moves into the app, for the first prototype with styles: said when the prototype
+     * writes them in SCSS or Sass while the inline styles of the app's components are plain CSS (see
+     * `AngularProject.prototypeStyleLanguage`).
+     */
+    movedStyles(prepared: Prepared, styles: string[]): string[];
 }
 
 /** A prototype that compiled, and what the model reads about it. */
@@ -49,36 +66,36 @@ export interface CompileSteps {
     compile(prepared: Prepared, request: { id: string; source: string }): Promise<Step<{ prototype: CompiledPrototype }>>;
 }
 
-/**
- * What `render_prototype` and `preview_prototype` share: waiting for the prepared app, the compile with its errors, and
- * the hints and mocks of a prototype that compiled. Each tool has steps of its own, so that the warnings about the setup
- * and where the styles go are said once in the results of each.
- */
-export function createCompileSteps({ ready, catalogs }: PrototypeToolsInput): CompileSteps {
+/** A {@link SaidOnce} that has said nothing yet. */
+export function createSaidOnce(): SaidOnce {
     let setupWarnings: string[] | undefined;
     let movedStylesSaid = false;
 
-    /** The warnings about the setup, for the first result of a compile only: the model need not read them twice. */
-    function warningsOnce(prepared: Prepared): string[] {
-        if (setupWarnings !== undefined) return [];
-        setupWarnings = prepared.warnings;
-        return setupWarnings;
-    }
+    return {
+        setupWarnings(prepared) {
+            if (setupWarnings !== undefined) return [];
+            setupWarnings = prepared.warnings;
+            return setupWarnings;
+        },
+        movedStyles({ project }, styles) {
+            const { inlineStyleLanguage, prototypeStyleLanguage } = project;
 
-    /**
-     * Where the styles go when the code moves into the app, for the first prototype with styles: said when the prototype
-     * writes them in SCSS or Sass while the inline styles of the app's components are plain CSS (see
-     * `AngularProject.prototypeStyleLanguage`).
-     */
-    function movedStylesOnce({ project }: Prepared, styles: string[]): string[] {
-        const { inlineStyleLanguage, prototypeStyleLanguage } = project;
+            if (movedStylesSaid || styles.length === 0 || prototypeStyleLanguage === inlineStyleLanguage) return [];
+            if (prototypeStyleLanguage !== 'scss' && prototypeStyleLanguage !== 'sass') return [];
+            movedStylesSaid = true;
+            return [
+                `The styles are ${prototypeStyleLanguage === 'scss' ? 'SCSS' : 'Sass'}, like this app's component stylesheets. ${movedStyles(prototypeStyleLanguage)}`
+            ];
+        }
+    };
+}
 
-        if (movedStylesSaid || styles.length === 0 || prototypeStyleLanguage === inlineStyleLanguage) return [];
-        if (prototypeStyleLanguage !== 'scss' && prototypeStyleLanguage !== 'sass') return [];
-        movedStylesSaid = true;
-        return [`The styles are ${prototypeStyleLanguage === 'scss' ? 'SCSS' : 'Sass'}, like this app's component stylesheets. ${movedStyles(prototypeStyleLanguage)}`];
-    }
-
+/**
+ * What `render_prototype` and `preview_prototype` share: waiting for the prepared app, the compile with its errors, and
+ * the hints and mocks of a prototype that compiled. The warnings about the setup and where the styles go are said once
+ * in the results of the tools that share `saidOnce` (server.ts gives both the same), else once in those of each.
+ */
+export function createCompileSteps({ ready, catalogs, saidOnce = createSaidOnce() }: PrototypeToolsInput): CompileSteps {
     return {
         async prepared(tool) {
             try {
@@ -100,12 +117,9 @@ export function createCompileSteps({ ready, catalogs }: PrototypeToolsInput): Co
             }
 
             if (!result.ok) {
-                return {
-                    ok: false,
-                    failure: failure(
-                        [`The prototype does not compile (${result.ms} ms):`, ...result.errors.map(messageLine), ...warningLines(warningsOnce(prepared))].join('\n')
-                    )
-                };
+                const lines = [`The prototype does not compile (${result.ms} ms):`, ...result.errors.map(messageLine), ...warningLines(saidOnce.setupWarnings(prepared))];
+
+                return { ok: false, failure: failure(lines.join('\n')) };
             }
 
             const parts = readPrototypeParts(source, prepared.toolchain.ts);
@@ -128,8 +142,8 @@ export function createCompileSteps({ ready, catalogs }: PrototypeToolsInput): Co
                               ]
                             : []),
                         ...(mocks.length > 0 ? [`Mocks: ${mocks.join(', ')}.`] : []),
-                        ...movedStylesOnce(prepared, parts.styles),
-                        ...warningLines(warningsOnce(prepared))
+                        ...saidOnce.movedStyles(prepared, parts.styles),
+                        ...warningLines(saidOnce.setupWarnings(prepared))
                     ]
                 }
             };
