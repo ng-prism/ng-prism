@@ -134,6 +134,9 @@ describe('createPrototypeServer', () => {
             expect.arrayContaining(['open_frame_browser', 'list_frames', 'show_frame', 'get_frame_structure', 'select_frame_area', 'get_frame', 'save_frame_area'])
         );
         expect(Object.keys(tool('render_prototype').inputSchema.properties ?? {})).toEqual(['title', 'source', 'frame']);
+        // The preview answers the model only, with a picture: it has no view.
+        expect(names).toContain('preview_prototype');
+        expect(tool('preview_prototype')._meta).toBeUndefined();
         expect(tool('get_prototype_bundle').inputSchema).toMatchObject({ required: ['id', 'session'] });
     });
 

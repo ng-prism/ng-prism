@@ -1,20 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { getUiCapability } from '@modelcontextprotocol/ext-apps/server';
-import type { DiscoveredCatalog } from '@ng-prism/mcp';
 import * as z from 'zod/v4';
-import { PrototypeSetupError } from '../app/angular-project.js';
-import type { CompileResult, CompilerMessage } from '../compile/prototype-compiler.js';
 import { describeNode, frameArea } from '../frame/frame-area.js';
 import { createFrameStore } from '../frame/frame-store.js';
-import { collectHints } from '../hints/collect-hints.js';
-import { findMocks } from '../hints/mocks.js';
-import { readPrototypeParts } from '../hints/prototype-parts.js';
-import { movedStyles } from '../instructions.js';
-import { type Prepared, setupFailure } from '../prepare.js';
-import type { Hint, PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
+import type { PrototypeBundle, PrototypeView } from '../shared/view-protocol.js';
 import { VIEW_URI } from '../view-html.js';
 import { BundleStore } from './bundle-store.js';
-import { failure, type McpServer, messageOf, type ToolResult } from './tool-result.js';
+import { createCompileSteps, type PrototypeToolsInput } from './compile-steps.js';
+import { failure, type McpServer, type ToolResult } from './tool-result.js';
 
 /** The title of a prototype that the model gave none. */
 export const DEFAULT_TITLE = 'Prototype';
@@ -22,21 +15,11 @@ export const DEFAULT_TITLE = 'Prototype';
 /** How many bundles the server keeps for views that ask for them, the last ones. */
 export const KEPT_BUNDLES = 20;
 
-/** How many warnings about the setup the first result lists at most. */
-const MAX_SETUP_WARNINGS = 10;
-
 /** Why `get_prototype_bundle` refuses a chat that shows no MCP Apps. */
 const APPS_ONLY = 'The bundle of a prototype is only for its view, in a chat that displays MCP Apps.';
 
 /** Why `get_prototype_bundle` refuses a prototype of another session, after "The prototype [id]". */
 const EARLIER_RUN = 'belongs to an earlier run of the server, which keeps the bundles in memory only: render it again.';
-
-export interface PrototypeToolsInput {
-    /** The prepared app (see `preparing`), which every compile waits for; after a failed attempt, a call starts the next one. */
-    ready: () => Promise<Prepared>;
-    /** The catalogs that the hints compare a prototype with: the app's and those of the libraries, as the catalog tools see them. */
-    catalogs: () => DiscoveredCatalog[];
-}
 
 /**
  * Registers `render_prototype`, the tool of the MCP App that compiles a prototype and shows it in the view, and
@@ -50,34 +33,12 @@ export interface PrototypeToolsInput {
  * A prototype with a `frame` names the frame and its area in its view (see `frameArea`); the view gets the page with
  * `get_frame` (frame-tools.ts).
  */
-export function registerPrototypeTools(server: McpServer, { ready, catalogs }: PrototypeToolsInput): void {
+export function registerPrototypeTools(server: McpServer, input: PrototypeToolsInput): void {
     const session = randomBytes(4).toString('hex');
     const versions = new Map<string, number>();
     const bundles = new BundleStore(KEPT_BUNDLES);
+    const steps = createCompileSteps(input);
     let count = 0;
-    let setupWarnings: string[] | undefined;
-    let movedStylesSaid = false;
-
-    /** The warnings about the setup, for the first result of a compile only: the model need not read them twice. */
-    function warningsOnce(prepared: Prepared): string[] {
-        if (setupWarnings !== undefined) return [];
-        setupWarnings = prepared.warnings;
-        return setupWarnings;
-    }
-
-    /**
-     * Where the styles go when the code moves into the app, for the first prototype with styles: said when the prototype
-     * writes them in SCSS or Sass while the inline styles of the app's components are plain CSS (see
-     * `AngularProject.prototypeStyleLanguage`).
-     */
-    function movedStylesOnce({ project }: Prepared, styles: string[]): string[] {
-        const { inlineStyleLanguage, prototypeStyleLanguage } = project;
-
-        if (movedStylesSaid || styles.length === 0 || prototypeStyleLanguage === inlineStyleLanguage) return [];
-        if (prototypeStyleLanguage !== 'scss' && prototypeStyleLanguage !== 'sass') return [];
-        movedStylesSaid = true;
-        return [`The styles are ${prototypeStyleLanguage === 'scss' ? 'SCSS' : 'Sass'}, like this app's component stylesheets. ${movedStyles(prototypeStyleLanguage)}`];
-    }
 
     server.registerTool(
         'render_prototype',
@@ -105,36 +66,23 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             _meta: { ui: { resourceUri: VIEW_URI }, 'ui/resourceUri': VIEW_URI }
         },
         async ({ title, source, frame: frameName }): Promise<ToolResult> => {
-            let prepared: Prepared;
+            const ready = await steps.prepared('render_prototype');
 
-            try {
-                prepared = await ready();
-            } catch (error) {
-                return failure(`${setupFailure(error)}\nOnce this is fixed, call render_prototype again: the next call prepares the app again, without a restart.`);
-            }
+            if (!ready.ok) return ready.failure;
 
+            const { prepared } = ready;
             // Before the compile, which takes its time: a frame that is not there fails at once.
             const frame = frameName === undefined ? undefined : frameArea(createFrameStore(prepared.workDir.frames), frameName);
 
             if (frame?.ok === false) return failure(frame.error);
 
             const id = `p${(count += 1)}`;
-            let result: CompileResult;
+            const compiled = await steps.compile(prepared, { id, source });
 
-            try {
-                result = await prepared.compiler.compile({ id, source });
-            } catch (error) {
-                return failure(error instanceof PrototypeSetupError ? error.message : `The prototype could not be compiled: ${messageOf(error)}`);
-            }
+            if (!compiled.ok) return compiled.failure;
 
-            if (!result.ok) {
-                return failure(
-                    [`The prototype does not compile (${result.ms} ms):`, ...result.errors.map(messageLine), ...warningLines(warningsOnce(prepared))].join('\n')
-                );
-            }
-
+            const { prototype } = compiled;
             const name = title?.trim() || DEFAULT_TITLE;
-            const parts = readPrototypeParts(source, prepared.toolchain.ts);
             const version = (versions.get(name) ?? 0) + 1;
             const view: PrototypeView = {
                 mode: 'prototype',
@@ -143,27 +91,19 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
                 title: name,
                 version,
                 source,
-                hints: collectHints({ parts, catalogs: catalogs(), compilerWarnings: result.warnings, styleLanguage: prepared.project.prototypeStyleLanguage }),
-                mocks: parts.template === undefined ? [] : findMocks(parts.template),
-                layer: result.layer.version,
+                hints: prototype.hints,
+                mocks: prototype.mocks,
+                layer: prototype.layer.version,
                 ...(frame !== undefined && { frame: { name: frame.name, area: frame.area } })
             };
 
             versions.set(name, version);
-            bundles.add(id, { js: result.js, layer: result.layer });
+            bundles.add(id, { js: prototype.js, layer: prototype.layer });
 
             const text = [
-                `Rendered "${name}" v${version} in the chat (compiled in ${result.ms} ms).`,
+                `Rendered "${name}" v${version} in the chat (compiled in ${prototype.ms} ms).`,
                 ...(frame === undefined ? [] : [`Shown in place of ${describeNode(frame.node)} of the frame ${frame.name}.`]),
-                ...(view.hints.length > 0 ? ['Hints:', ...view.hints.map(hintLine)] : []),
-                ...(parts.template === undefined
-                    ? [
-                          'The template was not checked against the catalogs and its mocks are not listed: the file does not write it out as one string (it is a templateUrl, a constant or put together).'
-                      ]
-                    : []),
-                ...(view.mocks.length > 0 ? [`Mocks: ${view.mocks.join(', ')}.`] : []),
-                ...movedStylesOnce(prepared, parts.styles),
-                ...warningLines(warningsOnce(prepared))
+                ...prototype.notes()
             ];
 
             return { content: [{ type: 'text', text: text.join('\n') }], structuredContent: { ...view } };
@@ -206,26 +146,6 @@ export function registerPrototypeTools(server: McpServer, { ready, catalogs }: P
             };
         }
     );
-}
-
-function messageLine({ message, line }: CompilerMessage): string {
-    return `- ${line === undefined ? '' : `line ${line}: `}${message}`;
-}
-
-function hintLine({ message, line }: Hint): string {
-    return `- ${line === undefined ? '' : `line ${line}: `}${message}`;
-}
-
-function warningLines(warnings: string[]): string[] {
-    if (warnings.length === 0) return [];
-
-    const more = warnings.length - MAX_SETUP_WARNINGS;
-
-    return [
-        'Warnings about the setup of the app (said once):',
-        ...warnings.slice(0, MAX_SETUP_WARNINGS).map((warning) => `- ${warning}`),
-        ...(more > 0 ? [`- and ${more} more.`] : [])
-    ];
 }
 
 function kib(text: string): number {

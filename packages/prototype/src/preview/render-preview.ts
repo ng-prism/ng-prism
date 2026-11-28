@@ -145,17 +145,8 @@ export async function renderPreview(page: Page, input: PreviewInput): Promise<Pr
     const { runtime, layerJs, js, width, screenHeight } = input;
     const timeoutMs = input.mountTimeoutMs ?? PREVIEW_MOUNT_TIMEOUT_MS;
     const failures: string[] = [];
-    const logged = new Set<string>();
-    const log = (text: string): void => {
-        if (logged.size < MAX_LOGGED_ERRORS) logged.add(errorLine(text));
-    };
-    const onPageError = (error: Error): void => log(error.message);
-    const onConsole = (message: ConsoleMessage): void => {
-        if (message.type() === 'error') log(message.text());
-    };
+    const logged = watchStageErrors(page);
 
-    page.on('pageerror', onPageError);
-    page.on('console', onConsole);
     try {
         // In the order the view runs them (view/main.ts), under the same names.
         const scripts: StageScript[] = [
@@ -179,9 +170,9 @@ export async function renderPreview(page: Page, input: PreviewInput): Promise<Pr
             const timeout = String(Math.round(timeoutMs / 100) / 10);
             const picture = await within(element.screenshot({ type: 'png', scale: 'css', timeout: SCREENSHOT_TIMEOUT_MS }), UNRESPONSIVE_STAGE_MS);
 
-            if (picture === undefined) throw new UnresponsiveStageError(timeout, [...logged]);
+            if (picture === undefined) throw new UnresponsiveStageError(timeout, logged.lines());
             failures.push(`The prototype did not mount within ${timeout} s.`);
-            return { png: picture, width, height: screenHeight, contentHeight: screenHeight, cut: false, errors: errorsOf(failures, logged) };
+            return { png: picture, width, height: screenHeight, contentHeight: screenHeight, cut: false, errors: errorsOf(failures, logged.lines()) };
         }
         if (outcome.kind === 'failed') failures.push(outcome.message);
 
@@ -205,11 +196,43 @@ export async function renderPreview(page: Page, input: PreviewInput): Promise<Pr
 
         const png = await element.screenshot({ type: 'png', scale: 'css', timeout: SCREENSHOT_TIMEOUT_MS });
 
-        return { png, width, height, contentHeight, cut: contentHeight > PREVIEW_MAX_HEIGHT, errors: errorsOf(failures, logged) };
+        return { png, width, height, contentHeight, cut: contentHeight > PREVIEW_MAX_HEIGHT, errors: errorsOf(failures, logged.lines()) };
     } finally {
-        page.off('pageerror', onPageError);
-        page.off('console', onConsole);
+        logged.stop();
     }
+}
+
+/** What a page logged, as a preview reports it (see {@link watchStageErrors}). */
+export interface StageErrors {
+    /** The errors logged until now. */
+    lines(): string[];
+    /** Stops listening to the page. */
+    stop(): void;
+}
+
+/**
+ * Listens to the console errors and uncaught exceptions of every frame of `page`, until `stop`: each once, as one line of
+ * at most {@link MAX_ERROR_LENGTH} characters, and at most {@link MAX_LOGGED_ERRORS} of them.
+ */
+export function watchStageErrors(page: Page): StageErrors {
+    const logged = new Set<string>();
+    const log = (text: string): void => {
+        if (logged.size < MAX_LOGGED_ERRORS) logged.add(errorLine(text));
+    };
+    const onPageError = (error: Error): void => log(error.message);
+    const onConsole = (message: ConsoleMessage): void => {
+        if (message.type() === 'error') log(message.text());
+    };
+
+    page.on('pageerror', onPageError);
+    page.on('console', onConsole);
+    return {
+        lines: () => [...logged],
+        stop() {
+            page.off('pageerror', onPageError);
+            page.off('console', onConsole);
+        }
+    };
 }
 
 /** The script of the stage, as the build writes it beside the view (scripts/build-view.mjs). */
@@ -298,8 +321,8 @@ function settledHeight(stage: Frame): Promise<number> {
 }
 
 /** The errors of a preview: what the stage reported, then what it logged that says something else. */
-function errorsOf(failures: string[], logged: Set<string>): string[] {
-    return [...failures, ...[...logged].filter((line) => !failures.includes(line))];
+function errorsOf(failures: string[], logged: string[]): string[] {
+    return [...failures, ...logged.filter((line) => !failures.includes(line))];
 }
 
 /** An error as one line of at most {@link MAX_ERROR_LENGTH} characters. */
