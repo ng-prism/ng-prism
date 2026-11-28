@@ -57,3 +57,13 @@ describe('get_prototype_bundle', () => {
         await apps.close();
     });
 });
+
+describe('render_prototype', () => {
+    it('tells the model that every call shows a new version, and to check it with preview_prototype first', async () => {
+        const client = await serve(MCP_APPS);
+        const tool = (await client.listTools()).tools.find(({ name }) => name === 'render_prototype');
+
+        expect(tool?.description).toMatch(/Every call shows the designer a new version.*preview_prototype/);
+        await client.close();
+    });
+});

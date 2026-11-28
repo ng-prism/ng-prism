@@ -1,4 +1,4 @@
-import { prototypeInstructions } from './instructions.js';
+import { DESIGN_GUIDANCE, prototypeInstructions } from './instructions.js';
 
 describe('prototypeInstructions', () => {
     it('names the app as the library its catalog is listed as', () => {
@@ -31,5 +31,30 @@ describe('prototypeInstructions', () => {
 
     it('says nothing about the language when it does not know the app', () => {
         expect(prototypeInstructions(undefined)).not.toMatch(/Write `styles` in/);
+    });
+
+    it('keeps the guidance in the instructions, with the preview in the flow', () => {
+        const text = prototypeInstructions({ name: 'shop', inlineStyleLanguage: 'css', prototypeStyleLanguage: 'css' });
+
+        expect(text).toContain(DESIGN_GUIDANCE);
+        expect(text.indexOf('preview_prototype')).toBeLessThan(text.lastIndexOf('render_prototype'));
+        expect(prototypeInstructions(undefined)).toContain(DESIGN_GUIDANCE);
+    });
+});
+
+describe('DESIGN_GUIDANCE', () => {
+    it('names the lessons of the spike', () => {
+        for (const phrase of [/at most three previews/i, /no token/i, /no component/i, /real text length/i, /language of the designer/i, /mocked/i]) {
+            expect(DESIGN_GUIDANCE).toMatch(phrase);
+        }
+    });
+
+    it('previews before it shows, once, and shows directly without a browser', () => {
+        const flow = DESIGN_GUIDANCE.slice(0, DESIGN_GUIDANCE.indexOf('\n\n'));
+
+        expect(flow).toContain('`preview_prototype`');
+        expect(flow.indexOf('preview_prototype')).toBeLessThan(flow.indexOf('render_prototype'));
+        expect(flow).toMatch(/`render_prototype` once/);
+        expect(flow).toMatch(/Without a browser.*`render_prototype` directly/);
     });
 });

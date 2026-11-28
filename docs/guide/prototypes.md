@@ -83,13 +83,24 @@ Describe the screen the way you would to a colleague: what is on it, which compo
 - "A sign-up form for the careers page: name, email and a password with a show-password toggle. The primary button stays disabled until the form is valid. Use our components."
 - "The applications list when it is empty: our empty state with a call to action, and below it the filter bar."
 
-Claude looks up the components and design tokens it needs, writes one Angular component and renders it. When a hard value in its styles equals a design token, or a template does something the component does not take, the server tells Claude, and it corrects that. It then tells you which parts are [mocks](#mocks).
+Claude looks up the components and design tokens it needs, writes one Angular component, checks it in a preview that only it sees (see [How Claude checks its work](#how-claude-checks-its-work)) and then renders it for you. When a hard value in its styles equals a design token, or a template does something the component does not take, the server tells Claude, and it corrects that. Its reply says in a few lines what it built, which ideas it added that you did not ask for, so that you can keep or drop them, and what is mocked: sample data, actions that do nothing, and [mocks](#mocks) of components. The texts of the prototype are in the language you write in.
 
 Change the prototype by asking: "Make the heading smaller and add a second step." Claude renders it again under the same title, and the bar counts the versions: `Sign up · v2`. Every version stays in the chat.
 
 A prototype is interactive: forms validate and submit, tabs, toggles, dialogs and menus work, and local state and timers run. A request to a server is faked, for instance with a timer, because a prototype has no network, see [Limits](#limits).
 
-Claude does not see what the prototype looks like. It works from the code and the hints, so tell it what is wrong on screen: "the card is cut off on Mobile".
+Claude sees a picture of the prototype as it starts, not what happens when you click through it, so tell it what is wrong on screen: "the menu is cut off when it opens".
+
+## How Claude checks its work
+
+Before you see a version, Claude looks at it itself. It previews the prototype with the tool `preview_prototype`: the server compiles it as for the chat, lays it out in the same stage as the view, in a browser without a window, and gives Claude a picture of it. Nothing appears in the chat, and no version is counted. Claude checks the picture: whether one thing clearly leads, whether what needs attention stands out, whether anything is cramped, cut off, overflowing or oddly empty, and whether it looks like a finished screen built with your library. It fixes what it finds and looks again, up to three times, and then renders the version it is happy with.
+
+- **What Claude sees** is a picture of the prototype alone, as it is when it starts. It is as wide as Desktop, Tablet or Mobile, or a width in px, and as high as one screen of that width, or as the prototype, up to 2400 px: below that it is cut off, and Claude is told so. With the picture come the same hints as in the view and the errors the prototype ran into, such as a request to a server that the stage refused. A state that only shows after a click, such as an empty list, Claude previews by starting the prototype in it.
+- **Never the page of a frame.** A prototype for a frame is previewed alone, at the width of its area. Of the page, Claude still knows only its structure, see [What Claude sees of a frame](#what-claude-sees-of-a-frame).
+- **The browser** is found as for frames: the Google Chrome installed on your computer, else Playwright's Chromium, which has to be downloaded once with `npx playwright-core install chromium` in the app. It runs without a window and without a profile, so none of your logins reach it. It starts with the first preview and closes after five minutes without one, and with the server.
+- **Without a browser**, Claude is told so and goes on without previews: it renders each version for you without looking at it first. Everything else works the same.
+
+**Choose Opus** in the model menu of the chat for prototypes: the guidance that Claude follows for them, and the previews, were tested with it.
 
 ## The view
 
@@ -191,10 +202,10 @@ A frame is a copy, and some things do not survive it:
 
 ## What stays on your machine
 
-- The server runs on your computer, in the checkout of the app. It talks to Claude Desktop over stdio. It reaches the network only through the Chrome window it opens for frames, which loads the app like any browser, and through which it fetches the stylesheets, images and fonts of a page you take.
+- The server runs on your computer, in the checkout of the app. It talks to Claude Desktop over stdio. It reaches the network only through the Chrome window it opens for frames, which loads the app like any browser, and through which it fetches the stylesheets, images and fonts of a page you take. The browser of the [previews](#how-claude-checks-its-work) loads nothing from an address.
 - Everything it writes goes to `.ng-prism/prototype/` in the app: the files of the prototypes, and a cache so that the next start is faster. `.ng-prism/` gets a `.gitignore` of its own, so none of it reaches the repository. Delete it when the server is not running, and the server builds it again.
 - Frames are in `.ng-prism/prototype/frames/`, a folder for each, with the page's HTML and CSS at each width and its structure. The Chrome window's profile is in `.ng-prism/prototype/browser/`. It holds your login to the app, and what Chrome keeps of any browsing: its cache of what the app loaded, which can hold the app's data, and the history of the pages you opened there, with their full addresses. The redaction does not reach them. Delete a frame's folder to remove the frame, and the profile, while the server is not running, to log the window out and remove its cache and history.
-- What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks, and of a frame its name and structure, see [What Claude sees of a frame](#what-claude-sees-of-a-frame). The compiled prototype, which can be megabytes, and the page of a frame go to the view and not to the model, and nothing of what the prototype shows is sent back.
+- What reaches Claude is what the tools answer and what you write: the names, selectors, inputs and import paths of components (those of the app with the path of their file), design tokens, the code of the prototype, hints, errors and the names of mocks, the pictures of its previews, which show the prototype alone, and of a frame its name and structure, see [What Claude sees of a frame](#what-claude-sees-of-a-frame). The compiled prototype, which can be megabytes, and the page of a frame go to the view and not to the model, and nothing of what the view shows is sent back.
 - The code of a prototype, which runs in one document with the page of a frame, cannot send anything off your machine: the stage loads nothing from an address, see [Limits](#limits).
 - A prototype lives in the chat. The server keeps the last 20 of a run in memory, and a view of an earlier run that asks for its prototype after a restart says to render it again.
 

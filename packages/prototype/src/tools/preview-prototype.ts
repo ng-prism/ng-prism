@@ -1,5 +1,6 @@
 import type { Page } from 'playwright-core';
 import * as z from 'zod/v4';
+import { DESIGN_GUIDANCE } from '../instructions.js';
 import { createPreviewBrowser, MissingBrowserError, type PreviewBrowser } from '../preview/preview-browser.js';
 import { PREVIEW_MAX_HEIGHT, type PreviewImage, type PreviewInput, renderPreview, UnresponsiveStageError, watchStageErrors } from '../preview/render-preview.js';
 import { SCREEN_HEIGHTS, STAGE_WIDTHS } from '../shared/stage-widths.js';
@@ -55,7 +56,8 @@ class PreviewDeadlineError extends Error {
  * content, which clients are reported to drop the picture for.
  *
  * Previews compile as `preview-1`, `preview-2`, …: they take no id of a prototype, count no version and leave no bundle
- * for the view. Without a browser, the tool says so and the model goes on without previews.
+ * for the view. Without a browser, the tool says so and the model goes on without previews. The description carries the
+ * {@link DESIGN_GUIDANCE} in full, which every client sends to the model.
  *
  * The browser starts with the first preview and is closed when the server closes.
  */
@@ -69,11 +71,12 @@ export function registerPreviewTool(server: McpServer, { browser = createPreview
             title: 'Preview prototype',
             description:
                 'Look at a prototype before the designer does: it is compiled as render_prototype compiles it and rendered headless, in the same stage as the view, and you get a picture of it that only you see. ' +
+                'Nothing is shown in the chat and no version is counted. ' +
                 '`source` is the same file as for render_prototype. The picture is as wide as `width` and ' +
                 `as high as its screen, or as the prototype up to ${PREVIEW_MAX_HEIGHT} px. ` +
                 'The result names errors in the stage (console errors, exceptions, requests the stage refused), and the hints and mocks as render_prototype does. ' +
-                'Nothing is shown in the chat and no version is counted: check the picture, improve the prototype, then show it with render_prototype. ' +
-                "Previews need Google Chrome or Playwright's Chromium; without either, the result says so: go on with render_prototype.",
+                "Previews need Google Chrome or Playwright's Chromium.\n\n" +
+                DESIGN_GUIDANCE,
             inputSchema: z.strictObject({
                 source: z.string().describe('The TypeScript file of the prototype, as for render_prototype: a standalone component as its default export.'),
                 width: z

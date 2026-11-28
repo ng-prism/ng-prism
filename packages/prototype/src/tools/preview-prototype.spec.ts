@@ -8,6 +8,7 @@ import type { Page } from 'playwright-core';
 import ts from 'typescript';
 import { makeTempDir } from '../__test-utils__/tree.js';
 import type { CompileResult } from '../compile/prototype-compiler.js';
+import { DESIGN_GUIDANCE } from '../instructions.js';
 import type { Prepared } from '../prepare.js';
 import { MissingBrowserError, type PreviewBrowser } from '../preview/preview-browser.js';
 import { type PreviewImage, renderPreview, UnresponsiveStageError } from '../preview/render-preview.js';
@@ -162,6 +163,13 @@ describe('preview_prototype', () => {
         expect(tool?._meta?.['ui']).toBeUndefined();
         expect(tool?.annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
         expect(Object.keys(tool?.inputSchema.properties ?? {})).toEqual(['source', 'width']);
+    });
+
+    it('puts the design guidance into its description, which every client sends, unlike the instructions', async () => {
+        const client = await serve();
+        const tool = (await client.listTools()).tools.find(({ name }) => name === 'preview_prototype');
+
+        expect(tool?.description).toContain(DESIGN_GUIDANCE);
     });
 
     it('says at what size the model sees it, that the designer does not, and what the stage and the hints found', async () => {
