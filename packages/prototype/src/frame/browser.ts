@@ -31,6 +31,18 @@ export class PageLoadError extends Error {
 /** What the guide bar says once a page is taken. */
 const TAKEN = 'This page is taken. Go back to the chat, or set up another page and take it too.';
 
+/**
+ * Neither Chrome nor Playwright's Chromium is on the machine: what the frame browser and the browser of the previews
+ * throw then, with what to install as the message.
+ */
+export class MissingBrowserError extends Error {
+    override readonly name = 'MissingBrowserError';
+
+    constructor(options?: ErrorOptions) {
+        super('Install Google Chrome, or run npx playwright-core install chromium', options);
+    }
+}
+
 /** What a failed launch says when the browser is not installed (Chrome) or not downloaded (Playwright's Chromium). */
 const MISSING_BROWSER =
     /is not found at|Executable doesn't exist|Looks like Playwright .* was just installed or updated|Please run the following command to download new browsers/i;
@@ -136,25 +148,35 @@ export function createFrameBrowser(input: { workDir: WorkDir; config: PrototypeC
  * Opens the frame browser with `profileDir` as its profile: the installed Chrome, else Playwright's Chromium. Visible,
  * at the view's widest width.
  *
- * @throws Error "Install Google Chrome, or run npx playwright-core install chromium" when there is neither; any other
- *         failure (a profile that another Chrome uses, say) as it is.
+ * @throws MissingBrowserError when there is neither; any other failure (a profile that another Chrome uses, say) as it is.
  */
-export async function launchChrome(profileDir: string, chromium: Pick<BrowserType, 'launchPersistentContext'>): Promise<BrowserContext> {
+export function launchChrome(profileDir: string, chromium: Pick<BrowserType, 'launchPersistentContext'>): Promise<BrowserContext> {
     const options = { headless: false, viewport: { width: FRAME_WIDTHS[0], height: FRAME_HEIGHT } };
 
+    return chromeOrChromium((channel) => chromium.launchPersistentContext(profileDir, channel === undefined ? options : { ...options, channel }));
+}
+
+/**
+ * Starts the installed Chrome, else Playwright's Chromium: `start` with the channel `'chrome'`, and without a channel
+ * when Chrome is not installed.
+ *
+ * @throws MissingBrowserError when there is neither; any other failure as it is.
+ */
+export async function chromeOrChromium<T>(start: (channel: 'chrome' | undefined) => Promise<T>): Promise<T> {
     try {
-        return await chromium.launchPersistentContext(profileDir, { ...options, channel: 'chrome' });
+        return await start('chrome');
     } catch (error) {
         if (!isMissingBrowser(error)) throw error;
     }
     try {
-        return await chromium.launchPersistentContext(profileDir, options);
+        return await start(undefined);
     } catch (error) {
         if (!isMissingBrowser(error)) throw error;
-        throw new Error('Install Google Chrome, or run npx playwright-core install chromium', { cause: error });
+        throw new MissingBrowserError({ cause: error });
     }
 }
 
-function isMissingBrowser(error: unknown): boolean {
-    return error instanceof Error && MISSING_BROWSER.test(error.message);
+/** Whether a launch failed because the browser is not installed or not downloaded. */
+export function isMissingBrowser(error: unknown): boolean {
+    return error instanceof MissingBrowserError || (error instanceof Error && MISSING_BROWSER.test(error.message));
 }

@@ -16,6 +16,9 @@
     "angularCompilerOptions": {
         "compilationMode": "full"
     },
+    // The messages of the stage, which the view and the stage post each other, are typed for the preview as well
+    // (src/preview/render-preview.ts plays the view): the one file of src/view/ the server compiles, with no DOM in it.
+    "files": ["src/view/stage-messages.ts"],
     "include": ["src/**/*.ts"],
     "references": [],
     "exclude": [

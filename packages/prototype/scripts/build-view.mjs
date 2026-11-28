@@ -8,7 +8,11 @@
  * from './view.css'`), which the view puts into the page itself. A module imported with `?script` (`import runner from
  * './stage-runner.js?script'`) is bundled on its own the same way and comes in as a string too: the script of the
  * stage, which the view writes into the stage's document.
+ *
+ * The script of the stage is written to `dist/view/stage-runner.js` as well, as the view has it: the server writes it
+ * into the stage of a preview (src/preview/render-preview.ts), which so runs the same stage as the chat.
  */
+import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -29,6 +33,9 @@ const OPTIONS = {
     logLevel: 'warning'
 };
 
+/** The scripts bundled for `?script`, by the absolute path of their source. */
+const scripts = new Map();
+
 /** `./x.js?script` → `x.ts` bundled on its own, as text. */
 const scriptPlugin = {
     name: 'script-as-text',
@@ -40,6 +47,7 @@ const scriptPlugin = {
         context.onLoad({ filter: /.*/, namespace: 'script-as-text' }, async ({ path }) => {
             const result = await build({ ...OPTIONS, entryPoints: [path], write: false, metafile: true });
 
+            scripts.set(path, result.outputFiles[0].text);
             return {
                 contents: result.outputFiles[0].text,
                 loader: 'text',
@@ -110,3 +118,9 @@ const { metafile } = await build({
 const bytes = Object.values(metafile.outputs).reduce((sum, output) => sum + output.bytes, 0);
 
 console.log(`build-view: dist/view/view.js bundled (${Math.ceil(bytes / 1024)} KiB)`);
+
+const runner = scripts.get(join(PACKAGE_ROOT, 'src/view/stage-runner.ts'));
+
+if (runner === undefined) throw new Error('build-view: the view bundled no script of the stage (src/view/stage-runner.ts?script), which previews need.');
+writeFileSync(join(PACKAGE_ROOT, 'dist/view/stage-runner.js'), runner);
+console.log(`build-view: dist/view/stage-runner.js written (${Math.ceil(Buffer.byteLength(runner) / 1024)} KiB)`);

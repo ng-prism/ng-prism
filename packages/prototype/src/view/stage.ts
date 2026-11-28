@@ -1,4 +1,5 @@
-import { FRAME_HEIGHT, STAGE_WIDTHS } from '../shared/stage-widths.js';
+import { stageDocument } from '../shared/stage-document.js';
+import { FRAME_HEIGHT, SCREEN_HEIGHTS, STAGE_WIDTHS } from '../shared/stage-widths.js';
 import {
     type FramePage,
     isStageReport,
@@ -17,43 +18,14 @@ import runner from './stage-runner.js?script';
 /** The name of a width the toolbar offers (`STAGE_WIDTHS`, shared with the lift of a frame, which takes the same). */
 export type StageWidth = keyof typeof STAGE_WIDTHS;
 
-/**
- * The screen height of each width, in CSS px: the stage is laid out at it (portrait for Tablet and Mobile, so that
- * orientation media queries see that), and shown at most as high.
- */
-export const SCREEN_HEIGHTS = { Desktop: 800, Tablet: 1024, Mobile: 812 } as const satisfies Record<StageWidth, number>;
-
 /** How long the view waits for the stage's script to say it runs, before it says that the host keeps it from running. */
 const READY_TIMEOUT_MS = 15_000;
 
 /**
- * The policy of the stage: nothing it may load from the network, whatever the host's policy is (Claude Desktop sets
- * none that restricts a view), so that the code of a prototype, which runs in one document with the page of a frame,
- * can send nothing of it off the machine. Scripts and styles run inline, as the stage runs them (stage-runner.ts);
- * images and media only as `data:` and `blob:`, fonts as `data:`; no requests, no forms, no `<base>`. The view's own
- * `frame-src 'none'` (src/view-html.ts) keeps the stage from navigating itself to an address.
+ * The document of the stage (shared/stage-document.ts): its policy, `STAGE_CSP`, first, and its own script
+ * (stage-runner.ts) at the end of the body. A preview on the server writes the same document into its stage.
  */
-export const STAGE_CSP =
-    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'";
-
-/**
- * The document of the stage: its policy ({@link STAGE_CSP}) first, and its own script (stage-runner.ts) at the end of
- * the body, which then exists, and which the mount empties. What would end the script element early is masked, as in
- * the view's page (src/view-html.ts).
- */
-const STAGE_DOCUMENT = [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head>',
-    '<meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${STAGE_CSP}">`,
-    '<meta name="viewport" content="width=device-width, initial-scale=1">',
-    '</head>',
-    '<body>',
-    `<script>${runner.replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\x21--')}</script>`,
-    '</body>',
-    '</html>'
-].join('\n');
+const STAGE_DOCUMENT = stageDocument(runner);
 
 /** What a new stage runs: the runtime's styles and the scripts, and a frame around the prototype or to pick an area of. */
 export interface StageRun {
@@ -106,7 +78,7 @@ export interface StageEvents {
  * The stage: an `<iframe srcdoc>` sandboxed with `allow-scripts` only, so that the prototype runs in a document of its
  * own (its media queries see the stage's width, the app's global styles reach nothing of the view) and on an origin of
  * its own (it cannot reach the view, the host or the server), with a policy that loads nothing from the network
- * ({@link STAGE_CSP}). Its background is the app's global styles', else white.
+ * (`STAGE_CSP`). Its background is the app's global styles', else white.
  *
  * The iframe is as wide as the chosen width and as high as its screen ({@link SCREEN_HEIGHTS}, in fullscreen what the
  * host has), always: the prototype is laid out as in a browser window of that size. The view shows its top, as high as

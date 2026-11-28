@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { BrowserContext, BrowserType } from 'playwright-core';
 import { makeTempDir } from '../__test-utils__/tree.js';
 import type { WorkDir } from '../app/work-dir.js';
-import { createFrameBrowser, type FrameBrowser, launchChrome } from './browser.js';
+import { createFrameBrowser, type FrameBrowser, launchChrome, MissingBrowserError } from './browser.js';
 import { createFrameStore } from './frame-store.js';
 import { GUIDE_BAR, showGuide } from './guide-bar.js';
 import { type LiftedFrame, liftFrame } from './lift.js';
@@ -99,8 +99,11 @@ describe('launchChrome', () => {
 
     it('says what to install when there is neither', async () => {
         const { chromium } = fakeChromium(NO_CHROME, NO_CHROMIUM);
+        const failure = launchChrome('/profile', chromium);
 
-        await expect(launchChrome('/profile', chromium)).rejects.toThrow(/^Install Google Chrome, or run npx playwright-core install chromium$/);
+        await expect(failure).rejects.toThrow(/^Install Google Chrome, or run npx playwright-core install chromium$/);
+        // The same error as the browser of the previews throws, which the tools tell from any other failure.
+        await expect(failure).rejects.toBeInstanceOf(MissingBrowserError);
     });
 
     it('passes on any other failure as it is, such as a profile in use', async () => {
