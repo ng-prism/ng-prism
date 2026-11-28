@@ -51,7 +51,7 @@ export function registerPrototypeTools(server: McpServer, input: PrototypeToolsI
                 'Import a library component from the import path its catalog gives, an app component by its `importPath` as it is (one with `ngModules` through the first module listed); ' +
                 'rebuild a `private` app component as a mock whose root element has `data-prism-mock="<ClassName>"`. Keep state local (signals, a form, setTimeout for a request), and put mocks of services for this prototype into `export const providers = [...]` in the same file. ' +
                 "The file is compiled with the app's compiler options plus strictTemplates. When it does not compile, the result lists the errors with their lines: fix them and call again. " +
-                'When it renders, the result lists hints (design tokens a hard value equals, findings of the template check, compiler warnings) and the mocks, as preview_prototype does. The designer sees the prototype and its code in the chat. ' +
+                'When it renders, the result lists hints (design tokens a hard value equals, findings of the template check, compiler warnings) and the mocks. The designer sees the prototype and its code in the chat. ' +
                 'Give a new version of the same screen the same title. With `frame`, the prototype is shown inside a page of the app that the designer took (see open_frame_browser and list_frames).',
             inputSchema: z.object({
                 title: z.string().optional().describe(`A short name of the screen, shown above it. Versions count per title. Default "${DEFAULT_TITLE}".`),

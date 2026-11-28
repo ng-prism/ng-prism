@@ -435,7 +435,7 @@ describe('preview_prototype and render_prototype', () => {
     const warnings = ['The entry point fixture-lib/charts is left out of the prototypes: it imports chart.js, which the app does not install.'];
     const said = {
         warnings: `Warnings about the setup of the app (said once):\n- ${warnings[0]}`,
-        movedStyles: "The styles are SCSS, like this app's component stylesheets."
+        movedStylesNote: "The styles are SCSS, like this app's component stylesheets."
     };
     const app = (): { prepared: Prepared } => fakeApp(undefined, { warnings, prototypeStyleLanguage: 'scss' });
 
@@ -449,9 +449,9 @@ describe('preview_prototype and render_prototype', () => {
         const { preview, rendered } = await previewThenRender(await serve({ app: app() }));
 
         expect(textBesidePicture(preview)).toContain(said.warnings);
-        expect(textBesidePicture(preview)).toContain(said.movedStyles);
+        expect(textBesidePicture(preview)).toContain(said.movedStylesNote);
         expect(rendered).not.toContain('Warnings about the setup');
-        expect(rendered).not.toContain(said.movedStyles);
+        expect(rendered).not.toContain(said.movedStylesNote);
     });
 
     it('leave what is said once to the render when a preview ends without a picture', async () => {
@@ -464,7 +464,7 @@ describe('preview_prototype and render_prototype', () => {
         for (const { preview, rendered } of [missing, stuck]) {
             expect(textOf(preview)).not.toContain('Warnings about the setup');
             expect(rendered).toContain(said.warnings);
-            expect(rendered).toContain(said.movedStyles);
+            expect(rendered).toContain(said.movedStylesNote);
         }
     });
 
@@ -473,6 +473,6 @@ describe('preview_prototype and render_prototype', () => {
 
         expect(textBesidePicture(preview)).toContain(said.warnings);
         expect(rendered).toContain(said.warnings);
-        expect(rendered).toContain(said.movedStyles);
+        expect(rendered).toContain(said.movedStylesNote);
     });
 });

@@ -16,8 +16,8 @@ export const DESIGN_GUIDANCE = [
     '3. Call `preview_prototype` and check the picture: Is there one focal point? Does what needs attention stand out? Is anything cramped, misaligned, truncated, overflowing or oddly empty? Does it look like a finished screen of a product built with this library, not like a form or a wireframe?',
     '4. Fix what you see, the errors in the stage (for a refused request, fake its data) and the hints that fit, and preview again: at most three previews per version.',
     '5. Show the version you are happy with: call `render_prototype` once.',
-    'Without a browser, `preview_prototype` says so: show the prototype with `render_prototype` directly, and apply its hints with the next change the designer asks for.',
-    'The picture shows the prototype alone, as it starts. For a frame, preview at the width of its area from `get_frame_structure`. When a state that matters is not in the picture, such as the empty or the filtered list, preview the prototype starting in that state.',
+    'Without a browser, `preview_prototype` says so: show the prototype with `render_prototype` directly, and apply the hints of `render_prototype` with the next change the designer asks for.',
+    'The picture shows the prototype alone, as it starts, before a request faked with a timer answers: unless the loading state is what you check, start with the data or fake the request with a delay of 0. For a frame, preview at the width of its area from `get_frame_structure` (320 px or wider). When a state that matters is not in the picture, such as the empty or the filtered list, preview the prototype starting in that state.',
     '',
     'Design: the designer judges your first version as a finished design, not as a wireframe.',
     '- Before you write, decide who uses the screen and the one or two questions it answers for them. Order and weight everything by that.',
@@ -29,11 +29,11 @@ export const DESIGN_GUIDANCE = [
     '- States: empty and no-results states where they can occur; hover and focus visible.',
     '- Library first: its components for everything they cover; style only layout and composition. Colors, spacing, radii and type come from its tokens.',
     '- Ideas: add one or two improvements the designer did not ask for but would likely want, such as a summary of what needs attention, quick filters or an inline action.',
-    '- Reply: after `render_prototype`, say in two to four lines what you built, each idea you added (so that the designer can keep or drop it), and what is mocked: sample data, actions that do nothing, rebuilt components. `data-prism-mock` marks rebuilt components only.',
+    '- Reply: after `render_prototype`, say briefly what you built, each idea you added (so that the designer can keep or drop it), and what is mocked or approximated: sample data, actions that do nothing, rebuilt components, values without a token, parts without a component. `data-prism-mock` marks rebuilt components only.',
     '',
     'Where the library falls short:',
-    '- No token for a value (a heading size, a font weight): write the value, and say so in your reply.',
-    '- No component for a part (a table): build plain, semantic markup styled with tokens, and say so. Take an app component only when it clearly fits.',
+    '- No token for a value (a heading size, a font weight): write the value.',
+    '- No component for a part (a table): build plain, semantic markup styled with tokens. Take an app component only when it clearly fits.',
     '- Check that a component carries its role at real text length: an uppercase label that truncates is no filter chip.'
 ].join('\n');
 

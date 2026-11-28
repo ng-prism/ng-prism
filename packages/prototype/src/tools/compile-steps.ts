@@ -33,7 +33,7 @@ export interface SaidOnce {
      * writes them in SCSS or Sass while the inline styles of the app's components are plain CSS (see
      * `AngularProject.prototypeStyleLanguage`).
      */
-    movedStyles(prepared: Prepared, styles: string[]): string[];
+    movedStylesNote(prepared: Prepared, styles: string[]): string[];
 }
 
 /** A prototype that compiled, and what the model reads about it. */
@@ -77,7 +77,7 @@ export function createSaidOnce(): SaidOnce {
             setupWarnings = prepared.warnings;
             return setupWarnings;
         },
-        movedStyles({ project }, styles) {
+        movedStylesNote({ project }, styles) {
             const { inlineStyleLanguage, prototypeStyleLanguage } = project;
 
             if (movedStylesSaid || styles.length === 0 || prototypeStyleLanguage === inlineStyleLanguage) return [];
@@ -142,7 +142,7 @@ export function createCompileSteps({ ready, catalogs, saidOnce = createSaidOnce(
                               ]
                             : []),
                         ...(mocks.length > 0 ? [`Mocks: ${mocks.join(', ')}.`] : []),
-                        ...saidOnce.movedStyles(prepared, parts.styles),
+                        ...saidOnce.movedStylesNote(prepared, parts.styles),
                         ...warningLines(saidOnce.setupWarnings(prepared))
                     ]
                 }
