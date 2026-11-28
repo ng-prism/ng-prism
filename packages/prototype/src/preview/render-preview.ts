@@ -24,6 +24,19 @@ const FONTS_TIMEOUT_MS = 2000;
 /** How long taking the picture may take. */
 const SCREENSHOT_TIMEOUT_MS = 10_000;
 
+/**
+ * How long the picture of a stage that did not mount in time may take, in ms, before the stage counts as unresponsive
+ * (see {@link UnresponsiveStageError}).
+ */
+const UNRESPONSIVE_STAGE_MS = 5000;
+
+/**
+ * The address the page that plays the view is served at, by the page itself (`page.route`): no request leaves the
+ * browser, and `.invalid` resolves nowhere. Not `about:blank`: Chrome, which isolates a sandboxed iframe in a process
+ * of its own, crashes when such an iframe loads in an `about:blank` page.
+ */
+const HOST_URL = 'https://ng-prism-preview.invalid/';
+
 /** What `renderPreview` renders: the runtime, the app layer and the bundle of a prototype, at a width and a screen height. */
 export interface PreviewInput {
     runtime: Pick<Runtime, 'js' | 'css'>;
@@ -61,11 +74,25 @@ export interface PreviewImage {
     errors: string[];
 }
 
+/**
+ * The prototype did not mount in time, and its stage stopped responding, so there is no picture of it: an endless loop
+ * holds the stage's main thread, and in a browser that runs the stage in the renderer of the page (Playwright's
+ * Chromium) the page's as well. `errors` holds what the stage logged until then, as {@link PreviewImage.errors} does.
+ * Closing the page ends the stage.
+ */
+export class UnresponsiveStageError extends Error {
+    override readonly name = 'UnresponsiveStageError';
+    readonly errors: string[];
+
+    constructor(timeout: string, errors: string[]) {
+        super(`The prototype did not mount within ${timeout} s, and its stage stopped responding, so there is no picture: it may run an endless loop.`);
+        this.errors = errors;
+    }
+}
+
 /** What the page that plays the view needs to start the stage. */
 interface StageStart {
     srcdoc: string;
-    width: number;
-    height: number;
     load: StageLoad;
 }
 
@@ -73,34 +100,45 @@ interface StageStart {
 type StageOutcome = { kind: 'mounted' } | { kind: 'failed'; message: string } | { kind: 'timeout' };
 
 /**
- * The page that plays the view: nothing but the stage, under the view's own policy ({@link VIEW_CSP}), which keeps the
- * stage from navigating itself to an address.
+ * The page that plays the view: nothing but the stage, an `<iframe sandbox="allow-scripts">` of `width` × `height` CSS
+ * px, still empty, under the view's own policy ({@link VIEW_CSP}), which keeps the stage from navigating itself to an
+ * address. The stage is in the page from the start, so that its handle is taken before any code of the prototype runs.
  */
-const HOST_PAGE = [
-    '<!doctype html>',
-    '<html lang="en">',
-    '<head>',
-    '<meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="${VIEW_CSP}">`,
-    '<title>ng-prism preview</title>',
-    '<style>html, body { margin: 0; overflow: hidden; } iframe { display: block; border: 0; }</style>',
-    '</head>',
-    '<body></body>',
-    '</html>'
-].join('\n');
+function hostPage(width: number, height: number): string {
+    return [
+        '<!doctype html>',
+        '<html lang="en">',
+        '<head>',
+        '<meta charset="utf-8">',
+        `<meta http-equiv="Content-Security-Policy" content="${VIEW_CSP}">`,
+        '<title>ng-prism preview</title>',
+        // An icon of its own, so that Chrome asks the address for no /favicon.ico, which would go to the network.
+        '<link rel="icon" href="data:,">',
+        '<style>html, body { margin: 0; overflow: hidden; } iframe { display: block; border: 0; }</style>',
+        '</head>',
+        '<body>',
+        `<iframe sandbox="allow-scripts" title="Prototype" style="width: ${width}px; height: ${height}px"></iframe>`,
+        '</body>',
+        '</html>'
+    ].join('\n');
+}
 
 /**
  * Renders a prototype headless, in the stage of the view itself: the stage's document with its policy and runner
  * (shared/stage-document.ts, the runner from `dist/view/stage-runner.js`), the runtime's global styles, the scripts in
- * the order the view runs them, and the mount. `page` plays the view: a page with the stage, an
- * `<iframe sandbox="allow-scripts">`, `width` wide and `screenHeight` high, to which it hands the load once the runner
- * is ready. It waits for the mount, at most `mountTimeoutMs`.
+ * the order the view runs them, and the mount. `page` plays the view: a page served at {@link HOST_URL} with the stage,
+ * an `<iframe sandbox="allow-scripts">`, `width` wide and `screenHeight` high, to which it hands the load once the
+ * runner is ready. It waits for the mount, at most `mountTimeoutMs`.
  *
  * Then it measures the stage's document, once the fonts are there and two frames are drawn. Content higher than the
  * screen grows the stage, up to {@link PREVIEW_MAX_HEIGHT}; content that grows with it takes its height from the screen
  * (`100vh`), and the stage goes back to the screen height. The picture is a screenshot of the stage alone, at its size
- * in CSS px. A stage that did not mount in time is taken as it is.
+ * in CSS px.
  *
+ * Of a stage that did not mount in time, which may hold its main thread in an endless loop, nothing but the picture is
+ * asked for, and only for {@link UNRESPONSIVE_STAGE_MS}.
+ *
+ * @throws UnresponsiveStageError when a stage that did not mount in time gives no picture either; close the page then.
  * @throws Error when the runner cannot be read (the package is not built), or the page fails.
  */
 export async function renderPreview(page: Page, input: PreviewInput): Promise<PreviewImage> {
@@ -128,47 +166,46 @@ export async function renderPreview(page: Page, input: PreviewInput): Promise<Pr
         const load: StageLoad = { type: 'prism-stage-load', css: runtime.css, scripts, screen: { height: screenHeight, seq: 1 }, scale: 1 };
 
         await page.setViewportSize({ width, height: screenHeight });
-        await page.setContent(HOST_PAGE);
+        await page.route(HOST_URL, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: hostPage(width, screenHeight) }), { times: 1 });
+        await page.goto(HOST_URL);
 
-        const outcome = await startStage(page, { srcdoc: stageDocument(readStageRunner()), width, height: screenHeight, load }, timeoutMs);
         const element = await page.$('iframe');
-        const stage = await element?.contentFrame();
 
-        if (element === null || stage === null || stage === undefined) throw new Error('The page of the preview lost its stage.');
+        if (element === null) throw new Error('The page of the preview has no stage.');
 
-        let height = screenHeight;
-        let contentHeight = screenHeight;
+        const outcome = await startStage(page, { srcdoc: stageDocument(readStageRunner()), load }, timeoutMs);
 
         if (outcome.kind === 'timeout') {
-            // The stage may hang: nothing more is asked of it.
-            failures.push(`The prototype did not mount within ${Math.round(timeoutMs / 100) / 10} s.`);
-        } else {
-            if (outcome.kind === 'failed') failures.push(outcome.message);
-            await settled(stage);
-            contentHeight = await documentHeight(stage);
-            if (contentHeight > screenHeight) {
-                height = Math.min(contentHeight, PREVIEW_MAX_HEIGHT);
+            const timeout = String(Math.round(timeoutMs / 100) / 10);
+            const picture = await within(element.screenshot({ type: 'png', scale: 'css', timeout: SCREENSHOT_TIMEOUT_MS }), UNRESPONSIVE_STAGE_MS);
+
+            if (picture === undefined) throw new UnresponsiveStageError(timeout, [...logged]);
+            failures.push(`The prototype did not mount within ${timeout} s.`);
+            return { png: picture, width, height: screenHeight, contentHeight: screenHeight, cut: false, errors: errorsOf(failures, logged) };
+        }
+        if (outcome.kind === 'failed') failures.push(outcome.message);
+
+        const stage = await element.contentFrame();
+
+        if (stage === null) throw new Error('The page of the preview lost its stage.');
+
+        const contentHeight = await settledHeight(stage);
+        let height = screenHeight;
+
+        if (contentHeight > screenHeight) {
+            height = Math.min(contentHeight, PREVIEW_MAX_HEIGHT);
+            await resizeStage(page, width, height);
+            // Content that grew with the stage takes its height from the screen.
+            if ((await settledHeight(stage)) > contentHeight) {
+                height = screenHeight;
                 await resizeStage(page, width, height);
-                await settled(stage);
-                // Content that grew with the stage takes its height from the screen.
-                if ((await documentHeight(stage)) > contentHeight) {
-                    height = screenHeight;
-                    await resizeStage(page, width, height);
-                    await settled(stage);
-                }
+                await settledHeight(stage);
             }
         }
 
         const png = await element.screenshot({ type: 'png', scale: 'css', timeout: SCREENSHOT_TIMEOUT_MS });
 
-        return {
-            png,
-            width,
-            height,
-            contentHeight,
-            cut: contentHeight > PREVIEW_MAX_HEIGHT,
-            errors: [...failures, ...[...logged].filter((line) => !failures.includes(line))]
-        };
+        return { png, width, height, contentHeight, cut: contentHeight > PREVIEW_MAX_HEIGHT, errors: errorsOf(failures, logged) };
     } finally {
         page.off('pageerror', onPageError);
         page.off('console', onConsole);
@@ -190,31 +227,22 @@ function readStageRunner(): string {
 
 /** Starts the stage in the page and waits until it mounted the prototype or said why not, at most `timeoutMs`. */
 async function startStage(page: Page, start: StageStart, timeoutMs: number): Promise<StageOutcome> {
-    const outcome = page.evaluate(runStage, start);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-
-    // A stage that never answers leaves the evaluation open until the page closes, which ends it with an error.
-    outcome.catch(() => undefined);
-    try {
-        return await Promise.race([outcome, new Promise<StageOutcome>((resolve) => (timer = setTimeout(() => resolve({ kind: 'timeout' }), timeoutMs)))]);
-    } finally {
-        clearTimeout(timer);
-    }
+    return (await within(page.evaluate(runStage, start), timeoutMs)) ?? { kind: 'timeout' };
 }
 
 /**
- * In the page, as the view does it (view/stage.ts): creates the stage, hands it the load once its runner says it is
- * ready, and resolves with its report of the mount. Runs in the browser, so it refers to nothing outside itself.
+ * In the page, as the view does it (view/stage.ts): hands the stage its document, and the load once its runner says it
+ * is ready, and resolves with its report of the mount. Runs in the browser, so it refers to nothing outside itself.
  */
-function runStage({ srcdoc, width, height, load }: StageStart): Promise<StageOutcome> {
-    return new Promise((resolve) => {
-        const frame = document.createElement('iframe');
+function runStage({ srcdoc, load }: StageStart): Promise<StageOutcome> {
+    return new Promise((resolve, reject) => {
+        const frame = document.querySelector('iframe');
         let loaded = false;
 
-        frame.title = 'Prototype';
-        frame.setAttribute('sandbox', 'allow-scripts');
-        frame.style.width = `${width}px`;
-        frame.style.height = `${height}px`;
+        if (frame === null) {
+            reject(new Error('The page of the preview has no stage.'));
+            return;
+        }
         window.addEventListener('message', (event) => {
             const report = event.data as StageReport | null;
 
@@ -227,8 +255,22 @@ function runStage({ srcdoc, width, height, load }: StageStart): Promise<StageOut
             if (report.kind === 'failed') resolve({ kind: 'failed', message: String(report.message) });
         });
         frame.srcdoc = srcdoc;
-        document.body.append(frame);
     });
+}
+
+/**
+ * What `work` resolves with, or `undefined` when it does not settle within `ms`. Work that is left open ends with an
+ * error when the page closes, which nothing waits for then.
+ */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    work.catch(() => undefined);
+    try {
+        return await Promise.race([work, new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)))]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /** Gives the stage another height, and the page the same, so that the stage is in view whole. */
@@ -241,20 +283,23 @@ async function resizeStage(page: Page, width: number, height: number): Promise<v
     }, height);
 }
 
-/** Waits in the stage for its fonts (at most {@link FONTS_TIMEOUT_MS}) and then for two frames, so that what it shows is laid out. */
-function settled(stage: Frame): Promise<void> {
+/**
+ * The height of the stage's document, its `scrollHeight`, once its fonts are there (at most {@link FONTS_TIMEOUT_MS})
+ * and two frames are drawn, so that what it shows is laid out.
+ */
+function settledHeight(stage: Frame): Promise<number> {
     return stage.evaluate(
         (fontsTimeout) =>
-            Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, fontsTimeout))]).then(
-                () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-            ),
+            Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, fontsTimeout))])
+                .then(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+                .then(() => (document.scrollingElement ?? document.documentElement).scrollHeight),
         FONTS_TIMEOUT_MS
     );
 }
 
-/** The height of the stage's document, its `scrollHeight`. */
-function documentHeight(stage: Frame): Promise<number> {
-    return stage.evaluate(() => (document.scrollingElement ?? document.documentElement).scrollHeight);
+/** The errors of a preview: what the stage reported, then what it logged that says something else. */
+function errorsOf(failures: string[], logged: Set<string>): string[] {
+    return [...failures, ...[...logged].filter((line) => !failures.includes(line))];
 }
 
 /** An error as one line of at most {@link MAX_ERROR_LENGTH} characters. */
