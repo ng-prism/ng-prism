@@ -9,13 +9,17 @@ const ROOT_PSEUDO = /^:root(?![\w-]|\\|\()/i;
 
 /**
  * Scopes the CSS of a lifted page under `scope`, the class of the element that stands in for the page's `html` and
- * `body` in the view (the frame's root element, which carries their classes and attributes):
+ * `body` in the view (the frame's root element, a `div` that carries their classes and attributes). Each selector keeps
+ * the specificity it had in the page, so that the styles of a prototype in the frame win over the page's where they
+ * would in the app: `.list[_ngcontent-a]` of a component wins over `.jh ul` there, and would not over `.ngp-frame .jh ul`.
  *
  * - A selector of the root (`:root`, `html`, `body`, also qualified and chained: `html.dark > body`) becomes the
- *   scope with the qualifiers: `body{margin:0}` → `.ngp-frame{margin:0}`, `body.dark .card` → `.ngp-frame.dark .card`.
- * - Any other selector goes below the scope: `.card` → `.ngp-frame .card`. One whose first compound names no element
- *   may have meant the root, as `.mat-typography h1` means a class of `body`: it matches the scope itself as well,
- *   `.ngp-frame .mat-typography h1, .ngp-frame.mat-typography h1`.
+ *   scope with the qualifiers, `html` and `body` each as much as an element's name, `:root` as a class:
+ *   `body{margin:0}` → `div:where(.ngp-frame){margin:0}`, `body.dark .card` → `div:where(.ngp-frame).dark .card`,
+ *   `:root{}` → `.ngp-frame{}`.
+ * - Any other selector goes below the scope, which adds nothing to it: `.card` → `:where(.ngp-frame) .card`. One whose
+ *   first compound names no element may have meant the root, as `.mat-typography h1` means a class of `body`: it
+ *   matches the scope itself as well, `:where(.ngp-frame) .mat-typography h1, :where(.ngp-frame).mat-typography h1`.
  *
  * The style rules inside `@media`, `@supports`, `@layer`, `@container` and `@starting-style` are scoped the same way;
  * other at-rules (`@font-face`, `@keyframes`, statements such as `@layer a, b;`) and the declarations of a rule, rules
@@ -82,26 +86,50 @@ function scopeSelector(selector: string, scope: string): string[] {
     while (roots < parts.length && ROOT_COMPOUND.test(parts[roots].compound) && (roots === 0 || isDescendant(parts[roots - 1].combinator))) roots += 1;
 
     if (roots > 0) {
+        let names = 0;
+        let rootPseudos = 0;
         const qualifiers = parts
             .slice(0, roots)
-            .map(({ compound }) => withoutRootPseudo(compound.replace(ROOT_COMPOUND, '')))
+            .map(({ compound }) => {
+                if (!ROOT_PSEUDO.test(compound)) names += 1;
+
+                const qualifier = withoutRootPseudo(compound.replace(ROOT_COMPOUND, ''));
+
+                rootPseudos += qualifier.pseudos + (ROOT_PSEUDO.test(compound) ? 1 : 0);
+                return qualifier.compound;
+            })
             .join('');
 
-        return [scope + qualifiers + rest(parts, roots - 1)];
+        return [rootOf(scope, names, rootPseudos) + qualifiers + rest(parts, roots - 1)];
     }
 
     const [first] = parts;
     // Classes, ids, attributes and pseudo-classes may be the root's; an element's name (`div`, `app-root`) is not, nor
     // a namespace or `&`, which would not survive being appended to the scope.
     const mayBeRoot = /^\*?(?:[.#[:]|$)/.test(first.compound);
+    const below = `:where(${scope})`;
 
-    if (!mayBeRoot || (parts.length > 1 && !isDescendant(first.combinator))) return [`${scope} ${selector}`];
-    return [`${scope} ${selector}`, scope + first.compound.replace(/^\*/, '') + rest(parts, 0)];
+    if (!mayBeRoot || (parts.length > 1 && !isDescendant(first.combinator))) return [`${below} ${selector}`];
+    return [`${below} ${selector}`, below + first.compound.replace(/^\*/, '') + rest(parts, 0)];
 }
 
-/** `compound` of the root without its `:root`, which is always true of the root: at the top level, not in `:not(…)`. */
-function withoutRootPseudo(compound: string): string {
+/**
+ * The scope as the page's root, as specific as the compounds it stands for: each `html` or `body` an element's name
+ * (the frame's root is a `div`), each `:root` a class.
+ */
+function rootOf(scope: string, names: number, rootPseudos: number): string {
+    const name = names > 0 ? `div${':is(div)'.repeat(names - 1)}` : '';
+
+    return name + (rootPseudos > 0 ? scope + `:is(${scope})`.repeat(rootPseudos - 1) : `:where(${scope})`);
+}
+
+/**
+ * `compound` of the root without its `:root`, which is always true of the root (at the top level, not in `:not(…)`),
+ * and how many it had.
+ */
+function withoutRootPseudo(compound: string): { compound: string; pseudos: number } {
     let out = '';
+    let pseudos = 0;
     let depth = 0;
     let index = 0;
 
@@ -112,6 +140,7 @@ function withoutRootPseudo(compound: string): string {
         else if (char === ')') depth -= 1;
         if (depth === 0 && ROOT_PSEUDO.test(compound.slice(index))) {
             index += ':root'.length;
+            pseudos += 1;
             continue;
         }
 
@@ -120,7 +149,7 @@ function withoutRootPseudo(compound: string): string {
         out += compound.slice(index, next);
         index = next;
     }
-    return out;
+    return { compound: out, pseudos };
 }
 
 interface Compound {

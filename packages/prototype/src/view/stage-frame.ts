@@ -89,12 +89,13 @@ const PLACE = [
  *   `events.picked`; `update({ area })` outlines another one, and `update({ scale })` keeps the outlines' size on the
  *   screen. Nothing is mounted.
  * - **A prototype in the frame:** the element of the area is emptied and `host` goes into it, for the prototype to be
- *   mounted there. `host` fills the content box of the area, whatever its layout: a block, a flex container in a row
- *   or a column, inline or not, a grid (across all its columns and rows). An element that shows no HTML children (an
- *   image, a field, an `svg`) is replaced by a stand-in `div` with its id and classes, and with its box and its place
- *   in the layout once it has loaded, so that the page around it stays as it was. `update({ visible: false })` takes
- *   the page away and leaves `host` alone in `root`, and `true` puts it back into the area. Neither destroys the
- *   prototype, which keeps its state.
+ *   mounted there. Its background images go with its content, which covered them (a list may draw its loading skeleton
+ *   so, under its items); the rest of its box stays. `host` fills the content box of the area, whatever its layout: a
+ *   block, a flex container in a row or a column, inline or not, a grid (across all its columns and rows). An element
+ *   that shows no HTML children (an image, a field, an `svg`) is replaced by a stand-in `div` with its id and classes,
+ *   and with its box and its place in the layout once it has loaded, so that the page around it stays as it was.
+ *   `update({ visible: false })` takes the page away and leaves `host` alone in `root`, and `true` puts it back into
+ *   the area. Neither destroys the prototype, which keeps its state.
  *
  * `update({ page })` replaces the page with that of another width, and `host` moves into the new area as it is. A width
  * whose page has no element of the area, or does not show it (`display: none` there), shows the prototype alone, and
@@ -146,6 +147,7 @@ export function createStageFrame(root: HTMLElement, load: StageFrameLoad, events
             if (host.parentNode !== root || root.childNodes.length > 1) root.replaceChildren(host);
         } else if (host.parentNode !== container) {
             container.replaceChildren(host);
+            container.style.setProperty('background-image', 'none', 'important');
         }
         // While the page is hidden, it is not laid out: whether it has the area is all there is to know.
         tell(visible ? container !== undefined : areaElement() !== undefined);
@@ -155,13 +157,13 @@ export function createStageFrame(root: HTMLElement, load: StageFrameLoad, events
      * Puts the page into the root and gives the element the prototype goes into: the area, or its stand-in;
      * `undefined` when the page does not show the area.
      */
-    function containerInPage(): Element | undefined {
+    function containerInPage(): HTMLElement | undefined {
         if (page.parentNode !== root) root.replaceChildren(page);
 
         const element = standIn?.div ?? areaElement();
 
         if (element === undefined || element.getClientRects().length === 0) return undefined;
-        if (element.namespaceURI === HTML_NAMESPACE && !CHILDLESS.has(element.localName)) return element;
+        if (element.namespaceURI === HTML_NAMESPACE && !CHILDLESS.has(element.localName)) return element as HTMLElement;
         standIn = { div: standInFor(element), original: element };
         return standIn.div;
     }

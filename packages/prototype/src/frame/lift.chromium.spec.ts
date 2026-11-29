@@ -211,8 +211,8 @@ describe('the frame browser', () => {
     it('keeps the rules that are used, and their fonts and keyframes, and drops the rest', () => {
         const css = frame.widths[0].css;
 
-        expect(css).toContain('.ngp-frame .avatar');
-        expect(css).toContain('.ngp-frame .inline-rule');
+        expect(css).toContain(':where(.ngp-frame) .avatar');
+        expect(css).toContain(':where(.ngp-frame) .inline-rule');
         expect(css).toMatch(/\.ngp-frame\s*\{[^}]*--brand/);
         expect(css).toContain('@keyframes pulse');
         expect(css).toMatch(/@font-face \{ font-family: "Fixture Sans"; src: url\("data:font\/woff2;base64,/);
@@ -244,15 +244,16 @@ describe('the frame browser', () => {
     });
 
     it('reads the stylesheet of another origin through the browser context', () => {
-        expect(frame.widths[0].css).toContain('.ngp-frame .remote-badge');
+        expect(frame.widths[0].css).toContain(':where(.ngp-frame) .remote-badge');
         expect(frame.widths[0].css).not.toContain('remote-unused');
     });
 
     it('scopes the root of the page under .ngp-frame, a class of html included', () => {
         const css = frame.widths[0].css;
 
-        expect(css).toMatch(/\.ngp-frame \{ margin: 0px; font-family: "Fixture Sans", sans-serif;/);
-        expect(css).toContain('.ngp-frame.theme-light .topbar');
+        // `body` as an element's name, `:root` (with `--brand`, checked above) as a class: as specific as they were.
+        expect(css).toMatch(/div:where\(\.ngp-frame\) \{ margin: 0px; font-family: "Fixture Sans", sans-serif;/);
+        expect(css).toContain(':where(.ngp-frame).theme-light .topbar');
         expect(css).not.toMatch(/(^|[},]\s*)(body|html|:root)\b/);
     });
 

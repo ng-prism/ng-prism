@@ -172,7 +172,7 @@ You can also tell Claude in words which part you mean, such as "the list on the 
 
 ### Render a prototype into it
 
-Ask for a prototype in the frame: **"Render the new filter bar in the Candidates Page frame."** The view shows the page with the area emptied and the prototype in its place, live as always. The prototype gets the whole width of the area, also when the area lays out its children in a row or a grid.
+Ask for a prototype in the frame: **"Render the new filter bar in the Candidates Page frame."** The view shows the page with the area emptied and the prototype in its place, live as always. The prototype gets the whole width of the area, also when the area lays out its children in a row or a grid. The area keeps its box, with its padding, border, shadow and background colour, but not its background images, which its content covered: a list that draws its loading placeholders as a background would show them around the prototype. The page's styles reach the prototype as they would in the app: a rule of the page wins where it would win there, and the prototype's own styles win where they would.
 
 - **Frame** in the bar hides the page and shows the prototype alone, and shows the page again. The prototype keeps its state.
 - **Desktop, Tablet and Mobile** show the page as it was taken at that width, with the prototype in it. The stage is 800 px high at each width, the height of the window the page was taken in. A width whose page does not show the area, such as a sidebar that the narrow page hides, shows the prototype alone, and **Frame** is off there.
