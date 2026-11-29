@@ -113,7 +113,14 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
 function catalogInputs({ inputs, api }: ScannedComponent, ids: ReadonlyMap<string, string>): CatalogInput[] {
     const declared = inputs.map((input) => catalogInput(input, api, ids));
 
-    return [...declared, ...notDeclared(api?.hostDirectives?.inputs, declared)];
+    return [...declared, ...notDeclared(api?.hostDirectives?.inputs, declared).map(hostDirectiveInput)];
+}
+
+/** An input from a host directive as the scan read it, with its default written as for the class's own inputs. */
+function hostDirectiveInput(input: CatalogInput): CatalogInput {
+    const { name, alias, type, rawType, values, required, doc, transform, hostDirective } = input;
+
+    return withoutUndefined<CatalogInput>({ name, alias, type, rawType, values, ...catalogDefault(input), required, doc, transform, hostDirective });
 }
 
 function catalogInput(input: InputMeta, api: ComponentApi | undefined, ids: ReadonlyMap<string, string>): CatalogInput {

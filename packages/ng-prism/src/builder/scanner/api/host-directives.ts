@@ -1,21 +1,12 @@
 import ts from 'typescript';
-import type { CatalogInput, CatalogOutput } from '../../catalog/index.js';
-import type { InputMeta } from '../../plugin/plugin.types.js';
-import { findDecorator, getDecoratorArgument, getJsDocComment, memberKey } from '../scanner/ast-utils.js';
-import { getClassChain } from '../scanner/class-hierarchy.js';
-import { extractInputs, extractOutputs, mapType } from '../scanner/input.extractor.js';
-import { catalogDefault } from './catalog-default.js';
+import type { CatalogInput, CatalogOutput } from '../../../catalog/index.js';
+import type { InputMeta } from '../../../plugin/plugin.types.js';
+import { findDecorator, getDecoratorArgument, getJsDocComment, memberKey } from '../ast-utils.js';
+import { getClassChain } from '../class-hierarchy.js';
+import { type CompiledDefinition, INPUT_SIGNAL_TYPES, readDefinition } from '../compiled-definition.js';
+import { extractInputs, extractOutputs, mapType } from '../input.extractor.js';
 
-/** The static fields the Angular compiler writes a class's directive definition into. */
-const DEFINITION_FIELDS = new Set(['ɵdir', 'ɵcmp']);
-
-/** The type argument of `ɵɵDirectiveDeclaration` and `ɵɵComponentDeclaration` that lists the host directives, `never` for none. */
-const HOST_DIRECTIVES_ARGUMENT = 8;
-
-/** The types of a signal input in a declaration file, each a function that returns the input's value. */
-const SIGNAL_INPUT_TYPES = new Set(['InputSignal', 'InputSignalWithTransform', 'ModelSignal']);
-
-/** What the catalog knows of an input of a host directive it cannot read: its name. */
+/** What the scan knows of an input of a host directive it cannot read: its name. */
 const UNKNOWN_INPUT: InputFields = { type: 'unknown', required: false };
 
 /** What a class exposes through its host directives, as {@link readHostDirectives} reads it. */
@@ -60,9 +51,10 @@ interface DirectiveApi {
  * host directive's `b` under the public name `c`, so `name: 'b'` and `alias: 'c'`. `hostDirective` names its class.
  *
  * Type, values, default, doc, transform and `required` come from the host directive's declaration, with source or in a
- * declaration file, where the compiler's maps in `ɵdir` say which member an input is. A host directive whose class the
- * scan cannot find gives the name only, with `type: 'unknown'`, and sets `unreadable`. `model` is never set: the change
- * event is an output of its own, which the host exposes or not. Each public name is listed once, the first wins.
+ * declaration file, where the compiler's maps in `ɵdir` say which member an input is. `defaultValue` is as the scan read
+ * it: the catalog builder writes it as it does for the class's own inputs. A host directive whose class the scan cannot
+ * find gives the name only, with `type: 'unknown'`, and sets `unreadable`. `model` is never set: the change event is an
+ * output of its own, which the host exposes or not. Each public name is listed once, the first wins.
  */
 export function readHostDirectives(classDecl: ts.ClassDeclaration, checker: ts.TypeChecker): HostDirectiveBindings {
     const bindings: HostDirectiveBindings = { inputs: [], outputs: [], unreadable: false };
@@ -80,13 +72,11 @@ function collect(classDecl: ts.ClassDeclaration, checker: ts.TypeChecker, bindin
 
     // Angular applies the host directives of every decorated base class, too.
     for (const current of getClassChain(classDecl, checker)) {
-        const definition = findDefinition(current);
+        const definition = readDefinition(current);
 
         // A compiled class lists its host directives as a type, which the scan does not follow.
         if (definition) {
-            const hostDirectives = definition[HOST_DIRECTIVES_ARGUMENT];
-
-            if (hostDirectives !== undefined && hostDirectives.kind !== ts.SyntaxKind.NeverKeyword) bindings.unreadable = true;
+            if (definition.hostDirectives) bindings.unreadable = true;
         } else {
             hosts.push(...readHostDirectiveList(current, checker, bindings));
         }
@@ -109,22 +99,13 @@ function expose(host: HostDirective, checker: ts.TypeChecker, bindings: HostDire
     for (const { inner, outer } of host.inputs) {
         if (bindings.inputs.some(({ name, alias }) => (alias ?? name) === outer)) continue;
 
-        bindings.inputs.push(
-            withoutUndefined<CatalogInput>({
-                name: inner,
-                alias: outer === inner ? undefined : outer,
-                ...(api?.inputs.get(inner) ?? UNKNOWN_INPUT),
-                hostDirective: host.name
-            })
-        );
+        bindings.inputs.push({ name: inner, ...(outer !== inner && { alias: outer }), ...(api?.inputs.get(inner) ?? UNKNOWN_INPUT), hostDirective: host.name });
     }
 
     for (const { inner, outer } of host.outputs) {
         if (bindings.outputs.some(({ name, alias }) => (alias ?? name) === outer)) continue;
 
-        bindings.outputs.push(
-            withoutUndefined<CatalogOutput>({ name: inner, alias: outer === inner ? undefined : outer, ...api?.outputs.get(inner), hostDirective: host.name })
-        );
+        bindings.outputs.push({ name: inner, ...(outer !== inner && { alias: outer }), ...api?.outputs.get(inner), hostDirective: host.name });
     }
 }
 
@@ -271,13 +252,13 @@ function nameOf(expression: ts.Expression): string {
 function readDirectiveApi(classDecl: ts.ClassDeclaration, checker: ts.TypeChecker): DirectiveApi {
     const api: DirectiveApi = { inputs: new Map(), outputs: new Map() };
 
-    if (!findDefinition(classDecl)) {
+    if (!readDefinition(classDecl)) {
         for (const input of extractInputs(classDecl, checker)) setOnce(api.inputs, input.alias ?? input.name, sourceInputFields(input));
-        for (const { name, alias, doc } of extractOutputs(classDecl, checker)) setOnce(api.outputs, alias ?? name, withoutUndefined({ doc }));
+        for (const { name, alias, doc } of extractOutputs(classDecl, checker)) setOnce(api.outputs, alias ?? name, doc ? { doc } : {});
     }
 
     for (const current of getClassChain(classDecl, checker)) {
-        const definition = findDefinition(current);
+        const definition = readDefinition(current);
 
         if (definition) readDefinitionMaps(definition, classDecl, checker, api);
     }
@@ -285,35 +266,32 @@ function readDirectiveApi(classDecl: ts.ClassDeclaration, checker: ts.TypeChecke
     return api;
 }
 
-function sourceInputFields(input: InputMeta): InputFields {
-    const { type, rawType, values, required, doc, transform } = input;
-
-    return withoutUndefined<InputFields>({ type, rawType, values, ...catalogDefault(input), required, doc, transform });
+/** What the scan read of an input with source, but its names and what a host directive does not pass on (`model`, `emptyValue`). */
+function sourceInputFields({ type, rawType, values, defaultValue, defaultUnreadable, required, doc, transform }: InputMeta): InputFields {
+    return {
+        type,
+        ...(rawType !== undefined && { rawType }),
+        ...(values !== undefined && { values }),
+        ...(defaultValue !== undefined && { defaultValue }),
+        ...(defaultUnreadable && { defaultUnreadable }),
+        required,
+        ...(doc !== undefined && { doc }),
+        ...(transform !== undefined && { transform })
+    };
 }
 
-/**
- * The input and output maps of a compiled class's `ɵɵDirectiveDeclaration` or `ɵɵComponentDeclaration`, its fourth and
- * fifth type argument. An input entry is `{ alias, required }` since Angular 16, a plain public name before. The type and
- * doc of each come from the member as `classDecl`, the host directive, sees it.
- */
-function readDefinitionMaps(definition: ts.NodeArray<ts.TypeNode>, classDecl: ts.ClassDeclaration, checker: ts.TypeChecker, api: DirectiveApi): void {
-    const [, , , inputMap, outputMap] = definition;
-
-    for (const entry of mapEntries(inputMap)) {
-        const member = propertyNameText(entry.name);
-        const fields = entry.type && ts.isTypeLiteralNode(entry.type) ? entry.type.members : undefined;
-        const alias = literalOf(fields ? typeOfField(fields, 'alias') : entry.type);
-        const required = literalKind(typeOfField(fields, 'required')) === ts.SyntaxKind.TrueKeyword;
-
-        if (member !== undefined) setOnce(api.inputs, alias ?? member, declaredInputFields(member, required, classDecl, checker));
+/** The inputs and outputs of a compiled class's definition, each with the type and doc of its member as `classDecl`, the host directive, sees it. */
+function readDefinitionMaps(definition: CompiledDefinition, classDecl: ts.ClassDeclaration, checker: ts.TypeChecker, api: DirectiveApi): void {
+    for (const { member, publicName, required } of definition.inputs) {
+        if (member !== undefined) setOnce(api.inputs, publicName, declaredInputFields(member, required, classDecl, checker));
     }
 
-    for (const entry of mapEntries(outputMap)) {
-        const member = propertyNameText(entry.name);
+    for (const { member, publicName } of definition.outputs) {
         const property = member === undefined ? undefined : checker.getPropertyOfType(checker.getTypeAtLocation(classDecl), member);
         const declaration = property?.valueDeclaration ?? property?.declarations?.[0];
+        const doc = declaration && getJsDocComment(declaration, checker);
 
-        if (member !== undefined) setOnce(api.outputs, literalOf(entry.type) ?? member, withoutUndefined({ doc: declaration && getJsDocComment(declaration, checker) }));
+        if (member !== undefined) setOnce(api.outputs, publicName, doc ? { doc } : {});
     }
 }
 
@@ -329,30 +307,21 @@ function declaredInputFields(member: string, required: boolean, classDecl: ts.Cl
 
     const declared = checker.getTypeOfSymbolAtLocation(property, classDecl);
     const signal = declared.getSymbol()?.getName();
-    const isSignal = signal !== undefined && SIGNAL_INPUT_TYPES.has(signal);
+    const isSignal = signal !== undefined && INPUT_SIGNAL_TYPES.has(signal);
     const value = isSignal ? declared.getCallSignatures()[0]?.getReturnType() : declared;
     const mapped = value && mapType(value, checker);
     const widened = isSignal ? signal === 'InputSignalWithTransform' : hasStatic(classDecl, `ngAcceptInputType_${member}`, checker);
     const declaration = property.valueDeclaration ?? property.declarations?.[0];
+    const doc = declaration && getJsDocComment(declaration, checker);
 
-    return withoutUndefined<InputFields>({
+    return {
         type: mapped?.type ?? 'unknown',
-        rawType: mapped?.rawType,
-        values: mapped?.values,
+        ...(mapped && { rawType: mapped.rawType }),
+        ...(mapped?.values && { values: mapped.values }),
         required,
-        doc: declaration && getJsDocComment(declaration, checker),
-        transform: widened ? 'other' : undefined
-    });
-}
-
-/** The type arguments of the class's `static ɵdir` or `static ɵcmp`, which only a compiled class has. */
-function findDefinition(classDecl: ts.ClassDeclaration): ts.NodeArray<ts.TypeNode> | undefined {
-    for (const member of classDecl.members) {
-        if (!ts.isPropertyDeclaration(member) || !DEFINITION_FIELDS.has(propertyNameText(member.name) ?? '')) continue;
-        if (member.type && ts.isTypeReferenceNode(member.type) && member.type.typeArguments) return member.type.typeArguments;
-    }
-
-    return undefined;
+        ...(doc && { doc }),
+        ...(widened && { transform: 'other' as const })
+    };
 }
 
 /** Whether the class or a base class has a static member of that name. */
@@ -363,34 +332,6 @@ function hasStatic(classDecl: ts.ClassDeclaration, name: string, checker: ts.Typ
     return !!constructorType && !!checker.getPropertyOfType(constructorType, name);
 }
 
-function mapEntries(map: ts.TypeNode | undefined): ts.PropertySignature[] {
-    return map && ts.isTypeLiteralNode(map) ? map.members.filter(ts.isPropertySignature) : [];
-}
-
-function typeOfField(fields: ts.NodeArray<ts.TypeElement> | undefined, name: string): ts.TypeNode | undefined {
-    const field = fields?.find((member) => propertyNameText(member.name) === name);
-
-    return field && ts.isPropertySignature(field) ? field.type : undefined;
-}
-
-/** The text of a string literal type, `undefined` for any other type, `null` included. */
-function literalOf(type: ts.TypeNode | undefined): string | undefined {
-    return type && ts.isLiteralTypeNode(type) && ts.isStringLiteral(type.literal) ? type.literal.text : undefined;
-}
-
-function literalKind(type: ts.TypeNode | undefined): ts.SyntaxKind | undefined {
-    return type && ts.isLiteralTypeNode(type) ? type.literal.kind : undefined;
-}
-
-function propertyNameText(name: ts.PropertyName | undefined): string | undefined {
-    return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
-}
-
 function setOnce<T>(map: Map<string, T>, key: string, value: T): void {
     if (!map.has(key)) map.set(key, value);
-}
-
-/** `object` without the keys that hold `undefined`: the catalog has no key for what the scan did not find. */
-function withoutUndefined<T extends object>(object: T): T {
-    return Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined)) as T;
 }

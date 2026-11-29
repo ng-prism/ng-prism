@@ -341,13 +341,14 @@ export interface ComponentApi {
      * `@Component` or `@Directive` and of each decorated base class, and those its host directives expose of their own
      * host directives in turn. Each is listed under the host directive's public name, with `alias` set when the class
      * exposes it under another one and `hostDirective` to the host directive's class, and with type, values, default,
-     * doc, transform and `required` from the host directive's declaration, with source or in a declaration file. Only
-     * the name, `type: 'unknown'` and `required: false` for a host directive whose class the scan cannot find, which
-     * sets `inputsIncomplete`, as does a `hostDirectives` that is no array literal, a spread or a constant in it, and a
-     * host directive from a declaration file with host directives of its own. Not set when the class exposes none. Read
-     * only by the `catalog` builder, which lists them after the class's own inputs and outputs and drops one whose
-     * public name the class itself declares: `ScannedComponent.inputs` and `outputs`, which the controls are built
-     * from, leave them out. Since 22.10.0.
+     * doc, transform and `required` from the host directive's declaration, with source or in a declaration file. The
+     * default is as the scan read it: the `catalog` builder writes it as for the class's own inputs. Only the name,
+     * `type: 'unknown'` and `required: false` for a host directive whose class the scan cannot find, which sets
+     * `inputsIncomplete`, as does a `hostDirectives` that is no array literal, a spread or a constant in it, and a host
+     * directive from a declaration file with host directives of its own. Not set when the class exposes none. Read only
+     * by the `catalog` builder, which lists them after the class's own inputs and outputs and drops one whose public
+     * name the class itself declares: `ScannedComponent.inputs` and `outputs`, which the controls are built from, leave
+     * them out. Since 22.10.0.
      */
     hostDirectives?: { inputs: CatalogInput[]; outputs: CatalogOutput[] };
     /**

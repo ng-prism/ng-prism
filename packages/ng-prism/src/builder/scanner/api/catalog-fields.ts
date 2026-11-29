@@ -1,10 +1,10 @@
 import type ts from 'typescript';
 import type { ComponentApi } from '../../../plugin/plugin.types.js';
-import { readHostDirectives } from '../../catalog/host-directives.js';
 import { findDecorator, getDecoratorArgument, readDecoratorField } from '../ast-utils.js';
 import type { ClassHierarchy } from '../class-hierarchy.js';
 import { readContentSlots } from './content-slots.js';
 import { readFormsSupport } from './forms-support.js';
+import { readHostDirectives } from './host-directives.js';
 import { hasAccessorInputs, mayHaveMetadataInputs } from './metadata-inputs.js';
 
 /**

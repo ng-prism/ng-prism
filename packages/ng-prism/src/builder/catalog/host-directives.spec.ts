@@ -1,24 +1,13 @@
 import path from 'node:path';
-import ts from 'typescript';
 import type { CatalogComponent, PrismCatalog } from '../../catalog/index.js';
 import type { ScannedComponent } from '../../plugin/plugin.types.js';
 import { nestParts } from '../plugin-runner/nest-parts.js';
-import { resolveEntryPointExports } from '../scanner/entry-point.scanner.js';
 import { createScanner, type Scanner } from '../scanner/scanner.js';
 import { buildCatalog } from './build-catalog.js';
-import { readHostDirectives } from './host-directives.js';
 
-const FIXTURES_DIR = path.join(__dirname, '__fixtures__', 'host-directives');
+// Scanner input, shared with the spec of the scanner's host directive reader.
+const FIXTURES_DIR = path.join(__dirname, '..', 'scanner', '__fixtures__', 'host-directives');
 const entryPoints = [{ entryFile: path.join(FIXTURES_DIR, 'public-api.ts'), importPath: 'my-lib', primary: true }];
-
-const compilerOptions: ts.CompilerOptions = {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.ES2022,
-    moduleResolution: ts.ModuleResolutionKind.Node10,
-    experimentalDecorators: true,
-    strict: true,
-    skipLibCheck: true
-};
 
 let scanner: Scanner;
 let scanned: ScannedComponent[];
@@ -167,57 +156,5 @@ describe('the catalog of a class with host directives', () => {
         expect(trigger.api).toBeDefined();
         expect(trigger.api).not.toHaveProperty('hostDirectives');
         expect(trigger.api).not.toHaveProperty('exportAs');
-    });
-});
-
-describe('readHostDirectives', () => {
-    let read: (className: string) => ReturnType<typeof readHostDirectives>;
-
-    beforeAll(() => {
-        const result = resolveEntryPointExports(entryPoints, compilerOptions);
-        const checker = result.program.getTypeChecker();
-
-        read = (className) => {
-            const symbol = result.entries[0].exports.find((sym) => sym.name === className);
-            const classDecl = symbol && (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol).declarations?.find(ts.isClassDeclaration);
-
-            if (!classDecl) throw new Error(`fixture class ${className} is not exported`);
-
-            return readHostDirectives(classDecl, checker);
-        };
-    });
-
-    it('reads everything of a literal list', () => {
-        expect(read('MenuTriggerDirective').unreadable).toBe(false);
-    });
-
-    it.each(['SpreadHostsDirective', 'ConstantHostsDirective', 'ConstantInputsDirective', 'ConfigConstantDirective'])(
-        'sets unreadable for what it cannot read in place: %s',
-        (className) => {
-            expect(read(className).unreadable).toBe(true);
-        }
-    );
-
-    it('still lists what it can read next to what it cannot', () => {
-        expect(read('ConstantInputsDirective').outputs.map(publicNames)).toEqual(['openedChange']);
-    });
-
-    it('lists only what a host directive exposes from its own host directives for a class that exposes none', () => {
-        const { inputs, outputs, unreadable } = read('BareHostDirective');
-
-        expect(inputs.map(publicNames)).toEqual(['popoverAnchor']);
-        expect(outputs).toEqual([]);
-        expect(unreadable).toBe(false);
-    });
-
-    it('follows forwardRef to the class', () => {
-        const { inputs, unreadable } = read('ForwardRefHostDirective');
-
-        expect(inputs).toContainEqual(expect.objectContaining({ name: 'placement', type: 'union', values: ['top', 'bottom'], hostDirective: 'PopoverDirective' }));
-        expect(unreadable).toBe(false);
-    });
-
-    it('sets unreadable for a host directive from a declaration file that has host directives of its own', () => {
-        expect(read('HintDirective')).toEqual({ inputs: [], outputs: [], unreadable: true });
     });
 });
