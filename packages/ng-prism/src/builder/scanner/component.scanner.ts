@@ -117,8 +117,9 @@ export interface ScanComponentsOptions {
     /** Whether to read {@link ScannedComponent.api}: only a plugin with `componentApi` reads it, so the build leaves it out without one. */
     api?: boolean;
     /**
-     * Whether the API gets the fields only the catalog uses, `contentSlots`, `forms` and `inputsIncomplete`: off unless
-     * the catalog builder sets it, so that a rescan of the styleguide parses no template for them.
+     * Whether the API gets the fields only the catalog uses, `contentSlots`, `forms`, `inputsIncomplete`,
+     * `hostDirectives` and `exportAs`: off unless the catalog builder sets it, so that a rescan of the styleguide parses
+     * no template for them.
      */
     catalogApi?: boolean;
     /** What {@link ScannedComponent.composition} is read against; without it, no composition is read. */
@@ -230,7 +231,7 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
             if (readApi) {
                 const read = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
 
-                if (catalogApi) Object.assign(read, readCatalogFields(classDecl, hierarchy, filePath));
+                if (catalogApi) Object.assign(read, readCatalogFields(classDecl, hierarchy, filePath, checker));
                 // Only now: an API without the catalog's fields says that the class has no value accessor and no other inputs.
                 api = read;
             }

@@ -71,6 +71,8 @@ Left out, because only the styleguide or the build uses it: source paths (`fileP
 
 Raised when a change breaks a reader of the file. A reader that finds a higher version reads the fields it knows and points to an update of itself. A file without a `formatVersion` is no catalog and is rejected. `@ng-prism/mcp` does both, with a warning in [`list_libraries`](guide/agent-catalog.md#tools).
 
+A new optional field does not raise it, such as `exportAs` or the `hostDirective` of an input and an output: a reader that does not know the field reads the file as before.
+
 ## `CatalogComponent`
 
 A component or directive.
@@ -80,6 +82,7 @@ interface CatalogComponent {
     className: string;
     kind: 'component' | 'directive';
     selector: string;
+    exportAs?: string[];
     importPath?: string;
     standalone: boolean;
     title: string;
@@ -100,28 +103,29 @@ interface CatalogComponent {
 }
 ```
 
-| Field                        | Description                                                                                                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `className`                  | The class name                                                                                                                                                               |
-| `kind`                       | `'directive'` for a class with `@Directive`, else `'component'`                                                                                                              |
-| `selector`                   | As `@Component` or `@Directive` declares it, a selector list included                                                                                                        |
-| `importPath`                 | The entry point that exports the class. Missing when the scan could not place it                                                                                             |
-| `standalone`                 | Whether the class is standalone                                                                                                                                              |
-| `title`                      | The `title` of the showcase                                                                                                                                                  |
-| `description`                | The `description` of the showcase, then the JSDoc of the class, separated by a blank line                                                                                    |
-| `status`, `category`, `tags` | From the showcase, see [`status`](api/showcase-config.md#status)                                                                                                             |
-| `docTags`                    | The tags of the class's doc block, `experimental` included, see [`ApiDocTags`](api/types.md#apidoctags)                                                                      |
-| `inputs`                     | One [`CatalogInput`](#cataloginput) per input, base classes with source included                                                                                             |
-| `outputs`                    | One [`CatalogOutput`](#catalogoutput) per declared output, then one per `model()` input for the change event Angular adds                                                    |
-| `methods`                    | The public methods with a doc block, see [`ComponentApi`](api/types.md#componentapi)                                                                                         |
-| `contentSlots`               | The `select` of each `<ng-content>`, `'*'` for the default slot. `[]` for a component that projects nothing                                                                  |
-| `forms`                      | How the class takes part in forms, see [`ComponentApi.forms`](api/types.md#componentapi)                                                                                     |
-| `inputsIncomplete`           | The class may have inputs or outputs that `inputs` and `outputs` do not list, see [`ComponentApi.inputsIncomplete`](api/types.md#componentapi)                               |
-| `partOf`                     | On a [part](guide/parts.md): the selector of its parent                                                                                                                      |
-| `parts`                      | The parts of the class, each a `CatalogComponent` of its own                                                                                                                 |
-| `examples`                   | One [`CatalogExample`](#catalogexample) per variant, one named `Default` for a showcase without variants, and none for a part, whose use shows in the examples of its parent |
+| Field                        | Description                                                                                                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `className`                  | The class name                                                                                                                                                                                                                       |
+| `kind`                       | `'directive'` for a class with `@Directive`, else `'component'`                                                                                                                                                                      |
+| `selector`                   | As `@Component` or `@Directive` declares it, a selector list included                                                                                                                                                                |
+| `exportAs`                   | The names a template reference takes the class by, as in `#trigger="libMenuTrigger"`: its `exportAs`, `'a, b'` as `['a', 'b']`. Missing without one                                                                                  |
+| `importPath`                 | The entry point that exports the class. Missing when the scan could not place it                                                                                                                                                     |
+| `standalone`                 | Whether the class is standalone                                                                                                                                                                                                      |
+| `title`                      | The `title` of the showcase                                                                                                                                                                                                          |
+| `description`                | The `description` of the showcase, then the JSDoc of the class, separated by a blank line                                                                                                                                            |
+| `status`, `category`, `tags` | From the showcase, see [`status`](api/showcase-config.md#status)                                                                                                                                                                     |
+| `docTags`                    | The tags of the class's doc block, `experimental` included, see [`ApiDocTags`](api/types.md#apidoctags)                                                                                                                              |
+| `inputs`                     | One [`CatalogInput`](#cataloginput) per input, base classes with source included, then one per input the class exposes through [host directives](#inputs-and-outputs-from-host-directives)                                           |
+| `outputs`                    | One [`CatalogOutput`](#catalogoutput) per declared output, then one per `model()` input for the change event Angular adds, then one per output the class exposes through [host directives](#inputs-and-outputs-from-host-directives) |
+| `methods`                    | The public methods with a doc block, see [`ComponentApi`](api/types.md#componentapi)                                                                                                                                                 |
+| `contentSlots`               | The `select` of each `<ng-content>`, `'*'` for the default slot. `[]` for a component that projects nothing                                                                                                                          |
+| `forms`                      | How the class takes part in forms, see [`ComponentApi.forms`](api/types.md#componentapi)                                                                                                                                             |
+| `inputsIncomplete`           | The class may have inputs or outputs that `inputs` and `outputs` do not list, see [`ComponentApi.inputsIncomplete`](api/types.md#componentapi)                                                                                       |
+| `partOf`                     | On a [part](guide/parts.md): the selector of its parent                                                                                                                                                                              |
+| `parts`                      | The parts of the class, each a `CatalogComponent` of its own                                                                                                                                                                         |
+| `examples`                   | One [`CatalogExample`](#catalogexample) per variant, one named `Default` for a showcase without variants, and none for a part, whose use shows in the examples of its parent                                                         |
 
-`docTags`, `methods`, `contentSlots`, `forms`, `inputsIncomplete` and the `typeRef`, `payload` and `docTags` of the inputs and outputs come from the API of the class, and are all missing when the scan could not read it. `methods` is set, `[]` included, exactly when the API was read, so a reader that finds no `methods` cannot rule out an input, an output or a value accessor the catalog does not list.
+`docTags`, `methods`, `contentSlots`, `forms`, `inputsIncomplete`, `exportAs`, the inputs and outputs from host directives and the `typeRef`, `payload` and `docTags` of the inputs and outputs come from the API of the class, and are all missing when the scan could not read it. `methods` is set, `[]` included, exactly when the API was read, so a reader that finds no `methods` cannot rule out an input, an output or a value accessor the catalog does not list.
 
 ## `CatalogInput`
 
@@ -134,17 +138,42 @@ type CatalogInput = Pick<
 > & {
     typeRef?: ApiTypeRef;
     docTags?: ApiDocTags;
+    hostDirective?: string;
 };
 ```
 
 The fields of [`InputMeta`](api/types.md#inputmeta) keep their meaning, with one difference: a `defaultValue` that holds a `new Date(…)` is the string of that expression, with the arguments as the source writes them (`"new Date(2026, 3, 28)"`), so that it names no instant of a time zone. A default with any other `Date` is left out and marked `defaultUnreadable`.
 
-| Field     | Description                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `typeRef` | The type as written, with `links` into `PrismCatalog.types`, from [`ComponentApi.inputTypes`](api/types.md#componentapi)                         |
-| `docTags` | The tags of the input's doc block, such as `deprecated`, `since` and `experimental`, from [`ComponentApi.memberTags`](api/types.md#componentapi) |
+| Field           | Description                                                                                                                                                |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `typeRef`       | The type as written, with `links` into `PrismCatalog.types`, from [`ComponentApi.inputTypes`](api/types.md#componentapi)                                   |
+| `docTags`       | The tags of the input's doc block, such as `deprecated`, `since` and `experimental`, from [`ComponentApi.memberTags`](api/types.md#componentapi)           |
+| `hostDirective` | The class of the host directive the input comes from, see [below](#inputs-and-outputs-from-host-directives). Missing on an input the class declares itself |
 
 A template binds the input by `alias` when there is one, else by `name`.
+
+### Inputs and outputs from host directives
+
+A component or directive also has the inputs and outputs that the `hostDirectives` of its `@Component` or `@Directive` expose, so the catalog lists them after its own, each with `hostDirective` set to the class of the host directive. A menu trigger, for example, takes its main input from the popover directive it hosts:
+
+```typescript
+@Directive({
+    selector: '[libMenuTriggerFor]',
+    exportAs: 'libMenuTrigger',
+    hostDirectives: [{ directive: PopoverDirective, inputs: ['content: libMenuTriggerFor', 'placement'], outputs: ['openedChange'] }]
+})
+export class MenuTriggerDirective {}
+```
+
+```json
+{ "name": "content", "alias": "libMenuTriggerFor", "type": "object", "rawType": "TemplateRef<unknown>", "required": false, "hostDirective": "PopoverDirective" }
+```
+
+Only the names in `inputs` and `outputs` are exposed, the rest of the host directive's are not. `'b: c'` exposes the host directive's input `b` under the name `c`, which the catalog writes as `name: 'b'` and `alias: 'c'`, as `content` above. A class's own input or output wins over one of the same public name from a host directive, and a name is listed once. As Angular applies them, the host directives of a decorated base class count too, and so does what a host directive exposes of its own host directives.
+
+`type`, `rawType`, `values`, `defaultValue`, `doc`, `transform` and `required` come from the host directive's declaration, in the library or in the `.d.ts` of a package, where `transform` is `'other'` for any transform and a default is not known. Such an input has no `typeRef`, `docTags` or `model`: the change event of a `model()` is an output of its own, which the class exposes or not, and an output from a host directive has no `payload` or `docTags`. When the scan cannot find the host directive's class, such as one imported from a package it cannot resolve, the input is only its name with `type: 'unknown'` and `required: false`, and the class gets `inputsIncomplete`. It gets that as well for a `hostDirectives` that is no array literal, a spread or a constant in it, an `inputs` or `outputs` that is no array of strings, and a host directive from a `.d.ts` that has host directives of its own.
+
+The styleguide is not affected: [`ScannedComponent.inputs`](api/types.md#scannedcomponent), which its controls come from, leaves them out.
 
 ## `CatalogOutput`
 
@@ -158,17 +187,19 @@ interface CatalogOutput {
     payload?: ApiTypeRef;
     docTags?: ApiDocTags;
     modelOf?: string;
+    hostDirective?: string;
 }
 ```
 
-| Field     | Description                                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `name`    | The member name. For the change event of a `model()` input, `${name}Change` of the input                                             |
-| `alias`   | The public event name, when an alias makes it differ from `name`                                                                     |
-| `doc`     | The JSDoc of the member                                                                                                              |
-| `payload` | The type of the event, see [`ComponentApi.outputTypes`](api/types.md#componentapi)                                                   |
-| `docTags` | The tags of the member's doc block                                                                                                   |
-| `modelOf` | On the change event of a `model()` input, that input's member name. A class with an output of that name already gets no second entry |
+| Field           | Description                                                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`          | The member name. For the change event of a `model()` input, `${name}Change` of the input                                                                                                                      |
+| `alias`         | The public event name, when an alias makes it differ from `name`                                                                                                                                              |
+| `doc`           | The JSDoc of the member                                                                                                                                                                                       |
+| `payload`       | The type of the event, see [`ComponentApi.outputTypes`](api/types.md#componentapi)                                                                                                                            |
+| `docTags`       | The tags of the member's doc block                                                                                                                                                                            |
+| `modelOf`       | On the change event of a `model()` input, that input's member name. A class with an output of that name already gets no second entry                                                                          |
+| `hostDirective` | The class of the host directive the output comes from, see [Inputs and outputs from host directives](#inputs-and-outputs-from-host-directives). `name` is then the host directive's public name of the output |
 
 ## `CatalogExample`
 

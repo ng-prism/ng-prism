@@ -12,7 +12,7 @@ The first half of this page is for the library: setting the catalog up and publi
 
 One catalog per library, with every class that carries `@Showcase`:
 
-- **Components and directives:** selector, import path, whether they are standalone, status, the inputs with their type, union values, default, `required`, `model()` and transform, the outputs with the type of their event, the documented methods, the content slots, whether the class works with `formControlName` and `ngModel`, and the doc tags `@deprecated`, `@since` and `@experimental`. A [part](guide/parts.md) sits under its parent.
+- **Components and directives:** selector, `exportAs`, import path, whether they are standalone, status, the inputs with their type, union values, default, `required`, `model()` and transform, the outputs with the type of their event, also those they expose through host directives, the documented methods, the content slots, whether the class works with `formControlName` and `ngModel`, and the doc tags `@deprecated`, `@since` and `@experimental`. A [part](guide/parts.md) sits under its parent.
 - **Usage examples:** one per variant, the markup the styleguide's code popover shows for it, with the classes it needs imported.
 - **Services and pipes:** their API and `setup`, as their API page shows it.
 - **Types:** the exported types that the inputs, outputs and methods reach.

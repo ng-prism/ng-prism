@@ -25,7 +25,10 @@ export interface CreateScannerOptions {
 export interface ScanOptions {
     /** {@link ScannedComponent.api}, read for a plugin with `componentApi`. */
     componentApi?: boolean;
-    /** The fields of {@link ScannedComponent.api} only the catalog uses, `contentSlots`, `forms` and `inputsIncomplete`; `false` when not given. */
+    /**
+     * The fields of {@link ScannedComponent.api} only the catalog uses, `contentSlots`, `forms`, `inputsIncomplete`,
+     * `hostDirectives` and `exportAs`; `false` when not given.
+     */
     catalogApi?: boolean;
     /** Services, read for a plugin with a view panel that applies to them. */
     services?: boolean;

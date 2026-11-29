@@ -391,7 +391,7 @@ function isOutputSignal(member: ts.PropertyDeclaration): boolean {
 }
 
 /** What the type of an input says about it, as {@link InputMeta} carries it. */
-interface MappedType {
+export interface MappedType {
     type: InputMeta['type'];
     values?: string[];
     rawType: string;
@@ -456,7 +456,11 @@ function getRawTypeLabel(tsType: ts.Type, checker: ts.TypeChecker): string {
     return checker.typeToString(tsType);
 }
 
-function mapType(tsType: ts.Type, checker: ts.TypeChecker, rawTypeOverride?: string): MappedType {
+/**
+ * What the value type of an input says about it: its kind, the values of a string literal union, and `rawType`, which
+ * is `rawTypeOverride` when given, else the type as the checker prints it, without `null` and `undefined`.
+ */
+export function mapType(tsType: ts.Type, checker: ts.TypeChecker, rawTypeOverride?: string): MappedType {
     const rawType = rawTypeOverride ?? getRawTypeLabel(tsType, checker);
 
     if (tsType.flags & ts.TypeFlags.BooleanLike) {

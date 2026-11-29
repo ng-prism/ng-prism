@@ -1,5 +1,5 @@
 import type { Provider, Type } from '@angular/core';
-import type { CatalogSetup } from '../catalog/index.js';
+import type { CatalogInput, CatalogOutput, CatalogSetup } from '../catalog/index.js';
 import type { ShowcaseImport } from '../decorator/showcase.types.js';
 import type { CanvasBg } from '../shared/canvas-bg.type.js';
 import type { ForcedPseudoStates } from '../shared/pseudo-state.type.js';
@@ -332,10 +332,29 @@ export interface ComponentApi {
      * The class may have inputs or outputs the scan does not read, e.g. from the decorator's `inputs` or `outputs`
      * metadata: the `@Component` or `@Directive` of the class or of a base class has an `inputs` or `outputs` property,
      * or metadata that is no object literal the scan can read (a constant, a call, a spread or a computed key), or a
-     * class of the hierarchy declares an `@Input()` or `@Output()` on a get or set accessor. Not set otherwise. Since
-     * 22.10.0.
+     * class of the hierarchy declares an `@Input()` or `@Output()` on a get or set accessor, or `hostDirectives` cannot
+     * be read in full (see `hostDirectives`). Not set otherwise. Since 22.10.0.
      */
     inputsIncomplete?: true;
+    /**
+     * The inputs and outputs the class exposes through `hostDirectives`, as Angular applies them: those of its own
+     * `@Component` or `@Directive` and of each decorated base class, and those its host directives expose of their own
+     * host directives in turn. Each is listed under the host directive's public name, with `alias` set when the class
+     * exposes it under another one and `hostDirective` to the host directive's class, and with type, values, default,
+     * doc, transform and `required` from the host directive's declaration, with source or in a declaration file. Only
+     * the name, `type: 'unknown'` and `required: false` for a host directive whose class the scan cannot find, which
+     * sets `inputsIncomplete`, as does a `hostDirectives` that is no array literal, a spread or a constant in it, and a
+     * host directive from a declaration file with host directives of its own. Not set when the class exposes none. Read
+     * only by the `catalog` builder, which lists them after the class's own inputs and outputs and drops one whose
+     * public name the class itself declares: `ScannedComponent.inputs` and `outputs`, which the controls are built
+     * from, leave them out. Since 22.10.0.
+     */
+    hostDirectives?: { inputs: CatalogInput[]; outputs: CatalogOutput[] };
+    /**
+     * The names of the class's `exportAs`, `'a, b'` as `['a', 'b']`, from its own `@Component` or `@Directive`: Angular
+     * does not inherit it. Not set without one. Read only by the `catalog` builder. Since 22.10.0.
+     */
+    exportAs?: string[];
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */
     methods: ApiMethod[];
     types: ApiTypeDoc[];

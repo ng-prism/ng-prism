@@ -198,7 +198,10 @@ export function scanApp(options: ScanAppOptions): ScanAppResult {
         // A class whose API cannot be read stays in the catalog with its inputs and outputs, as in the library scan.
         try {
             if (readApi)
-                api = Object.assign(extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex), readCatalogFields(classDecl, hierarchy, fileName));
+                api = Object.assign(
+                    extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex),
+                    readCatalogFields(classDecl, hierarchy, fileName, checker)
+                );
         } catch (error) {
             warnings.add(apiWarning(className, origin.file, error));
         }

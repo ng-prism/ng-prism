@@ -121,6 +121,13 @@ export interface CatalogComponent {
     className: string;
     kind: 'component' | 'directive';
     selector: string;
+    /**
+     * The names a template reference takes the class by, `#menu="libMenu"`: its `exportAs`, with `'a, b'` as
+     * `['a', 'b']`. Not set without one.
+     *
+     * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    exportAs?: string[];
     /** Import path of the entry point that exports the class. */
     importPath?: string;
     standalone: boolean;
@@ -131,7 +138,12 @@ export interface CatalogComponent {
     category?: string;
     tags?: string[];
     docTags?: ApiDocTags;
+    /** The inputs the class declares, then those it exposes through `hostDirectives`, each with `hostDirective` set. */
     inputs: CatalogInput[];
+    /**
+     * The outputs the class declares, then the change outputs of its `model()` inputs, then those it exposes through
+     * `hostDirectives`, each with `hostDirective` set.
+     */
     outputs: CatalogOutput[];
     methods?: ApiMethod[];
     /** {@link ComponentApi.contentSlots}: the `select` of each `<ng-content>`, `'*'` for the default slot. */
@@ -140,7 +152,8 @@ export interface CatalogComponent {
     forms?: ComponentApi['forms'];
     /**
      * {@link ComponentApi.inputsIncomplete}: the class may have inputs or outputs that `inputs` and `outputs` do not
-     * list, e.g. from the decorator's `inputs` or `outputs` metadata or an `@Input()` on a setter.
+     * list, e.g. from the decorator's `inputs` or `outputs` metadata, an `@Input()` on a setter, or `hostDirectives` the
+     * scan cannot read in full.
      */
     inputsIncomplete?: true;
     /** The selector of the component or directive this one is a part of. */
@@ -160,6 +173,15 @@ export type CatalogInput = Pick<
 > & {
     typeRef?: ApiTypeRef;
     docTags?: ApiDocTags;
+    /**
+     * The class of the host directive the input comes from, when the component exposes it through `hostDirectives`.
+     * `name` is then the host directive's public name of the input and `alias` the one the component exposes it by,
+     * `'b: c'` as `name: 'b'` and `alias: 'c'`. Such an input has no `typeRef`, `docTags` and `model`, and only `name`,
+     * `type: 'unknown'` and `required: false` when the scan cannot find the host directive's class.
+     *
+     * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    hostDirective?: string;
 };
 
 /**
@@ -178,6 +200,13 @@ export interface CatalogOutput {
     docTags?: ApiDocTags;
     /** The member name of the `model()` input this output is the change event of. */
     modelOf?: string;
+    /**
+     * The class of the host directive the output comes from, when the component exposes it through `hostDirectives`,
+     * as for {@link CatalogInput.hostDirective}. Such an output has no `payload` and `docTags`.
+     *
+     * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    hostDirective?: string;
 }
 
 /**

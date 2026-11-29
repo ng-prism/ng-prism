@@ -87,6 +87,7 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
         className,
         kind: componentMeta.isDirective ? 'directive' : 'component',
         selector: componentMeta.selector,
+        exportAs: api?.exportAs,
         importPath,
         standalone: componentMeta.standalone,
         title: showcaseConfig.title,
@@ -95,7 +96,7 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
         category: showcaseConfig.category,
         tags: showcaseConfig.tags,
         docTags: api && remapTypeLinks(api.tags, ids),
-        inputs: component.inputs.map((input) => catalogInput(input, api, ids)),
+        inputs: catalogInputs(component, ids),
         outputs: catalogOutputs(component, ids),
         methods: api && remapTypeLinks(api.methods, ids),
         contentSlots: api?.contentSlots,
@@ -106,6 +107,13 @@ function catalogComponent(component: ScannedComponent, types: Map<string, ApiTyp
         parts: component.parts?.map((part) => catalogComponent(part, types, false)),
         examples: withExamples ? catalogExamples(component) : []
     });
+}
+
+/** The inputs the class declares, then those it exposes through its host directives under a public name none of them has. */
+function catalogInputs({ inputs, api }: ScannedComponent, ids: ReadonlyMap<string, string>): CatalogInput[] {
+    const declared = inputs.map((input) => catalogInput(input, api, ids));
+
+    return [...declared, ...notDeclared(api?.hostDirectives?.inputs, declared)];
 }
 
 function catalogInput(input: InputMeta, api: ComponentApi | undefined, ids: ReadonlyMap<string, string>): CatalogInput {
@@ -129,7 +137,10 @@ function catalogInput(input: InputMeta, api: ComponentApi | undefined, ids: Read
     });
 }
 
-/** The outputs the class declares, then the change output Angular adds for each `model()` input that none of them is. */
+/**
+ * The outputs the class declares, then the change output Angular adds for each `model()` input that none of them is,
+ * then those it exposes through its host directives under a public name none of the others has.
+ */
 function catalogOutputs({ inputs, outputs, api }: ScannedComponent, ids: ReadonlyMap<string, string>): CatalogOutput[] {
     const declared = outputs.map(({ name, alias, doc }) => {
         const payload = api?.outputTypes[name];
@@ -156,7 +167,14 @@ function catalogOutputs({ inputs, outputs, api }: ScannedComponent, ids: Readonl
             });
         });
 
-    return [...declared, ...modelChanges];
+    return [...declared, ...modelChanges, ...notDeclared(api?.hostDirectives?.outputs, [...declared, ...modelChanges])];
+}
+
+/** The entries of host directives whose public name the class's own entries do not take: those of the class win. */
+function notDeclared<T extends { name: string; alias?: string }>(exposed: readonly T[] | undefined, own: readonly { name: string; alias?: string }[]): T[] {
+    const taken = new Set(own.map(({ name, alias }) => alias ?? name));
+
+    return (exposed ?? []).filter(({ name, alias }) => !taken.has(alias ?? name));
 }
 
 function catalogService(service: ScannedService, types: Map<string, ApiTypeDoc>): CatalogService {
