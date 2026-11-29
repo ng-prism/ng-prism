@@ -155,15 +155,16 @@ function readHostDirectiveConfig(config: ts.ObjectLiteralExpression, checker: ts
     if (config.properties.some((property) => memberKey(property) === null)) bindings.unreadable = true;
 
     const directive = config.properties.find((property) => memberKey(property) === 'directive');
-    const expression =
-        directive && ts.isPropertyAssignment(directive) ? directive.initializer : directive && ts.isShorthandPropertyAssignment(directive) ? directive.name : undefined;
+    const shorthand = directive && ts.isShorthandPropertyAssignment(directive) ? directive : undefined;
+    const expression = directive && ts.isPropertyAssignment(directive) ? directive.initializer : shorthand?.name;
 
     if (!expression) {
         bindings.unreadable = true;
         return [];
     }
 
-    const classDecl = resolveClass(expression, checker);
+    // The name of `{ directive }` is the key as well, whose symbol is the property: the value is found apart.
+    const classDecl = shorthand ? classOf(checker.getShorthandAssignmentValueSymbol(shorthand), checker) : resolveClass(expression, checker);
 
     return [
         {
@@ -204,13 +205,14 @@ function readBindings(config: ts.ObjectLiteralExpression, key: 'inputs' | 'outpu
 function resolveClass(expression: ts.Expression, checker: ts.TypeChecker): ts.ClassDeclaration | undefined {
     const target = unwrapForwardRef(expression);
 
-    if (!ts.isIdentifier(target) && !ts.isPropertyAccessExpression(target)) return undefined;
+    return ts.isIdentifier(target) || ts.isPropertyAccessExpression(target) ? classOf(checker.getSymbolAtLocation(target), checker) : undefined;
+}
 
-    let symbol = checker.getSymbolAtLocation(target);
+/** The class a symbol stands for, also through an import alias. */
+function classOf(symbol: ts.Symbol | undefined, checker: ts.TypeChecker): ts.ClassDeclaration | undefined {
+    const target = symbol && symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
 
-    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-
-    return symbol?.declarations?.find(ts.isClassDeclaration);
+    return target?.declarations?.find(ts.isClassDeclaration);
 }
 
 /** `forwardRef(() => X)` is `X`, as Angular resolves it. */

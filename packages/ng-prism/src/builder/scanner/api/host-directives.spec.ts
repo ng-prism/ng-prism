@@ -64,6 +64,13 @@ describe('readHostDirectives', () => {
         expect(unreadable).toBe(false);
     });
 
+    it('resolves a directive written in shorthand, { directive }', () => {
+        const { inputs, unreadable } = read('ShorthandHostDirective');
+
+        expect(inputs).toContainEqual(expect.objectContaining({ name: 'placement', type: 'union', values: ['top', 'bottom'], hostDirective: 'PopoverDirective' }));
+        expect(unreadable).toBe(false);
+    });
+
     it('sets unreadable for a host directive from a declaration file that has host directives of its own', () => {
         expect(read('HintDirective')).toEqual({ inputs: [], outputs: [], unreadable: true });
     });
