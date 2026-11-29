@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { PrismCatalog } from '@ng-prism/core/catalog';
+import type { CatalogToken, PrismCatalog } from '@ng-prism/core/catalog';
 import type { DiscoveredCatalog } from '@ng-prism/mcp';
 import ts from 'typescript';
 import { collectHints } from './collect-hints.js';
@@ -120,6 +120,50 @@ describe('collectHints', () => {
         expect(hints.map(({ message, line }) => [message.split(' is ')[0], line])).toEqual([
             ['`16px`', 10],
             ['`#05f`', 13]
+        ]);
+    });
+
+    it('gives a hint no line when the lines of its style differ from the file, and the hints of the other styles theirs', () => {
+        const source = [
+            '@Component({ styles: [', // 1
+            "    '.a { padding: 16px; }\\n.b { margin: 8px; }',", // 2: an escaped line break
+            '    `',
+            '    .c { color: #05f; }`', // 4
+            '] })',
+            'export default class A {}'
+        ].join('\n');
+        const hints = collectHints({ parts: readPrototypeParts(source, ts), catalogs, compilerWarnings: [], styleLanguage: 'scss' });
+
+        expect(hints).toEqual([
+            { kind: 'token', message: expect.stringContaining('`16px`') },
+            { kind: 'token', message: expect.stringContaining('`#05f`'), line: 4 }
+        ]);
+        expect(hints[0]).not.toHaveProperty('line');
+    });
+
+    it('takes the section of a token from the description in the catalog', () => {
+        const catalog = fixtureCatalog();
+        const sized = (name: string, description?: string): CatalogToken => ({
+            name,
+            value: '8px',
+            kind: 'size',
+            usage: `tokens.${name}`,
+            file: 'styles/_other.scss',
+            ...(description !== undefined && { description })
+        });
+
+        catalog.tokens = [...(catalog.tokens ?? []), sized('$fx-xs', 'Spacings'), sized('$fx-s'), sized('$fx-body', 'Fonts'), sized('$fx-lead')];
+
+        const hints = collectHints({
+            parts: parts({ styles: ['a { padding: 8px; font-size: 8px; width: 8px; }'], stylesLines: [3] }),
+            catalogs: [discovered(catalog)],
+            compilerWarnings: [],
+            styleLanguage: 'scss'
+        });
+
+        expect(hints.map(({ message }) => message)).toEqual([
+            '`8px` is `tokens.$fx-xs` or `tokens.$fx-s` (fixture-lib)',
+            '`8px` is `tokens.$fx-body` or `tokens.$fx-lead` (fixture-lib)'
         ]);
     });
 

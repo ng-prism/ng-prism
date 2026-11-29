@@ -37,7 +37,7 @@ export function collectHints({
         ...tokenHints(parts.styles, catalogTokens(catalogs), { scss }).map(({ sheet, line, ...hint }) => {
             const start = parts.stylesLines[sheet];
 
-            // The line counts in the stylesheet, whose first line is the one its literal begins on.
+            // The line counts in the stylesheet, whose first line is the one its literal begins on; a style that has none (see `stylesLines`) gives its hints none.
             return start === undefined ? hint : { ...hint, line: start + line - 1 };
         })
     ];

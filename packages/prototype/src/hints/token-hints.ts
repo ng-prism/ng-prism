@@ -17,7 +17,7 @@ interface Family {
     properties: RegExp;
     /** What the name or the section of a token says when it is for these properties. */
     tokens: RegExp;
-    /** What neither the name nor the section of such a token says: a radius is no border, and a spacing or a border no size. */
+    /** What the name or the section of such a token does not say: a radius is no border, a letter spacing no spacing, and a spacing, a border or a font size no size. */
     not?: RegExp;
 }
 
@@ -30,7 +30,8 @@ const FAMILIES: readonly Family[] = [
     {
         name: 'spacing',
         properties: /^((margin|padding|inset|scroll-margin|scroll-padding)(-.+)?|gap|row-gap|column-gap|top|right|bottom|left)$/,
-        tokens: /spac|gap|gutter|inset|margin|padding/i
+        tokens: /spac|gap|gutter|inset|margin|padding/i,
+        not: /letter/i
     },
     { name: 'radius', properties: /^border(-[a-z]+)*-radius$/, tokens: /radius|round|corner/i },
     { name: 'border', properties: /^(border|outline)(-.+)?$/, tokens: /border|outline|stroke|ring/i, not: /radius/i },
@@ -38,7 +39,7 @@ const FAMILIES: readonly Family[] = [
         name: 'size',
         properties: /^(width|height|(min|max)-.+|flex-basis|block-size|inline-size)$/,
         tokens: /size|width|height|icon|avatar/i,
-        not: /spac|border|radius/i
+        not: /spac|border|radius|font|text|type|line-height|letter/i
     }
 ];
 
@@ -67,13 +68,14 @@ interface HardValue {
 /**
  * For every hard color or size in the styles, the tokens that have the same value and are for the property it is written
  * in: "`16px` is `tokens.$mpg-spacing-small` or `tokens.$mpg-spacing-large` (@acme/ui)". A token is for the properties of
- * a family (see {@link FAMILIES}: `padding` and `gap` are spacing, `font-size` is type, and so on) when its name or its
- * section says so, so that `24px` of a heading is no spacing and the `1px` of a visually hidden class no spacing or
+ * a family (see {@link FAMILIES}: `padding` and `gap` are spacing, `font-size` is type, and so on) when its name says so,
+ * or its section does where the name says nothing, so that `24px` of a heading is no spacing and the `1px` of a visually hidden class no spacing or
  * border token. Any color token fits any property, and a property of no family takes every token of the value.
  *
  * The section of a token is the description of the last token before it, in the same file of its library, that reads
  * as a heading (it begins with a capital letter and has no full stop, "Spacings"); a heading holds until the next one,
- * and it counts for the token that carries it.
+ * and it counts for the token that carries it. It is a fallback: it decides only for a token whose name fits no family,
+ * so that a `$spacing-xl` under a "Fonts" heading stays a spacing.
  *
  * A shorthand is read part by part (`24px 28px`), a hard value is named once per family however often it appears, and
  * the hints come in the order the values first appear, each with the line of the first, counted in its stylesheet.
@@ -138,11 +140,16 @@ function sectionsOf(tokens: TokenHit[]): (string | undefined)[] {
     });
 }
 
-/** Whether the name or the section of the token says it is for the family, and neither says what the family leaves out. */
-function isFor({ tokens, not }: Family, { name }: TokenHit, section: string | undefined): boolean {
-    const texts = section === undefined ? [name] : [name, section];
+/** Whether the token is for the family: by its name when that fits a family, else by its section. */
+function isFor(family: Family, { name }: TokenHit, section: string | undefined): boolean {
+    const text = FAMILIES.some((candidate) => says(candidate, name)) ? name : section;
 
-    return texts.some((text) => tokens.test(text)) && (not === undefined || !texts.some((text) => not.test(text)));
+    return text !== undefined && says(family, text);
+}
+
+/** Whether a name or a section reads as for the family: it has what the family's tokens say and nothing that the family leaves out. */
+function says({ tokens, not }: Family, text: string): boolean {
+    return tokens.test(text) && (not === undefined || !not.test(text));
 }
 
 /** The hard values of a stylesheet as written, in order, the same one more than once. */

@@ -62,6 +62,23 @@ describe('readPrototypeParts', () => {
         expect(parts.stylesLines).toEqual([3, 5]);
     });
 
+    it('gives no line to a style whose escapes make its lines differ from the file, and keeps the others', () => {
+        const source = [
+            '@Component({ styles: [', // 1
+            "    '.a { padding: 16px; }\\n.b { margin: 8px; }',", // 2: an escaped line break
+            "    '.c { padding: 16px; \\", // 3: a line continuation
+            "    margin: 8px; }',", // 4
+            '    `.d { margin: 2px; }`', // 5
+            '] })',
+            'export default class A {}'
+        ].join('\n');
+        const parts = read(source);
+
+        expect(parts.styles).toHaveLength(3);
+        expect(parts.stylesLines).toEqual([undefined, undefined, 5]);
+        expect(parts.stylesLine).toBe(2);
+    });
+
     it('finds the component that is exported as default by name or by an export list', () => {
         const other = '@Component({ template: "<i>other</i>" })\nclass Other {}\n';
         const first = '@Component({ template: "<b>first</b>" })\nclass First {}\n';

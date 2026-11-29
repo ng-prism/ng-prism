@@ -200,6 +200,28 @@ describe('tokenHints', () => {
             expect(namedBy('border-radius: 8px', others)).toEqual(['$t-border-radius', '$t-icon-radius']);
         });
 
+        it('offers no font size for a width or a height, and no letter spacing for a padding', () => {
+            const typography = [
+                token('$t-font-size-base', '24px', 'size'),
+                token('$t-letter-spacing-wide', '24px', 'size'),
+                token('$t-spacing-xl', '24px', 'size'),
+                token('$t-icon-size', '24px', 'size')
+            ];
+
+            expect(namedBy('width: 24px', typography)).toEqual(['$t-icon-size']);
+            expect(namedBy('height: 24px', typography)).toEqual(['$t-icon-size']);
+            expect(namedBy('padding: 24px', typography)).toEqual(['$t-spacing-xl']);
+            expect(namedBy('font-size: 24px', typography)).toEqual(['$t-font-size-base', '$t-letter-spacing-wide']);
+            expect(namedBy('letter-spacing: 24px', typography)).toEqual(['$t-font-size-base', '$t-letter-spacing-wide']);
+        });
+
+        it('offers no font size for a width because of the heading above it either', () => {
+            const sectioned = [token('$t-small', '24px', 'size', { description: 'Font sizes' }), token('$t-large', '24px', 'size'), token('$t-avatar', '24px', 'size')];
+
+            expect(namedBy('width: 24px', sectioned)).toEqual(['$t-avatar']);
+            expect(namedBy('font-size: 24px', sectioned)).toEqual(['$t-small', '$t-large']);
+        });
+
         it('takes the family from the section of a token whose name says none', () => {
             const sectioned = [
                 token('$t-xs', '8px', 'size', { description: 'Spacings' }),
@@ -211,6 +233,13 @@ describe('tokenHints', () => {
             expect(namedBy('padding: 8px', sectioned)).toEqual(['$t-xs', '$t-s']);
             expect(namedBy('font-size: 8px', sectioned)).toEqual(['$t-body', '$t-lead']);
             expect(namedBy('width: 8px', sectioned)).toEqual([]);
+        });
+
+        it('lets the section decide only for a token whose name says no family, so that a spacing under a Fonts heading stays a spacing', () => {
+            const sectioned = [token('$t-body', '8px', 'size', { description: 'Fonts' }), token('$t-spacing-xl', '8px', 'size'), token('$t-lead', '8px', 'size')];
+
+            expect(namedBy('padding: 8px', sectioned)).toEqual(['$t-spacing-xl']);
+            expect(namedBy('font-size: 8px', sectioned)).toEqual(['$t-body', '$t-lead']);
         });
 
         it('leaves a section as it is for a description that is no heading', () => {
