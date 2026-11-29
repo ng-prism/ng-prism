@@ -34,7 +34,8 @@ export const DESIGN_GUIDANCE = [
     'Where the library falls short:',
     '- No token for a value (a heading size, a font weight): write the value.',
     '- No component for a part (a table): build plain, semantic markup styled with tokens. Take an app component only when it clearly fits.',
-    '- Check that a component carries its role at real text length: an uppercase label that truncates is no filter chip.'
+    '- Check that a component carries its role at real text length: an uppercase label that truncates is no filter chip.',
+    "- An icon has its own shape: never fill or recolor parts of it with CSS (no styling of its inner `svg` or `path`). For a state, use the library's icon of that state (such as a `_full` variant), found with `get_component` with `input` and `match`; when unsure how candidates look, preview a small sheet of them."
 ].join('\n');
 
 /**

@@ -58,6 +58,15 @@ describe('DESIGN_GUIDANCE', () => {
         expect(flow).toMatch(/Without a browser.*`render_prototype` directly/);
     });
 
+    it('keeps an icon as the library draws it, and finds the icon of a state with input and match', () => {
+        const line = DESIGN_GUIDANCE.split('\n').find((text) => /^- An icon has its own shape/.test(text)) ?? '';
+
+        expect(line).toMatch(/never fill or recolor parts of it with CSS \(no styling of its inner `svg` or `path`\)/);
+        expect(line).toMatch(/icon of that state \(such as a `_full` variant\), found with `get_component` with `input` and `match`/);
+        expect(line).toMatch(/preview a small sheet of them/);
+        expect(DESIGN_GUIDANCE.indexOf(line)).toBeGreaterThan(DESIGN_GUIDANCE.indexOf('Where the library falls short:'));
+    });
+
     it('counts the preview of a state toward the three previews', () => {
         expect(DESIGN_GUIDANCE).toMatch(/starting in that state[^.]*counts toward the three/);
     });
