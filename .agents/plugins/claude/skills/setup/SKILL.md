@@ -307,6 +307,11 @@ Claude Desktop does not know the Node of nvm, fnm or Volta, so `command` is what
 ^22.22.3, ^24.15.0 or >= 26. After a restart of Claude Desktop, asking for a button shows the view with `ng-prism` in
 its bar.
 
+Claude looks at each version in a preview before the designer does (`preview_prototype`), in the same browser as the
+frames, headless: Google Chrome, else Playwright's Chromium. Without one the server goes on, and the designer gets
+versions that Claude never looked at, so install one (`npx playwright-core install chromium` in the app). Designers
+choose Opus in the model menu of the chat for prototypes: the guidance and the previews were tested with it.
+
 **`ng-prism.prototype.ts`** in the app's root is optional. It holds what a prototype needs at the top level, as the
 app has it, and fakes what needs a network, since a prototype has none:
 
