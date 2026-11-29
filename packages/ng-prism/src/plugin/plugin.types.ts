@@ -346,7 +346,10 @@ export interface ComponentApi {
      * default is as the scan read it: the `catalog` builder writes it as for the class's own inputs. Only the name,
      * `type: 'unknown'` and `required: false` for a host directive whose class the scan cannot find, which sets
      * `inputsIncomplete`, as does a `hostDirectives` that is no array literal, a spread or a constant in it, and a host
-     * directive from a declaration file with host directives of its own. Not set when the class exposes none. Read only
+     * directive from a declaration file with host directives of its own. An input of a host directive whose class the
+     * scan finds, but whose exposed name is not among the inputs it reads of it, such as one from the decorator's
+     * `inputs` metadata, is listed the same way, `type: 'unknown'` and all, but without `inputsIncomplete`: the input
+     * is listed, only its type is not known. Not set when the class exposes none. Read only
      * by the `catalog` builder, which lists them after the class's own inputs and outputs and drops one whose public
      * name the class itself declares: `ScannedComponent.inputs` and `outputs`, which the controls are built from, leave
      * them out. Since 22.10.0.
