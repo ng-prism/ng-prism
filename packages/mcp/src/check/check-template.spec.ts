@@ -260,12 +260,52 @@ describe('checkTemplate with the imports of the component', () => {
         expect(checkTemplate('<input type="email" libMail [domain]="d" />', { classes }, { imports: ['MailDirective', 'EmailDirective'] })).toEqual([]);
     });
 
-    it('keeps an unknown input a hint on a class whose metadata the scan cannot read, such as host directives', () => {
-        const classes = [checkClass('MenuItemComponent', 'lib-menu-item', [], { unreadable: true, valueAccessor: true })];
+    describe('on a class with host directives', () => {
+        // As the scan writes `hostDirectives: [{ directive: Popover, inputs: ['content: libMenuTriggerFor'] }]`: the class is
+        // `forms.unreadable`, since a host directive may provide a value accessor, and lists the inputs of its host
+        // directives after its own, with `inputsIncomplete` only for what the scan could not read of them.
+        const trigger = {
+            className: 'MenuTriggerDirective',
+            kind: 'directive',
+            selector: '[libMenuTriggerFor]',
+            standalone: true,
+            title: 'Menu Trigger',
+            methods: [],
+            forms: { unreadable: true },
+            outputs: [],
+            examples: [],
+            inputs: [
+                input('closeOnSelect', { type: 'boolean', transform: 'boolean' }),
+                input('content', { alias: 'libMenuTriggerFor', hostDirective: 'PopoverDirective' })
+            ]
+        };
+        const triggerView = (extra: object = {}) =>
+            checkViewFromCatalogs([{ formatVersion: 1, library: { name: 'my-lib' }, components: [{ ...trigger, ...extra }] } as unknown as PrismCatalog]);
+        const imports = ['MenuTriggerDirective'];
 
-        expect(checkTemplate('<lib-menu-item [disabled]="d" />', { classes }, { imports: ['MenuItemComponent'] })).toEqual([
-            expect.objectContaining({ rule: 'unknown-input', severity: 'hint', message: expect.stringContaining('host directives') })
-        ]);
+        it('takes the input of a host directive as an input of the class', () => {
+            expect(checkTemplate('<button [libMenuTriggerFor]="menu" [closeOnSelect]="false"></button>', triggerView(), { imports })).toEqual([]);
+        });
+
+        it('reports an input that nothing declares as an error once the scan has read the host directives', () => {
+            expect(checkTemplate('<button [libMenuTriggerFor]="menu" [closeOnSlect]="false"></button>', triggerView(), { imports })).toEqual([
+                expect.objectContaining({ rule: 'unknown-input', severity: 'error', message: expect.stringContaining('MenuTriggerDirective has no input closeOnSlect') })
+            ]);
+        });
+
+        it('keeps it a hint when the scan could not read the host directives in full', () => {
+            const findings = checkTemplate('<button [libMenuTriggerFor]="menu" [closeOnSlect]="false"></button>', triggerView({ inputsIncomplete: true }), { imports });
+
+            expect(findings).toEqual([expect.objectContaining({ rule: 'unknown-input', severity: 'hint' })]);
+            expect(findings[0].message).toContain('host directives');
+        });
+
+        it('still takes the class for a value accessor, which a host directive may provide, but not for one with inputs the catalog does not list', () => {
+            const [checked] = triggerView().classes;
+
+            expect(checked.valueAccessor).toBe(true);
+            expect(checked).not.toHaveProperty('inputsIncomplete');
+        });
     });
 
     it('keeps an unknown input a hint on a class that may declare inputs in its decorator metadata', () => {
@@ -278,7 +318,9 @@ describe('checkTemplate with the imports of the component', () => {
             expect.objectContaining({
                 rule: 'unknown-input',
                 severity: 'hint',
-                message: expect.stringContaining('PanelComponent may declare inputs the catalog does not list, in its decorator metadata or on a setter')
+                message: expect.stringContaining(
+                    'PanelComponent may declare inputs the catalog does not list: in its decorator metadata, on a setter, in a base class without source'
+                )
             })
         ]);
         // Nor does a binding it may declare prove another class.
@@ -609,7 +651,7 @@ describe('checkTemplate on what proves that a class applies', () => {
 
     it('does not take a binding as proof on an element whose class may have inputs the catalog does not list', () => {
         const classes = [
-            checkClass('YComponent', 'lib-y', [], { unreadable: true, valueAccessor: true }),
+            checkClass('YComponent', 'lib-y', [], { inputsIncomplete: true, valueAccessor: true }),
             checkClass('SizeDirective', '[libSize]', [input('libSize'), input('libSizeUnit', { required: true })], { kind: 'directive' })
         ];
 
@@ -737,7 +779,7 @@ describe('checkViewFromCatalogs', () => {
         const picker = component('PickerComponent', 'lib-picker', { inputs: [input('label')], methods: undefined });
         const view = checkViewFromCatalogs([catalog([picker])]);
 
-        expect(view.classes).toEqual([expect.objectContaining({ className: 'PickerComponent', valueAccessor: true, unreadable: true, inputsIncomplete: true })]);
+        expect(view.classes).toEqual([expect.objectContaining({ className: 'PickerComponent', valueAccessor: true, inputsIncomplete: true })]);
         expect(checkTemplate('<lib-picker formControlName="x" />', view, { imports: ['PickerComponent', 'ReactiveFormsModule'] })).toEqual([]);
         expect(checkTemplate('<lib-picker [extra]="x" />', view, { imports: ['PickerComponent'] })).toEqual([
             expect.objectContaining({ rule: 'unknown-input', severity: 'hint' })

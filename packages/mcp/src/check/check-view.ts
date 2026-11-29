@@ -20,14 +20,10 @@ export interface CheckClass {
      */
     valueAccessor: boolean;
     /**
-     * The scan could not read all of the class's metadata (`forms.unreadable`): host directives, a base class without
-     * source, a spread in the decorator; or it could not read the class's API at all. The class may then have inputs the
-     * catalog does not list.
-     */
-    unreadable?: true;
-    /**
      * The class may have inputs or outputs the catalog does not list, e.g. from the decorator's `inputs` or `outputs`
-     * metadata, or because the scan could not read its API.
+     * metadata, an `@Input()` on a setter, a base class without source or host directives the scan could not read in
+     * full, or because the scan could not read its API. Not so for host directives it read: their inputs are among the
+     * class's own, although the class is `forms.unreadable`, which is about a value accessor they may provide.
      */
     inputsIncomplete?: true;
     /** For a part, the selector of the class it is a part of. */
@@ -75,7 +71,6 @@ function checkClass(catalog: PrismCatalog, component: CatalogComponent, partOf?:
         ...(status !== undefined && { status }),
         ...(docTags !== undefined && { docTags }),
         valueAccessor: !!(forms?.valueAccessor || forms?.unreadable) || !apiRead,
-        ...((forms?.unreadable || !apiRead) && { unreadable: true as const }),
         ...((inputsIncomplete || !apiRead) && { inputsIncomplete: true as const }),
         ...(partOf !== undefined && { partOf })
     };

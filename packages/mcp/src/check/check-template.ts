@@ -182,7 +182,7 @@ function isElementComponent({ checkClass, byElement }: MatchedClass): boolean {
 function bindingExplained(name: string, match: MatchedClass, element: MatchedElement, imports: ResolvedImports): boolean {
     const others = [...element.classes.filter((other) => other !== match).map(({ checkClass }) => checkClass), ...element.unwritten];
 
-    if (others.some((other) => other.unreadable || other.inputsIncomplete || other.inputs.some((input) => (input.alias ?? input.name) === name))) return true;
+    if (others.some((other) => other.inputsIncomplete || other.inputs.some((input) => (input.alias ?? input.name) === name))) return true;
     return imports.resolvable ? imports.claimedInputs.has(name) : BUILTIN_INPUTS.has(name);
 }
 
@@ -283,8 +283,9 @@ function unknownValue(value: string, span: ParseSourceSpan, applied: AppliedClas
 /**
  * A binding that no class of the element has as an input, and that is no DOM property. With resolvable imports it is
  * an error, unless a building block of Angular in the imports declares it, or a class of the element may have inputs
- * the catalog does not list: from host directives, its decorator metadata or a setter. Otherwise a directive the
- * component imports from elsewhere may declare it: a hint.
+ * the catalog does not list (`inputsIncomplete`): from its decorator metadata, a setter, a base class without source,
+ * or host directives the scan could not read in full. Host directives it read are among the class's inputs. Otherwise
+ * a directive the component imports from elsewhere may declare it: a hint.
  */
 function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, classes: AppliedClass[], { given, imports }: CheckContext): Finding[] {
     const { name } = binding;
@@ -305,16 +306,16 @@ function unknownInput(binding: TmplAstBoundAttribute, element: MatchedElement, c
         ? ` ${builtins.map((builtin) => `${builtin.name} of ${builtin.from}`).join(' or ')} declares it${given ? ', and the imports do not name it' : ''}.`
         : '';
     const message = `${classNames.join(', ')} ${classNames.length === 1 ? 'has' : 'have'} no input ${name}, and <${element.tag}> has no such DOM property.${aliased.join('')}${builtinNote}`;
-    const unreadable = matchingClasses(element).find((checkClass) => checkClass.unreadable);
     const incomplete = matchingClasses(element).find((checkClass) => checkClass.inputsIncomplete);
 
-    if (imports.resolvable && !unreadable && !incomplete) return [findingAt(binding.sourceSpan, 'unknown-input', 'error', message)];
+    if (imports.resolvable && !incomplete) return [findingAt(binding.sourceSpan, 'unknown-input', 'error', message)];
 
     let reason = "a directive the component imports from elsewhere may declare it. Pass the component's imports to check it.";
 
     if (given && !imports.resolvable) reason = `${imports.unresolved.join(', ')} in the imports may declare it.`;
-    else if (incomplete) reason = `${incomplete.className} may declare inputs the catalog does not list, in its decorator metadata or on a setter.`;
-    else if (unreadable) reason = `${unreadable.className} has metadata the scan cannot read, such as host directives, which may declare it.`;
+    else if (incomplete) {
+        reason = `${incomplete.className} may declare inputs the catalog does not list: in its decorator metadata, on a setter, in a base class without source, or in host directives the scan could not read.`;
+    }
     return [findingAt(binding.sourceSpan, 'unknown-input', 'hint', `${message} Only a hint: ${reason}`)];
 }
 
