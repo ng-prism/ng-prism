@@ -64,6 +64,30 @@ describe('readHostDirectives', () => {
         expect(unreadable).toBe(false);
     });
 
+    it('lists what the host directives of a decorated base class expose, as Angular applies them to a subclass', () => {
+        const { inputs, unreadable } = read('InheritedHostDirective');
+
+        expect(inputs.map(publicNames)).toEqual(['popoverPlacement', 'popoverAnchor']);
+        expect(inputs[0]).toMatchObject({ name: 'placement', alias: 'popoverPlacement', type: 'union', values: ['top', 'bottom'], hostDirective: 'PopoverDirective' });
+        expect(unreadable).toBe(false);
+    });
+
+    it('finds the input of a host directive with source by its public name, which an alias sets', () => {
+        expect(read('TipHostDirective').inputs).toEqual([
+            { name: 'tipText', alias: 'libTip', type: 'string', rawType: 'string', required: true, doc: 'The text of the tip.', hostDirective: 'TipDirective' }
+        ]);
+    });
+
+    it('reads each class once, so that two directives that host each other end the scan', () => {
+        const { inputs, unreadable } = read('CycleADirective');
+
+        expect(inputs.map((input) => [publicNames(input), input.hostDirective])).toEqual([
+            ['b', 'CycleBDirective'],
+            ['a', 'CycleADirective']
+        ]);
+        expect(unreadable).toBe(false);
+    });
+
     it('resolves a directive written in shorthand, { directive }', () => {
         const { inputs, unreadable } = read('ShorthandHostDirective');
 
