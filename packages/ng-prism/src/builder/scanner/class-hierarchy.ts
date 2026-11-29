@@ -65,15 +65,19 @@ export function getClassHierarchy(classDecl: ts.ClassDeclaration, checker: ts.Ty
 }
 
 /**
- * Whether the class extends a class the scan has no source of, so that the chain ends before the top: a base class that
- * only exists as a declaration, such as a `.d.ts` of a package, or a mixin (`extends withX(Base)`). Whatever such a
- * class declares or provides is not read.
+ * Whether Angular may take inputs or outputs from a base class that the scan does not list: the chain ends at an
+ * `extends` the scan cannot follow, a mixin (`extends withX(Base)`) or a base class that does not resolve; or a base
+ * class that only exists as a declaration, such as the `.d.ts` of a package, declares inputs (the ones named by
+ * {@link ClassHierarchy.unreadable}) or outputs, which only its `ɵdir` shows. A declaration-only base class with empty
+ * maps, or without a definition at all, gives Angular nothing to inherit, and the scan nothing to miss.
  */
-export function hasUnreadableBase(hierarchy: ClassHierarchy): boolean {
-    // Every base class with source is in `classes`, so the last one extends only what the scan cannot read.
-    const last = hierarchy.classes.at(-1)?.classDecl;
+export function inheritsUnlistedBindings(classDecl: ts.ClassDeclaration, checker: ts.TypeChecker): boolean {
+    const chain = getClassChain(classDecl, checker);
+    const last = chain[chain.length - 1];
 
-    return !!last?.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
+    if (last.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword) && !getBaseClass(last, checker)) return true;
+
+    return chain.some((current) => isDeclarationOnly(current) && (getDeclaredInputs(current, checker).length > 0 || (readDefinition(current)?.outputs.length ?? 0) > 0));
 }
 
 function isAngularClass(classDecl: ts.ClassDeclaration): boolean {

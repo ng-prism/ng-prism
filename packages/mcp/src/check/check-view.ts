@@ -21,8 +21,8 @@ export interface CheckClass {
     valueAccessor: boolean;
     /**
      * The class may have inputs or outputs the catalog does not list, e.g. from the decorator's `inputs` or `outputs`
-     * metadata, an `@Input()` on a setter, a base class without source or host directives the scan could not read in
-     * full, or because the scan could not read its API. Not so for host directives it read: their inputs are among the
+     * metadata, an `@Input()` on a setter, a base class without source that declares some, or host directives the scan could
+     * not read in full, or because the scan could not read its API. Not so for host directives it read: their inputs are among the
      * class's own, although the class is `forms.unreadable`, which is about a value accessor they may provide.
      */
     inputsIncomplete?: true;
