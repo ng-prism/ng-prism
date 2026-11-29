@@ -1,7 +1,7 @@
 import type ts from 'typescript';
 import type { ComponentApi } from '../../../plugin/plugin.types.js';
 import { findDecorator, getDecoratorArgument, readDecoratorField } from '../ast-utils.js';
-import type { ClassHierarchy } from '../class-hierarchy.js';
+import { type ClassHierarchy, hasUnreadableBase } from '../class-hierarchy.js';
 import { readContentSlots } from './content-slots.js';
 import { readFormsSupport } from './forms-support.js';
 import { readHostDirectives } from './host-directives.js';
@@ -26,7 +26,7 @@ export function readCatalogFields(
     return {
         ...(contentSlots && { contentSlots }),
         ...(forms && { forms }),
-        ...((mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy) || unreadable) && { inputsIncomplete: true as const }),
+        ...((mayHaveMetadataInputs(hierarchy) || hasAccessorInputs(hierarchy) || hasUnreadableBase(hierarchy) || unreadable) && { inputsIncomplete: true as const }),
         ...((inputs.length > 0 || outputs.length > 0) && { hostDirectives: { inputs, outputs } }),
         ...(exportAs.length > 0 && { exportAs })
     };

@@ -332,8 +332,9 @@ export interface ComponentApi {
      * The class may have inputs or outputs the scan does not read, e.g. from the decorator's `inputs` or `outputs`
      * metadata: the `@Component` or `@Directive` of the class or of a base class has an `inputs` or `outputs` property,
      * or metadata that is no object literal the scan can read (a constant, a call, a spread or a computed key), or a
-     * class of the hierarchy declares an `@Input()` or `@Output()` on a get or set accessor, or `hostDirectives` cannot
-     * be read in full (see `hostDirectives`). Not set otherwise. Since 22.10.0.
+     * class of the hierarchy declares an `@Input()` or `@Output()` on a get or set accessor, the class extends a base
+     * class without source (the `.d.ts` of a package, a `declare class`) or a mixin, or `hostDirectives` cannot be read
+     * in full (see `hostDirectives`). Not set otherwise. Since 22.10.0.
      */
     inputsIncomplete?: true;
     /**

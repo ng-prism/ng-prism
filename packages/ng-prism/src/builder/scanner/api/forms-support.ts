@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import type { ComponentApi } from '../../../plugin/plugin.types.js';
 import { findDecorator, getDecoratorArgument, memberKey } from '../ast-utils.js';
-import type { ClassHierarchy } from '../class-hierarchy.js';
+import { type ClassHierarchy, hasUnreadableBase } from '../class-hierarchy.js';
 
 const VALUE_ACCESSOR_TOKEN = 'NG_VALUE_ACCESSOR';
 const VALUE_ACCESSOR_INTERFACE = 'ControlValueAccessor';
@@ -39,9 +39,7 @@ export function readFormsSupport(hierarchy: ClassHierarchy): ComponentApi['forms
     }
 
     // The chain stops at a base class without source, such as one from a package, and at a mixin call.
-    const last = hierarchy.classes.at(-1)?.classDecl;
-
-    if (last?.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword)) forms.unreadable = true;
+    if (hasUnreadableBase(hierarchy)) forms.unreadable = true;
 
     return Object.keys(forms).length > 0 ? forms : undefined;
 }

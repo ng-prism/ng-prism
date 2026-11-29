@@ -64,6 +64,18 @@ export function getClassHierarchy(classDecl: ts.ClassDeclaration, checker: ts.Ty
     return { classes, unreadable };
 }
 
+/**
+ * Whether the class extends a class the scan has no source of, so that the chain ends before the top: a base class that
+ * only exists as a declaration, such as a `.d.ts` of a package, or a mixin (`extends withX(Base)`). Whatever such a
+ * class declares or provides is not read.
+ */
+export function hasUnreadableBase(hierarchy: ClassHierarchy): boolean {
+    // Every base class with source is in `classes`, so the last one extends only what the scan cannot read.
+    const last = hierarchy.classes.at(-1)?.classDecl;
+
+    return !!last?.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword);
+}
+
 function isAngularClass(classDecl: ts.ClassDeclaration): boolean {
     return !!(findDecorator(classDecl, 'Directive') ?? findDecorator(classDecl, 'Component'));
 }
