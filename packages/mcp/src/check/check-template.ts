@@ -433,9 +433,11 @@ function hasModel(checkClass: CheckClass, name: string): boolean {
 /**
  * A part in an element that is neither its parent nor another part of the same parent. A part without an element
  * around it in the template is left alone: it may find its parent by injection, rendered inside the parent elsewhere.
+ * So is one inside an explicit `<ng-template>`, which is rendered elsewhere, often in the parent itself: the panel of a
+ * menu, a dialog or a popover stands beside its trigger, not in it.
  */
 function partOutsideParent(element: MatchedElement, classes: AppliedClass[], { byNode }: CheckContext): Finding[] {
-    if (element.ancestors.length === 0) return [];
+    if (element.ancestors.length === 0 || element.inExplicitTemplate) return [];
 
     return classes.flatMap(({ match: { checkClass } }) => {
         const { partOf, className } = checkClass;

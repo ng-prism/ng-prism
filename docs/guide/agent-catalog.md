@@ -443,6 +443,7 @@ Any other name makes them unresolvable, such as an NgModule of another library, 
 - A value that only exists at runtime: an interpolation, or any expression but a string literal.
 - The value of an input with a transform: the transform decides what the input takes.
 - A part without an element around it in the template: it may be rendered inside its parent elsewhere.
+- A part inside an explicit `<ng-template>`, however deep: the template is rendered elsewhere, often in the parent itself, as the panel of a menu, a dialog or a popover is. The template of a `*` directive such as `*ngIf` does not count: it stays where it is written.
 - `[class]`, `[style]` and the DOM properties of an element.
 - A missing import or a forms binding on a class that is not standalone.
 - Elements and classes of no catalog.

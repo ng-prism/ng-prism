@@ -1,0 +1,134 @@
+{
+  "formatVersion": 1,
+  "generator": {
+    "name": "@ng-prism/core",
+    "version": "0.0.0-fixture"
+  },
+  "library": {
+    "name": "menu-lib",
+    "version": "1.0.0"
+  },
+  "entryPoints": [],
+  "guides": [],
+  "rules": [],
+  "components": [
+    {
+      "className": "MenuTriggerDirective",
+      "kind": "directive",
+      "selector": "[libMenuTriggerFor]",
+      "exportAs": ["libMenuTrigger"],
+      "importPath": "menu-lib",
+      "standalone": true,
+      "title": "Menu Trigger",
+      "description": "Opens the menu in the template it is bound to, below the element.",
+      "inputs": [
+        {
+          "name": "closeOnSelect",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": true,
+          "required": false,
+          "doc": "Whether choosing an item closes the menu."
+        },
+        {
+          "name": "content",
+          "alias": "libMenuTriggerFor",
+          "type": "object",
+          "rawType": "TemplateRef<unknown>",
+          "required": false,
+          "hostDirective": "PopoverDirective"
+        },
+        {
+          "name": "placement",
+          "type": "union",
+          "rawType": "'bottom' | 'top'",
+          "values": ["bottom", "top"],
+          "required": false,
+          "hostDirective": "PopoverDirective"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "openedChange",
+          "hostDirective": "PopoverDirective"
+        }
+      ],
+      "methods": [],
+      "forms": {
+        "unreadable": true
+      },
+      "parts": [
+        {
+          "className": "MenuComponent",
+          "kind": "component",
+          "selector": "lib-menu",
+          "importPath": "menu-lib",
+          "standalone": true,
+          "title": "Menu",
+          "description": "The panel of the menu. It goes in an `ng-template` next to the element that opens it.",
+          "inputs": [
+            {
+              "name": "label",
+              "type": "string",
+              "rawType": "string",
+              "required": false,
+              "doc": "The accessible name of the menu."
+            }
+          ],
+          "outputs": [],
+          "methods": [],
+          "contentSlots": ["*"],
+          "partOf": "[libMenuTriggerFor]",
+          "examples": []
+        },
+        {
+          "className": "MenuItemComponent",
+          "kind": "component",
+          "selector": "lib-menu-item",
+          "importPath": "menu-lib",
+          "standalone": true,
+          "title": "Menu Item",
+          "inputs": [
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "rawType": "boolean",
+              "defaultValue": false,
+              "required": false,
+              "transform": "boolean"
+            }
+          ],
+          "outputs": [],
+          "methods": [],
+          "contentSlots": ["*"],
+          "partOf": "[libMenuTriggerFor]",
+          "examples": []
+        }
+      ],
+      "examples": [
+        {
+          "name": "Default",
+          "description": "The menu is in an ng-template that the trigger opens.",
+          "template": "<div><button type=\"button\" [libMenuTriggerFor]=\"menu\">Actions</button><ng-template #menu><lib-menu label=\"Actions\"><lib-menu-item>Edit</lib-menu-item><lib-menu-item disabled>Delete</lib-menu-item></lib-menu></ng-template></div>",
+          "imports": [
+            { "name": "MenuTriggerDirective", "from": "menu-lib" },
+            { "name": "MenuComponent", "from": "menu-lib" },
+            { "name": "MenuItemComponent", "from": "menu-lib" }
+          ]
+        },
+        {
+          "name": "Placement",
+          "template": "<div><button type=\"button\" [libMenuTriggerFor]=\"menu\" placement=\"top\" (openedChange)=\"opened($event)\">Actions</button><ng-template #menu><section><lib-menu><lib-menu-item>Edit</lib-menu-item></lib-menu></section></ng-template></div>",
+          "imports": [
+            { "name": "MenuTriggerDirective", "from": "menu-lib" },
+            { "name": "MenuComponent", "from": "menu-lib" },
+            { "name": "MenuItemComponent", "from": "menu-lib" }
+          ]
+        }
+      ]
+    }
+  ],
+  "services": [],
+  "pipes": [],
+  "types": []
+}

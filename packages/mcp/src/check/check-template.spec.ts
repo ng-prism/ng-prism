@@ -487,6 +487,36 @@ describe('checkTemplate on status and parts', () => {
     });
 });
 
+describe('checkTemplate on a part in an ng-template', () => {
+    // A menu, as sg-ui writes it: the panel is a part of the trigger, rendered by the trigger from the ng-template.
+    const classes = [
+        checkClass('MenuTriggerDirective', '[libMenuTriggerFor]', [input('libMenuTriggerFor')], { kind: 'directive' }),
+        checkClass('MenuComponent', 'lib-menu', [], { partOf: '[libMenuTriggerFor]' }),
+        checkClass('OptionComponent', 'lib-option', [], { partOf: 'lib-select' })
+    ];
+    const checkIn = (template: string) => checkTemplate(template, { classes });
+    const codes = (template: string) => checkIn(template).map((finding) => finding.rule);
+
+    it('leaves a part inside an explicit ng-template alone: the template is rendered elsewhere, often in the parent itself', () => {
+        expect(checkIn('<div><button [libMenuTriggerFor]="m"></button><ng-template #m><div><lib-menu></lib-menu></div></ng-template></div>')).toEqual([]);
+    });
+
+    it('leaves it alone however deep the part is in the ng-template, also in a block and in a template of a * directive', () => {
+        expect(checkIn('<div><ng-template #m><section>@if (open) { <p><lib-menu></lib-menu></p> }</section></ng-template></div>')).toEqual([]);
+        expect(checkIn('<div><ng-template #m><section><lib-menu *ngIf="open"></lib-menu></section></ng-template></div>')).toEqual([]);
+        expect(checkIn('<div><ng-template #m><ng-template #n><span><lib-menu></lib-menu></span></ng-template></ng-template></div>')).toEqual([]);
+    });
+
+    it('still reports a part outside its parent in the template of a * directive', () => {
+        expect(codes('<div><lib-option *ngIf="x"></lib-option></div>')).toContain('part-outside-parent');
+    });
+
+    it('still reports a part outside its parent beside an ng-template, and in an element that holds one', () => {
+        expect(codes('<div><ng-template #m></ng-template><lib-menu></lib-menu></div>')).toEqual(['part-outside-parent']);
+        expect(codes('<div><ng-template #m><lib-menu></lib-menu></ng-template><lib-option></lib-option></div>')).toEqual(['part-outside-parent']);
+    });
+});
+
 describe('checkTemplate with classes of several libraries', () => {
     const classes = [
         checkClass('AButtonComponent', 'lib-button', [input('tone', { type: 'union', values: ['solid'] })], { library: 'lib-a', importPath: 'lib-a' }),

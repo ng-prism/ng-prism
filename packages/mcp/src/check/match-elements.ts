@@ -34,6 +34,12 @@ export interface MatchedElement {
      */
     ancestors: TmplAstElement[];
     /**
+     * The element is somewhere inside an explicit `<ng-template>`, which is rendered elsewhere than where it stands:
+     * where the elements around it are no guide to where it ends up. Not so for the template that a `*` directive
+     * creates, nor for the `<ng-template>` itself unless another one holds it.
+     */
+    inExplicitTemplate: boolean;
+    /**
      * The classes whose selector matches the element but names nothing the author wrote for them (`input[type=email]`):
      * they apply only when the component imports them, which the check cannot rule out.
      */
@@ -79,7 +85,7 @@ export function matchElements(nodes: readonly TmplAstNode[], classes: readonly C
     }
     tmplAstVisitAll(walker, [...nodes]);
 
-    return walker.nodes.flatMap(({ node, ancestors }) => {
+    return walker.nodes.flatMap(({ node, ancestors, inExplicitTemplate }) => {
         const isElement = node instanceof TmplAstElement;
         const schemaTag = isElement ? node.name : 'ng-template';
         const { attributes, bindings } = attributesAndBindings(node);
@@ -122,6 +128,7 @@ export function matchElements(nodes: readonly TmplAstNode[], classes: readonly C
                     return found ? [{ checkClass, byElement: found.byElement, byBindings: [...found.byBindings], names: [...found.names] }] : [];
                 }),
                 ancestors,
+                inExplicitTemplate,
                 unwritten: classes.filter((checkClass) => unwritten.has(checkClass) && !matched.has(checkClass))
             }
         ];
@@ -146,16 +153,18 @@ export function isDomProperty(schemaTag: string, name: string): boolean {
 }
 
 /**
- * Every element and `<ng-template>` with the elements it is in, also in control flow blocks, but nothing inside
- * `ngNonBindable`.
+ * Every element and `<ng-template>` with the elements it is in, also in control flow blocks, and whether an explicit
+ * `<ng-template>` holds it, but nothing inside `ngNonBindable`.
  */
 class ElementWalker extends TmplAstRecursiveVisitor {
-    readonly nodes: { node: TmplAstElement | TmplAstTemplate; ancestors: TmplAstElement[] }[] = [];
+    readonly nodes: { node: TmplAstElement | TmplAstTemplate; ancestors: TmplAstElement[]; inExplicitTemplate: boolean }[] = [];
     /** The elements the walk is in, the outermost first. */
     private readonly open: TmplAstElement[] = [];
+    /** How many explicit `<ng-template>`s the walk is in. */
+    private explicitTemplates = 0;
 
     override visitElement(element: TmplAstElement): void {
-        this.nodes.push({ node: element, ancestors: [...this.open].reverse() });
+        this.nodes.push({ node: element, ancestors: [...this.open].reverse(), inExplicitTemplate: this.explicitTemplates > 0 });
         // Angular creates the children of an `ngNonBindable` element with bindings disabled: no directive applies there.
         if (element.attributes.some((attribute) => attribute.name === 'ngNonBindable')) return;
         if (ANGULAR_ELEMENTS.has(element.name)) {
@@ -168,8 +177,13 @@ class ElementWalker extends TmplAstRecursiveVisitor {
     }
 
     override visitTemplate(template: TmplAstTemplate): void {
-        this.nodes.push({ node: template, ancestors: [...this.open].reverse() });
+        this.nodes.push({ node: template, ancestors: [...this.open].reverse(), inExplicitTemplate: this.explicitTemplates > 0 });
+        // The template of a `*` directive is rendered where it stands, in the view of the element's own parent.
+        const explicit = !isStructural(template);
+
+        if (explicit) this.explicitTemplates++;
         super.visitTemplate(template);
+        if (explicit) this.explicitTemplates--;
     }
 }
 

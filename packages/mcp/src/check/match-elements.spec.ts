@@ -46,6 +46,37 @@ describe('matchElements', () => {
     });
 });
 
+describe('matchElements and the explicit ng-template', () => {
+    // `inExplicitTemplate` per matched element, in the order of the view.
+    const inTemplate = (template: string) =>
+        matched(template).map(({ node, inExplicitTemplate }) => [node instanceof TmplAstElement ? node.name : 'ng-template', inExplicitTemplate]);
+
+    it('marks every element anywhere inside an explicit ng-template, blocks and nested templates included', () => {
+        expect(
+            inTemplate(
+                '<lib-x></lib-x><ng-template libTab><div><lib-x></lib-x>@if (a) { <lib-x></lib-x> }</div><ng-template libTab><lib-x></lib-x></ng-template></ng-template>'
+            )
+        ).toEqual([
+            ['lib-x', false],
+            ['ng-template', false],
+            ['lib-x', true],
+            ['lib-x', true],
+            ['ng-template', true],
+            ['lib-x', true]
+        ]);
+    });
+
+    it('does not mark the ng-template itself, nor an element in the template of a * directive', () => {
+        expect(inTemplate('<ng-template libTab></ng-template><div *libSize="s"><lib-x></lib-x></div><lib-x *libSize="s"></lib-x>')).toEqual([
+            ['ng-template', false],
+            ['ng-template', false],
+            ['lib-x', false],
+            ['ng-template', false],
+            ['lib-x', false]
+        ]);
+    });
+});
+
 describe('matchesSelector', () => {
     const element = (template: string) => parseTemplate(template, 'template.html').nodes[0] as TmplAstElement;
 
