@@ -81,7 +81,7 @@ describe('createServer', () => {
 
         expect(inputs('list_libraries')).toEqual([]);
         expect(inputs('search')).toEqual(['query', 'library', 'limit']);
-        expect(inputs('get_component')).toEqual(['name', 'library']);
+        expect(inputs('get_component')).toEqual(['name', 'library', 'input', 'match']);
         expect(inputs('get_guide')).toEqual(['library', 'id']);
         expect(inputs('get_tokens')).toEqual(['library', 'kind', 'query', 'limit']);
         expect(inputs('check_template')).toEqual(['template', 'imports']);
@@ -151,8 +151,30 @@ describe('createServer', () => {
 
         expect(inputs[0].values).toHaveLength(30);
         expect(inputs[0].valuesTotal).toBe(40);
-        expect(inputs[0].valuesNote).toContain('search');
+        expect(inputs[0].valuesNote).toMatch(/get_component.*input.*match/);
         expect((await call('search', { query: 'icon_39' })).hits[0].match).toBe('input icon: value icon_39');
+    });
+
+    it('lists the values of one input that match with get_component, past the cut of a large union', async () => {
+        const values = Array.from({ length: 40 }, (_, i) => `icon_${i}`);
+
+        installCatalog(root, emptyCatalog('icons', { components: [component('IconComponent', 'ic-icon', { inputs: [unionInput('icon', values)] })] }));
+
+        expect(await call('get_component', { name: 'IconComponent', input: 'icon', match: '3' })).toEqual({
+            entry: 'IconComponent',
+            input: 'icon',
+            values: ['icon_3', 'icon_13', 'icon_23', 'icon_30', 'icon_31', 'icon_32', 'icon_33', 'icon_34', 'icon_35', 'icon_36', 'icon_37', 'icon_38', 'icon_39'],
+            total: 13
+        });
+        expect((await callRaw('get_component', { name: 'IconComponent', input: 'nope' })).isError).toBe(true);
+    });
+
+    it('describes input and match in the description of get_component, and the values of a hit in that of search', async () => {
+        const { tools } = await (await connect()).listTools();
+        const descriptionOf = (name: string) => tools.find((tool) => tool.name === name)?.description ?? '';
+
+        expect(descriptionOf('get_component')).toMatch(/`input`.*`match`/);
+        expect(descriptionOf('search')).toMatch(/every value of it/);
     });
 
     it('reads a guide from next to the catalog', async () => {

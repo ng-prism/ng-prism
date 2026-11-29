@@ -4,11 +4,11 @@ import { type DiscoveredCatalog, findCatalogs, type FoundCatalogs } from './disc
 import { buildInstructions } from './instructions.js';
 import { checkTemplateTool } from './tools/check-template.js';
 import { isToolError } from './tools/entries.js';
-import { getComponent, MAX_UNION_VALUES } from './tools/get-component.js';
+import { getComponent, MAX_MATCHED_VALUES, MAX_UNION_VALUES } from './tools/get-component.js';
 import { getGuide } from './tools/get-guide.js';
 import { DEFAULT_TOKEN_LIMIT, getTokens, MAX_TOKEN_LIMIT } from './tools/get-tokens.js';
 import { listLibraries } from './tools/list-libraries.js';
-import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, search } from './tools/search.js';
+import { DEFAULT_SEARCH_LIMIT, MAX_SEARCH_LIMIT, MAX_VALUE_MATCHES, search } from './tools/search.js';
 
 export interface ServerOptions {
     /** The folder of the app or workspace to look for catalogs in. */
@@ -70,8 +70,7 @@ export function createServer({ root, version, name: serverName = 'ng-prism', ext
     server.registerTool(
         'search',
         {
-            description:
-                'Search the components, directives, services and pipes of the libraries by title, class name, selector, description, tag, category and by the values of union inputs (searching `check_m` finds the input of an icon component that takes it). Every word of the query has to match somewhere. Each hit says where it matched; get_component returns the whole entry. Design tokens whose name, value or description match come back in `tokens`, at most 10: get_tokens lists them all.',
+            description: `Search the components, directives, services and pipes of the libraries by title, class name, selector, description, tag, category and by the values of union inputs (searching \`check_m\` finds the input of an icon component that takes it). Every word of the query has to match somewhere. Each hit says where it matched; for a word found in union values it names the input and every value of it that contains the word, at most ${MAX_VALUE_MATCHES} (\`input leftIcon: values add_user_m, single_user_s (+3 more)\`). get_component returns the whole entry. Design tokens whose name, value or description match come back in \`tokens\`, at most 10: get_tokens lists them all.`,
             inputSchema: z.object({
                 query: z.string().describe('Words to look for, ignoring case: a name, a selector, a tag, the value of an input.'),
                 library: z.string().optional().describe('Search only this library, by the name list_libraries gives.'),
@@ -85,14 +84,21 @@ export function createServer({ root, version, name: serverName = 'ng-prism', ext
     server.registerTool(
         'get_component',
         {
-            description: `Get the catalog entry of a component, directive, service or pipe: import path, inputs with their types and values, outputs, content slots, parts, usage examples with the classes they import, status. Name it by class (\`ButtonComponent\`), selector (\`lib-button\`), an attribute its selector requires (\`libInput\` for \`input[libInput]\`) or title, ignoring case; pass \`library\` when several libraries have the same name. A union input with more than ${MAX_UNION_VALUES} values lists the first ${MAX_UNION_VALUES} and gives \`valuesTotal\`: use search to find out whether a value exists. \`types\` holds the exported types the entry reaches through the \`links\` of its type references (an input, an output's payload, the parameters and results of methods), those types' own links followed in turn; it is \`[]\` when the entry reaches none.`,
+            description: `Get the catalog entry of a component, directive, service or pipe: import path, inputs with their types and values, outputs, content slots, parts, usage examples with the classes they import, status. Name it by class (\`ButtonComponent\`), selector (\`lib-button\`), an attribute its selector requires (\`libInput\` for \`input[libInput]\`) or title, ignoring case; pass \`library\` when several libraries have the same name. A union input with more than ${MAX_UNION_VALUES} values lists the first ${MAX_UNION_VALUES} and gives \`valuesTotal\`. To find a value among them (the name of an icon, say), call get_component again with \`input\` (its name or alias) and \`match\` (words a value contains, each of them, ignoring case): the answer is then \`{ entry, input, values, total }\`, every value of that input that matches, at most ${MAX_MATCHED_VALUES}, or all its values without \`match\`. \`types\` holds the exported types the entry reaches through the \`links\` of its type references (an input, an output's payload, the parameters and results of methods), those types' own links followed in turn; it is \`[]\` when the entry reaches none.`,
             inputSchema: z.object({
                 name: z.string().describe('The class name, a selector or the title.'),
-                library: z.string().optional().describe('The library, by the name list_libraries gives. Needed only when the name is ambiguous.')
+                library: z.string().optional().describe('The library, by the name list_libraries gives. Needed only when the name is ambiguous.'),
+                input: z
+                    .string()
+                    .optional()
+                    .describe(
+                        'An input that has values, by name or alias. The answer is then not the entry but the values of this input: all of them, or those that match.'
+                    ),
+                match: z.string().optional().describe('Words a value has to contain, each of them, ignoring case: `star`, `user add`. Only together with input.')
             }),
             annotations: READ_ONLY
         },
-        ({ name, library }) => text(getComponent(found().catalogs, { name, library }))
+        ({ name, library, input, match }) => text(getComponent(found().catalogs, { name, library, input, match }))
     );
 
     server.registerTool(

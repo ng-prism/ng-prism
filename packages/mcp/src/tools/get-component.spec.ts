@@ -1,7 +1,7 @@
 import type { CatalogComponent, CatalogInput, PrismCatalog } from '@ng-prism/core/catalog';
 import { component, discovered, emptyCatalog, testLibCatalog, unionInput } from '../__test-utils__/catalogs.js';
 import { isToolError } from './entries.js';
-import { getComponent, MAX_UNION_VALUES } from './get-component.js';
+import { getComponent, MAX_MATCHED_VALUES, MAX_UNION_VALUES } from './get-component.js';
 
 type CatalogType = PrismCatalog['types'][number];
 
@@ -176,14 +176,14 @@ describe('getComponent', () => {
             ]
         });
 
-        it('lists the first 30 values of a union with more, with their number and a pointer to search', () => {
+        it('lists the first 30 values of a union with more, with their number and a pointer to input and match', () => {
             const icon = entryOf(getComponent([discovered(catalog)], { name: 'ic-icon' }));
             const input = icon.inputs.find(({ name }) => name === 'icon') as Record<string, unknown>;
 
             expect(MAX_UNION_VALUES).toBe(30);
             expect(input['values']).toEqual(values.slice(0, 30));
             expect(input['valuesTotal']).toBe(40);
-            expect(input['valuesNote']).toEqual(expect.stringContaining('search'));
+            expect(input['valuesNote']).toMatch(/get_component.*input.*match/);
         });
 
         it('leaves a union of up to 30 values as it is', () => {
@@ -203,6 +203,83 @@ describe('getComponent', () => {
             getComponent([discovered(catalog)], { name: 'ic-icon' });
 
             expect(catalog.components[0].inputs[0].values).toHaveLength(40);
+        });
+    });
+
+    describe('the values of one input', () => {
+        const catalog = emptyCatalog('icons', {
+            components: [
+                component('ButtonComponent', 'ic-button', {
+                    inputs: [
+                        unionInput('leftIcon', ['add_user_m', 'single_user_s', 'star_m', 'star_full_m', 'check_m']),
+                        { ...unionInput('size', ['small', 'large']), alias: 'density' },
+                        { name: 'label', type: 'string', required: false }
+                    ]
+                }),
+                component('BadgeComponent', 'ic-badge'),
+                component('Badge2Component', 'ic-badge-2', { inputs: [unionInput('icon', ['a', 'b'])] })
+            ]
+        });
+        const ask = (extra: { input?: string; match?: string }, name = 'ButtonComponent') => getComponent([discovered(catalog)], { name, ...extra });
+
+        it('lists every value of an input that matches', () => {
+            expect(ask({ input: 'leftIcon', match: 'user' })).toEqual({ entry: 'ButtonComponent', input: 'leftIcon', values: ['add_user_m', 'single_user_s'], total: 2 });
+        });
+
+        it('lists all values of an input without match', () => {
+            expect(ask({ input: 'leftIcon' })).toEqual({
+                entry: 'ButtonComponent',
+                input: 'leftIcon',
+                values: ['add_user_m', 'single_user_s', 'star_m', 'star_full_m', 'check_m'],
+                total: 5
+            });
+        });
+
+        it('needs every word of match in a value, ignoring case', () => {
+            expect(ask({ input: 'leftIcon', match: 'STAR full' })).toMatchObject({ values: ['star_full_m'], total: 1 });
+            expect(ask({ input: 'leftIcon', match: 'star user' })).toMatchObject({ values: [], total: 0 });
+            expect(ask({ input: 'leftIcon', match: '  ' })).toMatchObject({ total: 5 });
+        });
+
+        it('names the input by its alias or its name, ignoring case, and answers with the name a template uses', () => {
+            expect(ask({ input: 'density' })).toMatchObject({ input: 'density', values: ['small', 'large'] });
+            expect(ask({ input: 'SIZE' })).toMatchObject({ input: 'density', values: ['small', 'large'] });
+        });
+
+        it('lists at most 500 values and counts all that match, with a note that says it was cut', () => {
+            const many = Array.from({ length: MAX_MATCHED_VALUES + 20 }, (_, i) => `icon_${i}`);
+            const big = emptyCatalog('big', { components: [component('IconComponent', 'ic-icon', { inputs: [unionInput('icon', many)] })] });
+            const result = getComponent([discovered(big)], { name: 'IconComponent', input: 'icon', match: 'icon' }) as unknown as {
+                values: string[];
+                total: number;
+                note: string;
+            };
+
+            expect(MAX_MATCHED_VALUES).toBe(500);
+            expect(result.values).toEqual(many.slice(0, 500));
+            expect(result.total).toBe(520);
+            expect(result.note).toEqual(expect.stringContaining('500 of 520'));
+        });
+
+        it('refuses an unknown input and one without values, and names the inputs with values', () => {
+            const error = { error: expect.stringContaining('leftIcon, density') };
+
+            expect(ask({ input: 'nope' })).toEqual(error);
+            expect(ask({ input: 'label' })).toEqual(error);
+            expect(ask({ input: 'icon' }, 'ic-badge')).toEqual({ error: expect.stringContaining('has no input with values') });
+            expect(getComponent(testLib, { name: 'NotificationService', input: 'icon' })).toEqual({ error: expect.stringContaining('has no input with values') });
+        });
+
+        it('refuses a match without an input', () => {
+            expect(ask({ match: 'user' })).toEqual({ error: expect.stringContaining('input') });
+        });
+
+        it('looks up the entry as it does without an input', () => {
+            expect(ask({ input: 'icon' }, 'nope')).toEqual({ error: expect.stringContaining('No component'), candidates: [] });
+            expect(getComponent([discovered(catalog)], { name: 'ic-button', library: 'nope', input: 'leftIcon' })).toEqual({
+                error: expect.stringContaining('nope'),
+                libraries: ['icons']
+            });
         });
     });
 

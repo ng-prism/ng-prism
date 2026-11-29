@@ -19,14 +19,14 @@ It needs Node.js ^22.22.3, ^24.15.0 or >= 26, and no `@ng-prism/core` in the app
 
 ## Tools
 
-| Tool             | What it does                                                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_libraries` | The libraries found, with their guides, usage rules and whether a catalog is stale                                                                                                    |
-| `search`         | Finds components, directives, services and pipes by name, selector, tag, description or the value of an input, and the design tokens that match the same words                        |
-| `get_component`  | The catalog entry of one class, by class name, selector, an attribute of its selector or title: import path, inputs, outputs, content slots, parts, examples and the types it reaches |
-| `get_guide`      | A guide of a library, as Markdown                                                                                                                                                     |
-| `get_tokens`     | The design tokens of the libraries, filtered by library, kind or a query: name, value, kind, what to write (`usage`) and the line an SCSS file needs (`use`)                          |
-| `check_template` | Checks an Angular template: errors where they are provable, hints with a reason where they are not                                                                                    |
+| Tool             | What it does                                                                                                                                                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `list_libraries` | The libraries found, with their guides, usage rules and whether a catalog is stale                                                                                                                                                                                                           |
+| `search`         | Finds components, directives, services and pipes by name, selector, tag, description or the value of an input, and the design tokens that match the same words                                                                                                                               |
+| `get_component`  | The catalog entry of one class, by class name, selector, an attribute of its selector or title: import path, inputs, outputs, content slots, parts, examples and the types it reaches. With `input` and `match`, the values of one input that contain the words, such as the name of an icon |
+| `get_guide`      | A guide of a library, as Markdown                                                                                                                                                                                                                                                            |
+| `get_tokens`     | The design tokens of the libraries, filtered by library, kind or a query: name, value, kind, what to write (`usage`) and the line an SCSS file needs (`use`)                                                                                                                                 |
+| `check_template` | Checks an Angular template: errors where they are provable, hints with a reason where they are not                                                                                                                                                                                           |
 
 What each tool takes and returns, and what `check_template` reports, is in [Agent Catalog › Tools](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog?id=tools).
 

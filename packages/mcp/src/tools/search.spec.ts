@@ -1,6 +1,6 @@
 import type { CatalogToken } from '@ng-prism/core/catalog';
 import { component, discovered, emptyCatalog, testLibCatalog, tokensCatalog, unionInput } from '../__test-utils__/catalogs.js';
-import { search } from './search.js';
+import { MAX_VALUE_MATCHES, search } from './search.js';
 
 const testLib = [discovered(testLibCatalog())];
 
@@ -59,6 +59,51 @@ describe('search', () => {
         const catalog = emptyCatalog('lib', { components: [component('CardComponent', 'lib-card', { inputs: [input] })] });
 
         expect(hitsOf(search([discovered(catalog)], { query: 'huge' }))[0].match).toBe('input density: value huge');
+    });
+
+    describe('values of a union', () => {
+        const buttons = (...values: string[]) =>
+            emptyCatalog('icons', {
+                components: [component('ButtonComponent', 'ic-button', { inputs: [unionInput('size', ['s', 'm']), unionInput('leftIcon', values)] })]
+            });
+        const matchOf = (catalog: ReturnType<typeof buttons>, query: string) => hitsOf(search([discovered(catalog)], { query }))[0].match;
+
+        it('names all matching values of an input in a search hit', () => {
+            expect(matchOf(buttons('add_user_m', 'check_m', 'single_user_s'), 'user')).toBe('input leftIcon: values add_user_m, single_user_s');
+        });
+
+        it('names a single matching value as a value', () => {
+            expect(matchOf(buttons('add_user_m', 'check_m'), 'user')).toBe('input leftIcon: value add_user_m');
+        });
+
+        it('names at most 20 values and counts the rest', () => {
+            const values = Array.from({ length: 23 }, (_, i) => `user_${i}`);
+
+            expect(MAX_VALUE_MATCHES).toBe(20);
+            expect(matchOf(buttons(...values, 'check_m'), 'user')).toBe(`input leftIcon: values ${values.slice(0, 20).join(', ')} (+3 more)`);
+        });
+
+        it('names the matching values of the input by the alias a template uses', () => {
+            const input = { ...unionInput('size', ['small', 'huge', 'huge_2']), alias: 'density' };
+            const catalog = emptyCatalog('lib', { components: [component('CardComponent', 'lib-card', { inputs: [input] })] });
+
+            expect(matchOf(catalog, 'huge')).toBe('input density: values huge, huge_2');
+        });
+
+        it('names the values that contain a word, per input, when several words match values of one input', () => {
+            expect(matchOf(buttons('add_user_m', 'star_m', 'single_user_s', 'star_full_m'), 'user star')).toBe(
+                'input leftIcon: values add_user_m, star_m, single_user_s, star_full_m'
+            );
+            expect(matchOf(buttons('add_user_m', 'star_user_m', 'star_m'), 'user star')).toBe('input leftIcon: values star_user_m, add_user_m, star_m');
+        });
+
+        it('names the first input that has a matching value', () => {
+            const catalog = emptyCatalog('lib', {
+                components: [component('IconComponent', 'ic-icon', { inputs: [unionInput('a', ['x_1']), unionInput('b', ['x_2', 'x_3'])] })]
+            });
+
+            expect(matchOf(catalog, 'x_')).toBe('input a: value x_1');
+        });
     });
 
     it('needs every word of the query to match, each somewhere', () => {
