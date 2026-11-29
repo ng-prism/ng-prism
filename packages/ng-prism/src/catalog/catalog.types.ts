@@ -177,7 +177,8 @@ export type CatalogInput = Pick<
      * The class of the host directive the input comes from, when the component exposes it through `hostDirectives`.
      * `name` is then the host directive's public name of the input and `alias` the one the component exposes it by,
      * `'b: c'` as `name: 'b'` and `alias: 'c'`. Such an input has no `typeRef`, `docTags` and `model`, and only `name`,
-     * `type: 'unknown'` and `required: false` when the scan cannot find the host directive's class.
+     * `type: 'unknown'` and `required: false` when the scan cannot find the host directive's class, or the input among
+     * those it reads of the class, such as one from its decorator's `inputs` metadata.
      *
      * @experimental Experimental until 23.0.0: it may change in a 22.x minor release. Since 22.10.0.
      */
