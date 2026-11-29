@@ -119,7 +119,9 @@ function valuesOf(entry: Entry, wanted: string, match: string | undefined): Inpu
         input: input.alias ?? input.name,
         values: listed,
         total: matching.length,
-        ...(cut && { note: `Only the first ${listed.length} of ${matching.length} values are listed. Give more words in match to narrow them.` })
+        ...(cut && {
+            note: `Only the first ${listed.length} of ${matching.length} values are listed. ${terms.length > 0 ? 'Add more words to match' : 'Give match, the words a value contains,'} to narrow them.`
+        })
     };
 }
 
@@ -188,12 +190,13 @@ function linksIn(value: unknown, ids: string[] = []): string[] {
 function cutUnions(component: CatalogComponent): CatalogComponent {
     return {
         ...component,
-        inputs: (component.inputs ?? []).map(cutInput),
+        inputs: (component.inputs ?? []).map((input) => cutInput(input, component.className)),
         ...(component.parts !== undefined && { parts: component.parts.map(cutUnions) })
     };
 }
 
-function cutInput(input: CatalogInput): CutInput {
+/** `className` is the entry that has the input, which a part is of its own: the note names it, so that the agent asks that one. */
+function cutInput(input: CatalogInput, className: string): CutInput {
     const { values } = input;
 
     if (values === undefined || values.length <= MAX_UNION_VALUES) return input;
@@ -202,6 +205,6 @@ function cutInput(input: CatalogInput): CutInput {
         ...input,
         values: values.slice(0, MAX_UNION_VALUES),
         valuesTotal: values.length,
-        valuesNote: `Only the first ${MAX_UNION_VALUES} of ${values.length} values are listed. To find the others, call get_component with input "${input.alias ?? input.name}" and match: the words a value contains.`
+        valuesNote: `Only the first ${MAX_UNION_VALUES} of ${values.length} values are listed. To find the others, call get_component with name \`${className}\`, input "${input.alias ?? input.name}" and match: the words a value contains.`
     };
 }

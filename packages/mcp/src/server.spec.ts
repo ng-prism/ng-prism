@@ -175,6 +175,8 @@ describe('createServer', () => {
 
         expect(descriptionOf('get_component')).toMatch(/`input`.*`match`/);
         expect(descriptionOf('search')).toMatch(/every value of it/);
+        expect(descriptionOf('search')).not.toMatch(/\+3 more/);
+        expect(descriptionOf('search')).toMatch(/the first 20 of them, then `\(\+N more\)`/);
     });
 
     it('reads a guide from next to the catalog', async () => {

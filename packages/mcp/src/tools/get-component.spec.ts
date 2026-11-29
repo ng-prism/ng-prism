@@ -193,10 +193,18 @@ describe('getComponent', () => {
             expect(icon.inputs.find(({ name }) => name === 'edge')).toEqual(unionInput('edge', values.slice(0, 30)));
         });
 
-        it('cuts the unions of the parts as well', () => {
+        it('cuts the unions of the parts as well, and names the part in the note, which is an entry of its own', () => {
             const badge = entryOf(getComponent([discovered(catalog)], { name: 'ic-icon' })).parts?.[0].inputs[0] as Record<string, unknown>;
 
             expect(badge['valuesTotal']).toBe(40);
+            expect(badge['valuesNote']).toEqual(expect.stringContaining('name `BadgeComponent`'));
+            expect(getComponent([discovered(catalog)], { name: 'BadgeComponent', input: 'icon', match: 'icon_3' })).toMatchObject({ entry: 'BadgeComponent', total: 11 });
+        });
+
+        it('names the entry of the union in the note of the entry itself', () => {
+            const icon = entryOf(getComponent([discovered(catalog)], { name: 'ic-icon' }));
+
+            expect((icon.inputs[0] as Record<string, unknown>)['valuesNote']).toMatch(/get_component with name `IconComponent`, input "icon" and match/);
         });
 
         it('does not change the catalog', () => {
@@ -259,6 +267,16 @@ describe('getComponent', () => {
             expect(result.values).toEqual(many.slice(0, 500));
             expect(result.total).toBe(520);
             expect(result.note).toEqual(expect.stringContaining('500 of 520'));
+            expect(result.note).toMatch(/Add more words to match/);
+        });
+
+        it('tells a cut answer without match to give match', () => {
+            const many = Array.from({ length: MAX_MATCHED_VALUES + 20 }, (_, i) => `icon_${i}`);
+            const big = emptyCatalog('big', { components: [component('IconComponent', 'ic-icon', { inputs: [unionInput('icon', many)] })] });
+            const result = getComponent([discovered(big)], { name: 'IconComponent', input: 'icon' }) as unknown as { note: string };
+
+            expect(result.note).toMatch(/Give match, the words a value contains/);
+            expect(result.note).not.toMatch(/more words/);
         });
 
         it('refuses an unknown input and one without values, and names the inputs with values', () => {

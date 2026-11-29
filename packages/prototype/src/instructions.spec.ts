@@ -63,8 +63,17 @@ describe('DESIGN_GUIDANCE', () => {
 
         expect(line).toMatch(/never fill or recolor parts of it with CSS \(no styling of its inner `svg` or `path`\)/);
         expect(line).toMatch(/icon of that state \(such as a `_full` variant\), found with `get_component` with `input` and `match`/);
-        expect(line).toMatch(/preview a small sheet of them/);
-        expect(DESIGN_GUIDANCE.indexOf(line)).toBeGreaterThan(DESIGN_GUIDANCE.indexOf('Where the library falls short:'));
+        expect(line).toMatch(/preview one small sheet of them/);
+    });
+
+    it('keeps the icon rule next to the library-first rule, as a general rule, and says a sheet of icons is no preview of the three', () => {
+        const lines = DESIGN_GUIDANCE.split('\n');
+        const library = lines.findIndex((text) => /^- Library first/.test(text));
+        const icon = lines.findIndex((text) => /^- An icon has its own shape/.test(text));
+
+        expect(icon).toBe(library + 1);
+        expect(icon).toBeLessThan(lines.indexOf('Where the library falls short:'));
+        expect(lines[icon]).toMatch(/preview one small sheet of them[^.]*lookup[^.]*does not count toward the three previews/);
     });
 
     it('counts the preview of a state toward the three previews', () => {

@@ -20,8 +20,8 @@ const EXACT_BONUS = 3;
 export interface SearchHit extends Candidate {
     /**
      * Where the query was found, e.g. `class`, `tag form` or `input icon: value check_m`. A word found in the values of
-     * a union names all of them that contain it, at most {@link MAX_VALUE_MATCHES}: `input icon: values add_user_m,
-     * single_user_s (+3 more)`.
+     * a union names all of them that contain it, the first {@link MAX_VALUE_MATCHES} and then a count of the rest:
+     * `input icon: values add_user_m, single_user_s`, or `input icon: values user_0, …, user_19 (+3 more)`.
      */
     match: string;
 }

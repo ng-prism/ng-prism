@@ -28,14 +28,14 @@ export const DESIGN_GUIDANCE = [
     '- Content: realistic, varied data with the edge cases the screen must survive (a long title, nothing yet, very many). Short, concrete labels. Write UI texts in the language of the designer.',
     '- States: empty and no-results states where they can occur; hover and focus visible.',
     '- Library first: its components for everything they cover; style only layout and composition. Colors, spacing, radii and type come from its tokens.',
+    "- An icon has its own shape: never fill or recolor parts of it with CSS (no styling of its inner `svg` or `path`). For a state, use the library's icon of that state (such as a `_full` variant), found with `get_component` with `input` and `match`; when unsure how candidates look, preview one small sheet of them: that preview is a lookup and does not count toward the three previews.",
     '- Ideas: add one or two improvements the designer did not ask for but would likely want, such as a summary of what needs attention, quick filters or an inline action.',
     '- Reply: after `render_prototype`, say briefly what you built, each idea you added (so that the designer can keep or drop it), and what is mocked or approximated: sample data, actions that do nothing, rebuilt components, values without a token, parts without a component. `data-prism-mock` marks rebuilt components only.',
     '',
     'Where the library falls short:',
     '- No token for a value (a heading size, a font weight): write the value.',
     '- No component for a part (a table): build plain, semantic markup styled with tokens. Take an app component only when it clearly fits.',
-    '- Check that a component carries its role at real text length: an uppercase label that truncates is no filter chip.',
-    "- An icon has its own shape: never fill or recolor parts of it with CSS (no styling of its inner `svg` or `path`). For a state, use the library's icon of that state (such as a `_full` variant), found with `get_component` with `input` and `match`; when unsure how candidates look, preview a small sheet of them."
+    '- Check that a component carries its role at real text length: an uppercase label that truncates is no filter chip.'
 ].join('\n');
 
 /**
