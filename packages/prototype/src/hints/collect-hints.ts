@@ -10,7 +10,8 @@ export type { Hint } from '../shared/view-protocol.js';
 
 /**
  * The hints for a prototype that compiled: the findings of the template check first, since they are the ones that name
- * something wrong, then the warnings of the compiler, then the tokens that a hard value of the styles equals.
+ * something wrong, then the warnings of the compiler, then the tokens that a hard value of the styles equals, each with
+ * the line of the declaration that has the value.
  *
  * A template finding reads `error: …`, `warning: …` or `hint: …` (its severity), with what the finding says to write instead
  * at the end; it carries the line of the prototype's file when the template's own line is known. A prototype without
@@ -33,7 +34,12 @@ export function collectHints({
     return [
         ...templateHints(parts, catalogs),
         ...compilerWarnings.map(compilerHint),
-        ...tokenHints(parts.styles, catalogTokens(catalogs), { scss }).map((hint) => (parts.stylesLine === undefined ? hint : { ...hint, line: parts.stylesLine }))
+        ...tokenHints(parts.styles, catalogTokens(catalogs), { scss }).map(({ sheet, line, ...hint }) => {
+            const start = parts.stylesLines[sheet];
+
+            // The line counts in the stylesheet, whose first line is the one its literal begins on.
+            return start === undefined ? hint : { ...hint, line: start + line - 1 };
+        })
     ];
 }
 

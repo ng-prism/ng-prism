@@ -1,11 +1,49 @@
 import type { TokenHit } from '@ng-prism/mcp';
 import type { Hint } from './collect-hints.js';
 
+/** A hint for a hard value, with where the value is: the stylesheet (its index in the styles) and the line in it, from 1. */
+export interface TokenHint extends Hint {
+    line: number;
+    sheet: number;
+}
+
 /** The kinds of token a hard value is compared with: a color or a length. The others (fonts, shadows) are no single value a style repeats. */
 const COMPARED_KINDS = new Set<string>(['color', 'size']);
 
+/** A group of properties and the tokens that are for them: a spacing token belongs to `padding`, not to `font-size`. */
+interface Family {
+    name: string;
+    /** The properties, lower case, whose values the family's tokens are for. */
+    properties: RegExp;
+    /** What the name or the section of a token says when it is for these properties. */
+    tokens: RegExp;
+    /** What neither the name nor the section of such a token says: a radius is no border, and a spacing or a border no size. */
+    not?: RegExp;
+}
+
+/**
+ * The families of a length, tried in this order: `border-radius` has to come before the borders. A color belongs to no
+ * family, since any color token fits any property; a property that is in none has any token of the value.
+ */
+const FAMILIES: readonly Family[] = [
+    { name: 'type', properties: /^(font|font-size|line-height|letter-spacing)$/, tokens: /font|text|type|line-height|letter/i },
+    {
+        name: 'spacing',
+        properties: /^((margin|padding|inset|scroll-margin|scroll-padding)(-.+)?|gap|row-gap|column-gap|top|right|bottom|left)$/,
+        tokens: /spac|gap|gutter|inset|margin|padding/i
+    },
+    { name: 'radius', properties: /^border(-[a-z]+)*-radius$/, tokens: /radius|round|corner/i },
+    { name: 'border', properties: /^(border|outline)(-.+)?$/, tokens: /border|outline|stroke|ring/i, not: /radius/i },
+    {
+        name: 'size',
+        properties: /^(width|height|(min|max)-.+|flex-basis|block-size|inline-size)$/,
+        tokens: /size|width|height|icon|avatar/i,
+        not: /spac|border|radius/i
+    }
+];
+
 /** A declaration, `padding: 16px 24px`, up to the `;` or `}` that ends it. A selector or an at-rule has a `{` where this needs the end. */
-const DECLARATION = /[\w$-]+\s*:\s*([^;{}]+)(?=[;}])/g;
+const DECLARATION = /([\w$-]+)\s*:\s*([^;{}]+)(?=[;}])/g;
 
 /** Zero in any unit: `0`, `0px`, `.0`, `+0.0em`. It needs no token. */
 const ZERO = /^[+-]?(?:0+\.?0*|\.0+)[a-z%]*$/i;
@@ -13,10 +51,32 @@ const ZERO = /^[+-]?(?:0+\.?0*|\.0+)[a-z%]*$/i;
 /** A value followed by a comment that names the SCSS token it stands for (`tokens.$gap`): what plain CSS writes for such a token. */
 const ANNOTATED_VALUE = /[^\s:;{}]+\s*\/\*\s*(?:[\w-]+\.)?\$[\w-]+\s*\*\//g;
 
+/** A token with the section it is in. */
+interface Candidate {
+    token: TokenHit;
+    section?: string;
+}
+
+/** A hard value as the styles wrote it, with the property it is a part of and its line in the stylesheet. */
+interface HardValue {
+    property: string;
+    value: string;
+    line: number;
+}
+
 /**
- * For every hard color or size in the styles, the tokens that have the same value: "`16px` is `tokens.$mpg-spacing-small`
- * or `tokens.$mpg-spacing-large` (@acme/ui)". A shorthand is read part by part (`24px 28px`), a hard value is named
- * once however often it appears, and the hints come in the order the values first appear.
+ * For every hard color or size in the styles, the tokens that have the same value and are for the property it is written
+ * in: "`16px` is `tokens.$mpg-spacing-small` or `tokens.$mpg-spacing-large` (@acme/ui)". A token is for the properties of
+ * a family (see {@link FAMILIES}: `padding` and `gap` are spacing, `font-size` is type, and so on) when its name or its
+ * section says so, so that `24px` of a heading is no spacing and the `1px` of a visually hidden class no spacing or
+ * border token. Any color token fits any property, and a property of no family takes every token of the value.
+ *
+ * The section of a token is the description of the last token before it, in the same file of its library, that reads
+ * as a heading (it begins with a capital letter and has no full stop, "Spacings"); a heading holds until the next one,
+ * and it counts for the token that carries it.
+ *
+ * A shorthand is read part by part (`24px 28px`), a hard value is named once per family however often it appears, and
+ * the hints come in the order the values first appear, each with the line of the first, counted in its stylesheet.
  *
  * A value is hard when it is no `0`, no Sass reference (`$gap`, `tokens.$gap`) and not part of a `var(…)`; colors and
  * sizes are compared by their normalized value (see {@link normalize}), tokens of other kinds are not compared at all.
@@ -26,36 +86,88 @@ const ANNOTATED_VALUE = /[^\s:;{}]+\s*\/\*\s*(?:[\w-]+\.)?\$[\w-]+\s*\*\//g;
  * CSS can use (`var(--gap)`) when the value has such a token, else the value with the SCSS token in a comment after it,
  * which stays with the code when it moves into a `.scss` file of the app. A value written so counts as done.
  */
-export function tokenHints(styles: string[], tokens: TokenHit[], { scss }: { scss: boolean }): Hint[] {
-    const byValue = new Map<string, TokenHit[]>();
+export function tokenHints(styles: string[], tokens: TokenHit[], { scss }: { scss: boolean }): TokenHint[] {
+    const sections = sectionsOf(tokens);
+    const byValue = new Map<string, Candidate[]>();
 
-    for (const token of tokens.filter(({ kind }) => COMPARED_KINDS.has(kind))) {
+    tokens.forEach((token, index) => {
+        if (!COMPARED_KINDS.has(token.kind)) return;
+
         const key = normalize(token.value);
 
-        byValue.set(key, [...(byValue.get(key) ?? []), token]);
-    }
+        byValue.set(key, [...(byValue.get(key) ?? []), { token, section: sections[index] }]);
+    });
 
-    const hints: Hint[] = [];
+    const hints: TokenHint[] = [];
     const seen = new Set<string>();
 
-    for (const value of styles.map((stylesheet) => (scss ? stylesheet : stylesheet.replace(ANNOTATED_VALUE, ' '))).flatMap(hardValues)) {
-        const key = normalize(value);
+    styles.forEach((stylesheet, sheet) => {
+        for (const { property, value, line } of hardValues(scss ? stylesheet : stylesheet.replace(ANNOTATED_VALUE, blank))) {
+            const key = normalize(value);
+            const family = FAMILIES.find(({ properties }) => properties.test(property.toLowerCase()));
+            const matching = (byValue.get(key) ?? []).filter(({ token, section }) => token.kind === 'color' || family === undefined || isFor(family, token, section));
 
-        if (seen.has(key)) continue;
-        seen.add(key);
+            if (matching.length === 0) continue;
 
-        const matching = byValue.get(key);
+            const group = `${matching.some(({ token }) => token.kind === 'color') ? 'color' : (family?.name ?? 'other')}\n${key}`;
 
-        if (matching !== undefined) hints.push({ kind: 'token', message: scss ? `\`${value}\` is ${describe(matching)}` : inPlainCss(value, matching) });
-    }
+            if (seen.has(group)) continue;
+            seen.add(group);
+
+            const tokensOfValue = matching.map(({ token }) => token);
+
+            hints.push({ kind: 'token', message: scss ? `\`${value}\` is ${describe(tokensOfValue)}` : inPlainCss(value, tokensOfValue), line, sheet });
+        }
+    });
     return hints;
 }
 
-/** The hard values of a stylesheet as written, in order, the same one more than once. */
-function hardValues(stylesheet: string): string[] {
-    const withoutComments = stylesheet.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:])\/\/.*$/gm, '$1');
+/**
+ * The section of each token, parallel to `tokens`: the last description before it, in the same file of the same library,
+ * that reads as a heading, the token's own included; none before the first. It is read over the tokens of every kind,
+ * since a heading may sit on a font or a shadow.
+ */
+function sectionsOf(tokens: TokenHit[]): (string | undefined)[] {
+    const current = new Map<string, string>();
 
-    return [...withoutComments.matchAll(DECLARATION)].flatMap(([, value]) => splitValue(value).filter(isHard));
+    return tokens.map(({ library, file, description }) => {
+        const key = `${library}\n${file}`;
+
+        if (typeof description === 'string' && /^\p{Lu}[^.]*$/u.test(description.trim())) current.set(key, description.trim());
+        return current.get(key);
+    });
+}
+
+/** Whether the name or the section of the token says it is for the family, and neither says what the family leaves out. */
+function isFor({ tokens, not }: Family, { name }: TokenHit, section: string | undefined): boolean {
+    const texts = section === undefined ? [name] : [name, section];
+
+    return texts.some((text) => tokens.test(text)) && (not === undefined || !texts.some((text) => not.test(text)));
+}
+
+/** The hard values of a stylesheet as written, in order, the same one more than once. */
+function hardValues(stylesheet: string): HardValue[] {
+    const withoutComments = stylesheet.replace(/\/\*[\s\S]*?\*\//g, blank).replace(/(^|[^:])\/\/.*$/gm, '$1');
+    const values: HardValue[] = [];
+    let line = 1;
+    let from = 0;
+
+    for (const match of withoutComments.matchAll(DECLARATION)) {
+        // A comment is blanked and not cut out, so that the line breaks in it still count.
+        line += (withoutComments.slice(from, match.index).match(/\r\n|\r|\n/g) ?? []).length;
+        from = match.index;
+        values.push(
+            ...splitValue(match[2])
+                .filter(isHard)
+                .map((value) => ({ property: match[1], value, line }))
+        );
+    }
+    return values;
+}
+
+/** The text with every character but the line breaks as a space: the place of a comment or an annotated value, with the lines it spans. */
+function blank(text: string): string {
+    return text.replace(/[^\r\n]/g, ' ');
 }
 
 /** The parts of a declaration's value: split at spaces, commas and slashes, except inside parentheses, where `rgb(0, 85, 255)` and `calc(1px + 2px)` stay one part. */

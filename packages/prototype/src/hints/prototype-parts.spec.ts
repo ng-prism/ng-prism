@@ -27,17 +27,18 @@ describe('readPrototypeParts', () => {
             imports: ['ButtonComponent'],
             styles: ['\n        .box { padding: 16px; }\n    '],
             templateLine: 7,
-            stylesLine: 10
+            stylesLine: 10,
+            stylesLines: [10]
         });
     });
 
     it('reads string literals and a styles string as well', () => {
         const source = ["@Component({ template: '<p>Hi</p>', styles: '.a { margin: 8px; }' })", 'export default class A {}'].join('\n');
 
-        expect(read(source)).toEqual({ template: '<p>Hi</p>', imports: [], styles: ['.a { margin: 8px; }'], templateLine: 1, stylesLine: 1 });
+        expect(read(source)).toEqual({ template: '<p>Hi</p>', imports: [], styles: ['.a { margin: 8px; }'], templateLine: 1, stylesLine: 1, stylesLines: [1] });
     });
 
-    it('reads several styles, and the line of the first', () => {
+    it('reads several styles, and the line each of them begins on', () => {
         const source = [
             '@Component({',
             "    styles: ['.a { margin: 8px; }',",
@@ -50,6 +51,15 @@ describe('readPrototypeParts', () => {
 
         expect(parts.styles).toEqual(['.a { margin: 8px; }', '.b { margin: 4px; }', '.c { margin: 2px; }']);
         expect(parts.stylesLine).toBe(2);
+        expect(parts.stylesLines).toEqual([2, 3, 3]);
+    });
+
+    it('keeps the lines parallel to the styles it can read, and skips what it cannot', () => {
+        const source = ['const t = ".b {}";', '@Component({ styles: [', '    `.a {}`,', '    t,', "    '.c {}'", '] })', 'export default class A {}'].join('\n');
+        const parts = read(source);
+
+        expect(parts.styles).toEqual(['.a {}', '.c {}']);
+        expect(parts.stylesLines).toEqual([3, 5]);
     });
 
     it('finds the component that is exported as default by name or by an export list', () => {
@@ -80,8 +90,8 @@ describe('readPrototypeParts', () => {
             'export default class A {}'
         ].join('\n');
 
-        expect(read(source)).toEqual({ imports: [], styles: [] });
-        expect(read('@Component({ template: t })\nexport default class A {}')).toEqual({ imports: [], styles: [] });
+        expect(read(source)).toEqual({ imports: [], styles: [], stylesLines: [] });
+        expect(read('@Component({ template: t })\nexport default class A {}')).toEqual({ imports: [], styles: [], stylesLines: [] });
     });
 
     it('sets no line for a string whose escapes make its lines differ from the file', () => {
@@ -92,9 +102,9 @@ describe('readPrototypeParts', () => {
     });
 
     it('finds nothing without a default-exported component', () => {
-        expect(read('@Component({ template: "<p></p>" })\nexport class A {}')).toEqual({ imports: [], styles: [] });
-        expect(read('export default class A {}')).toEqual({ imports: [], styles: [] });
-        expect(read('export default 42;')).toEqual({ imports: [], styles: [] });
-        expect(read('')).toEqual({ imports: [], styles: [] });
+        expect(read('@Component({ template: "<p></p>" })\nexport class A {}')).toEqual({ imports: [], styles: [], stylesLines: [] });
+        expect(read('export default class A {}')).toEqual({ imports: [], styles: [], stylesLines: [] });
+        expect(read('export default 42;')).toEqual({ imports: [], styles: [], stylesLines: [] });
+        expect(read('')).toEqual({ imports: [], styles: [], stylesLines: [] });
     });
 });

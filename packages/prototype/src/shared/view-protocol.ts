@@ -18,7 +18,7 @@ export interface Hint {
     /** `token`: a hard value equals a design token. `template`: a finding of the template check. `compiler`: a warning of the compiler. */
     kind: 'token' | 'template' | 'compiler';
     message: string;
-    /** The line in the prototype's file, from 1; for a token the one where the styles begin. Not set when it is not known. */
+    /** The line in the prototype's file, from 1; for a token the one of the declaration with the hard value. Not set when it is not known. */
     line?: number;
 }
 

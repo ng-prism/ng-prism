@@ -15,8 +15,13 @@ export interface PrototypeParts {
     styles: string[];
     /** The line in the prototype where the template begins, from 1; not set when escapes make its lines differ from the file's. */
     templateLine?: number;
-    /** The line in the prototype where the first of the styles begins, from 1. */
+    /** The line in the prototype where the first of the styles begins, from 1: the first of {@link stylesLines}. */
     stylesLine?: number;
+    /**
+     * The line in the prototype where each of the styles begins, from 1, parallel to `styles`. A line in a style counts
+     * from there, which is right unless escapes (`\n`, a line continuation) make its lines differ from the file's.
+     */
+    stylesLines: number[];
 }
 
 /**
@@ -30,7 +35,7 @@ export interface PrototypeParts {
 export function readPrototypeParts(source: string, ts: TypeScript): PrototypeParts {
     const file = ts.createSourceFile('prototype.ts', source, ts.ScriptTarget.Latest, true);
     const metadata = componentMetadata(file, ts);
-    const parts: PrototypeParts = { imports: [], styles: [] };
+    const parts: PrototypeParts = { imports: [], styles: [], stylesLines: [] };
 
     if (metadata === undefined) return parts;
 
@@ -58,6 +63,7 @@ export function readPrototypeParts(source: string, ts: TypeScript): PrototypePar
         if (text === undefined) continue;
         if (parts.stylesLine === undefined) parts.stylesLine = lineOf(node, file);
         parts.styles.push(text);
+        parts.stylesLines.push(lineOf(node, file));
     }
     return parts;
 }

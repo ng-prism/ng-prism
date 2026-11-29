@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { PrismCatalog } from '@ng-prism/core/catalog';
 import type { DiscoveredCatalog } from '@ng-prism/mcp';
+import ts from 'typescript';
 import { collectHints } from './collect-hints.js';
-import type { PrototypeParts } from './prototype-parts.js';
+import { type PrototypeParts, readPrototypeParts } from './prototype-parts.js';
 
 const FIXTURE_CATALOG = resolve(__dirname, '../__fixtures__/workspace/fixture-lib/ng-prism/catalog.json');
 
@@ -17,7 +18,7 @@ function discovered(catalog: PrismCatalog): DiscoveredCatalog {
 }
 
 const catalogs = [discovered(fixtureCatalog())];
-const parts = (extra: Partial<PrototypeParts> = {}): PrototypeParts => ({ imports: [], styles: [], ...extra });
+const parts = (extra: Partial<PrototypeParts> = {}): PrototypeParts => ({ imports: [], styles: [], stylesLines: [], ...extra });
 
 describe('collectHints', () => {
     it('turns a finding of the template check into a hint with its severity, on the line of the prototype', () => {
@@ -81,9 +82,9 @@ describe('collectHints', () => {
         ]);
     });
 
-    it('points to the token that a hard value of the styles equals, at the line the styles start', () => {
+    it('points to the token that a hard value of the styles equals, at the line of its declaration', () => {
         const hints = collectHints({
-            parts: parts({ styles: ['.box { padding: 16px; color: #05f; }'], stylesLine: 10 }),
+            parts: parts({ styles: ['.box { padding: 16px; color: #05f; }'], stylesLines: [10] }),
             catalogs,
             compilerWarnings: [],
             styleLanguage: 'scss'
@@ -95,8 +96,35 @@ describe('collectHints', () => {
         ]);
     });
 
+    it('gives each hint the line of its declaration in the file, in whichever of the styles it is', () => {
+        const source = [
+            "import { Component } from '@angular/core';", // 1
+            '', // 2
+            '@Component({', // 3
+            "    selector: 'app-demo',", // 4
+            '    styles: [', // 5
+            '        `', // 6
+            '            .a { color: red; }', // 7
+            '            /* the spacing of the box */', // 8
+            '            .box {', // 9
+            '                padding: 16px;', // 10
+            '            }', // 11
+            '        `,', // 12
+            "        '.b { color: #05f; }'", // 13
+            '    ]', // 14
+            '})', // 15
+            'export default class DemoComponent {}' // 16
+        ].join('\n');
+        const hints = collectHints({ parts: readPrototypeParts(source, ts), catalogs, compilerWarnings: [], styleLanguage: 'scss' });
+
+        expect(hints.map(({ message, line }) => [message.split(' is ')[0], line])).toEqual([
+            ['`16px`', 10],
+            ['`#05f`', 13]
+        ]);
+    });
+
     it('names an SCSS token as a value with the token in a comment when the prototype writes plain CSS', () => {
-        const hints = collectHints({ parts: parts({ styles: ['.box { color: #05f; }'], stylesLine: 10 }), catalogs, compilerWarnings: [], styleLanguage: 'css' });
+        const hints = collectHints({ parts: parts({ styles: ['.box { color: #05f; }'], stylesLines: [10] }), catalogs, compilerWarnings: [], styleLanguage: 'css' });
 
         expect(hints).toEqual([
             { kind: 'token', message: '`#05f` is a token of SCSS, which plain CSS cannot use: write `#05f /* tokens.$fx-color-brand */` (fixture-lib)', line: 10 }
@@ -106,10 +134,10 @@ describe('collectHints', () => {
     it('compares against every token, however many a library has', () => {
         const catalog = fixtureCatalog();
         const filler = Array.from({ length: 700 }, (_, index) => ({
-            name: `$fx-filler-${index}`,
+            name: `$fx-space-filler-${index}`,
             value: `${index + 100}px`,
             kind: 'size' as const,
-            usage: `tokens.$fx-filler-${index}`,
+            usage: `tokens.$fx-space-filler-${index}`,
             file: 'styles/_tokens.scss'
         }));
 
@@ -123,7 +151,10 @@ describe('collectHints', () => {
             styleLanguage: 'scss'
         });
 
-        expect(hints.map(({ message }) => message)).toEqual(['`700px` is `tokens.$fx-filler-600` (fixture-lib)', '`#0055ff` is `tokens.$fx-color-brand` (fixture-lib)']);
+        expect(hints.map(({ message }) => message)).toEqual([
+            '`700px` is `tokens.$fx-space-filler-600` (fixture-lib)',
+            '`#0055ff` is `tokens.$fx-color-brand` (fixture-lib)'
+        ]);
     });
 
     it('lists template findings first, then warnings of the compiler, then tokens', () => {
