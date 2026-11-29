@@ -67,6 +67,11 @@ export interface PreviewImage {
     /** Whether the content is higher than {@link PREVIEW_MAX_HEIGHT}, so that the picture leaves out its bottom. */
     cut: boolean;
     /**
+     * Whether the stage did not mount the prototype in time. It may run an endless loop that the picture survived,
+     * because the browser runs the stage in a process of its own (installed Chrome), so nothing was measured.
+     */
+    timedOut: boolean;
+    /**
      * What keeps the prototype from showing as the stage reports it (or that it did not mount in time), then the
      * console errors and uncaught exceptions of every frame: each once, at most {@link MAX_ERROR_LENGTH} characters, at most
      * {@link MAX_LOGGED_ERRORS} of them.
@@ -172,7 +177,7 @@ export async function renderPreview(page: Page, input: PreviewInput): Promise<Pr
 
             if (picture === undefined) throw new UnresponsiveStageError(timeout, logged.lines());
             failures.push(`The prototype did not mount within ${timeout} s.`);
-            return { png: picture, width, height: screenHeight, contentHeight: screenHeight, cut: false, errors: errorsOf(failures, logged.lines()) };
+            return { png: picture, width, height: screenHeight, contentHeight: screenHeight, cut: false, timedOut: true, errors: errorsOf(failures, logged.lines()) };
         }
         if (outcome.kind === 'failed') failures.push(outcome.message);
 
@@ -196,7 +201,7 @@ export async function renderPreview(page: Page, input: PreviewInput): Promise<Pr
 
         const png = await element.screenshot({ type: 'png', scale: 'css', timeout: SCREENSHOT_TIMEOUT_MS });
 
-        return { png, width, height, contentHeight, cut: contentHeight > PREVIEW_MAX_HEIGHT, errors: errorsOf(failures, logged.lines()) };
+        return { png, width, height, contentHeight, cut: contentHeight > PREVIEW_MAX_HEIGHT, timedOut: false, errors: errorsOf(failures, logged.lines()) };
     } finally {
         logged.stop();
     }

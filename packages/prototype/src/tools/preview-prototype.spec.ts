@@ -60,7 +60,7 @@ const VIOLATION = "Refused to connect to 'https://api.example.com/jobs' because 
 
 /** A picture of the prototype, as `renderPreview` returns it, 1280 × 800 unless `image` says otherwise. */
 function picture(image: Partial<PreviewImage> = {}): PreviewImage {
-    return { png: PIXEL, width: 1280, height: 800, contentHeight: 800, cut: false, errors: [], ...image };
+    return { png: PIXEL, width: 1280, height: 800, contentHeight: 800, cut: false, timedOut: false, errors: [], ...image };
 }
 
 /** What the fake app warns about its setup, and the language of a prototype's styles in it (the app's inline styles are CSS). */
@@ -252,6 +252,44 @@ describe('preview_prototype', () => {
             'Preview at Desktop (1280×2400 px), not shown to the designer (compiled in 7 ms).',
             'The picture is cut at 2400 px of 3000 px.'
         ]);
+    });
+
+    it('says when the picture stops at the screen although the content is higher, because the prototype takes its height from the viewport', async () => {
+        const client = await serve();
+
+        // Content that grows with the stage (`min-height: 100vh`) takes the screen height: the picture is not cut, and shows less than the prototype.
+        render.mockResolvedValue(picture({ height: 800, contentHeight: 1000, cut: false }));
+
+        const text = textBesidePicture(await client.callTool({ name: 'preview_prototype', arguments: { source } }));
+
+        expect(text.split('\n').slice(0, 2)).toEqual([
+            'Preview at Desktop (1280×800 px), not shown to the designer (compiled in 7 ms).',
+            'The picture stops at the screen (800 px): the prototype takes its height from the viewport (`100vh`), and its content is 1000 px high at this screen.'
+        ]);
+
+        // A picture as high as the content shows all of it, and says nothing: the hints follow the first line.
+        render.mockResolvedValue(picture({ height: 1500, contentHeight: 1500, cut: false }));
+
+        expect(textBesidePicture(await client.callTool({ name: 'preview_prototype', arguments: { source } })).split('\n')[1]).toBe('Hints:');
+    });
+
+    it('says that a prototype that did not mount in time may run an endless loop, and what to look for, beside its picture', async () => {
+        const client = await serve();
+
+        // In the installed Chrome the stage runs in a process of its own: a prototype that loops before the mount still gets its picture.
+        render.mockResolvedValue(picture({ timedOut: true, errors: ['The prototype did not mount within 15 s.'] }));
+
+        expect(textBesidePicture(await client.callTool({ name: 'preview_prototype', arguments: { source } }))).toBe(
+            [
+                'Preview at Desktop (1280×800 px), not shown to the designer (compiled in 7 ms).',
+                'Errors in the stage:',
+                '- The prototype did not mount within 15 s.',
+                'The prototype may run an endless loop. Look for one in an effect or a timer, for example, and call preview_prototype again once it is fixed.',
+                'Hints:',
+                '- hint: No catalogs were found, so nothing was checked. See the instructions of this server for how a library gets one.',
+                'Mocks: JobCardComponent.'
+            ].join('\n')
+        );
     });
 
     it('renders at the width it is given, at the screen height of that width, with the runtime and the bundle', async () => {

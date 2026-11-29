@@ -125,7 +125,7 @@ describe('renderPreview', () => {
     it('renders a prototype in the stage and returns its picture at the width', async () => {
         const image = await preview('<lib-button>Save</lib-button>');
 
-        expect(image).toMatchObject({ width: 1280, height: 800, contentHeight: 800, cut: false, errors: [] });
+        expect(image).toMatchObject({ width: 1280, height: 800, contentHeight: 800, cut: false, timedOut: false, errors: [] });
         expect(pngSize(image.png)).toEqual({ width: 1280, height: 800 });
         expect(nonWhitePixels(image.png)).toBeGreaterThan(0);
     });
@@ -167,7 +167,7 @@ describe('renderPreview', () => {
             })
         );
 
-        expect(silent).toMatchObject({ width: 1280, height: 800, cut: false, errors: ['The prototype did not mount within 1 s.'] });
+        expect(silent).toMatchObject({ width: 1280, height: 800, cut: false, timedOut: true, errors: ['The prototype did not mount within 1 s.'] });
         expect(pngSize(silent.png)).toEqual({ width: 1280, height: 800 });
     });
 
@@ -229,7 +229,7 @@ describe('renderPreview', () => {
         it('renders a prototype in the stage and returns its picture', async () => {
             const image = await preview('<lib-button>Save</lib-button>', {}, chrome);
 
-            expect(image).toMatchObject({ width: 1280, height: 800, contentHeight: 800, cut: false, errors: [] });
+            expect(image).toMatchObject({ width: 1280, height: 800, contentHeight: 800, cut: false, timedOut: false, errors: [] });
             expect(pngSize(image.png)).toEqual({ width: 1280, height: 800 });
             expect(nonWhitePixels(image.png)).toBeGreaterThan(0);
         });
@@ -237,7 +237,7 @@ describe('renderPreview', () => {
         it('takes the picture of a stage that stops responding before the mount, as its process is its own', async () => {
             const image = await chrome.withPage((page) => renderPreview(page, { ...LOOPING, width: 1280, screenHeight: 800, mountTimeoutMs: 1000 }));
 
-            expect(image).toMatchObject({ width: 1280, height: 800, cut: false, errors: ['The prototype did not mount within 1 s.'] });
+            expect(image).toMatchObject({ width: 1280, height: 800, cut: false, timedOut: true, errors: ['The prototype did not mount within 1 s.'] });
             expect(pngSize(image.png)).toEqual({ width: 1280, height: 800 });
         }, 30_000);
     });

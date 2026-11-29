@@ -119,8 +119,9 @@ export function registerPreviewTool(server: McpServer, { browser = createPreview
 
             const text = [
                 `Preview at ${stage.name} (${image.width}×${image.height} px), not shown to the designer (compiled in ${prototype.ms} ms).`,
-                ...(image.cut ? [`The picture is cut at ${image.height} px of ${image.contentHeight} px.`] : []),
+                ...heightLines(image),
                 ...errorLines(image.errors),
+                ...(image.timedOut ? [`The prototype may run an endless loop. ${LOOK_FOR_THE_LOOP}`] : []),
                 ...prototype.notes()
             ];
 
@@ -175,6 +176,20 @@ function previewFailure(error: unknown): ToolResult {
         return failure([`${error.message} ${LOOK_FOR_THE_LOOP}`, ...errorLines(error.errors)].join('\n'));
     }
     return failure(`The preview could not be rendered: ${messageOf(error)}`);
+}
+
+/**
+ * What the picture leaves out of the prototype. Content that grows with the stage (`100vh`) takes the screen height, so
+ * its picture is not cut, and still shows less than the prototype: it says so, or the model takes the screen for all of it.
+ */
+function heightLines({ cut, height, contentHeight }: PreviewImage): string[] {
+    if (cut) return [`The picture is cut at ${height} px of ${contentHeight} px.`];
+    if (contentHeight > height) {
+        return [
+            `The picture stops at the screen (${height} px): the prototype takes its height from the viewport (\`100vh\`), and its content is ${contentHeight} px high at this screen.`
+        ];
+    }
+    return [];
 }
 
 /** The errors in the stage, as the model reads them: as they are, a violation of the stage's policy too. */
