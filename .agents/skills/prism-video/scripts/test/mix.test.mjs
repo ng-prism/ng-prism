@@ -93,6 +93,52 @@ test('an old film still lays out', () => {
     );
 });
 
+// The shape of the 22.8 film: a card of 2 s between two beats, which is too short for a pan in and a pan out.
+const card = (cardPatch = {}, nextPatch = {}) => [
+    { id: 'title', kind: 'title', dur: 5.6 },
+    { id: 'a', kind: 'app', dur: 6 },
+    { id: 'k', kind: 'kinetic', dur: 2, ...cardPatch },
+    { id: 'b', kind: 'app', dur: 6, ...nextPatch },
+    { id: 'end', kind: 'end', dur: 5.5 }
+];
+
+test('a card too short for two pans names the way out', () => {
+    assert.throws(
+        () => layout(card(), { logo: 3.42 }),
+        (e) =>
+            /scene 'k'.*too short/.test(e.message) &&
+            e.message.includes('2.5 s') &&
+            e.message.includes('lengthen') &&
+            e.message.includes("from: 'cut' on it or on the next scene")
+    );
+    // with one pan left, only the cut that removes it is offered
+    assert.throws(
+        () => layout(card({ from: 'handover', dur: 1.4 }), { logo: 3.42 }),
+        (e) => e.message.includes('1.45 s') && e.message.includes("from: 'cut' on the next scene") && !e.message.includes('on it')
+    );
+});
+
+test('a card lays out once one of its pans is cut', () => {
+    const starts = (film) => layout(film, { logo: 3.42 }).scenes.map((s) => s.start);
+    assert.deepEqual(starts(card({ from: 'cut' })), [0, 5.6, 11.6, 12.55, 17.5]);
+    assert.deepEqual(starts(card({}, { from: 'cut' })), [0, 5.6, 10.55, 12.55, 17.5]);
+});
+
+test('a scene without pans is not held to the minimum', () => {
+    const { scenes } = layout(
+        [
+            { id: 'a', kind: 'app', dur: 6 },
+            { id: 'k', kind: 'kinetic', dur: 1.0, from: 'handover' },
+            { id: 'b', kind: 'app', dur: 6, from: 'cut' }
+        ],
+        {}
+    );
+    assert.deepEqual(
+        scenes.map((s) => s.start),
+        [0, 6, 7]
+    );
+});
+
 test('the title gets the sonic logo', () => {
     const { lines } = layout([{ id: 'title', kind: 'title', dur: 5.6, vo: vo(2.9, 'Your components.') }], { logo: 3.42, title: 2.44 });
     assert.deepEqual(lines[0], { id: 'logo', start: 0.45, dur: 3.42, text: 'ng-prism' });
@@ -215,6 +261,10 @@ test('refuses an entry the film does not know', () => {
             ),
         /scene 'b'.*from/
     );
+});
+
+test('refuses an entry on the first scene', () => {
+    assert.throws(() => layout([{ id: 'a', kind: 'app', dur: 5, from: 'cut' }], {}), /scene 'a'.*first scene/);
 });
 
 test('refuses duplicate and reserved scene ids', () => {
