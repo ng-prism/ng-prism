@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { app, code, sceneCtx, tourCode } from '../lib/beats.mjs';
+import { end } from '../lib/cards.mjs';
 import { kinetic, slash, split } from '../lib/interstitials.mjs';
 import { esc } from '../lib/look.mjs';
 
@@ -46,9 +47,52 @@ test('clicks bring a ring and a sound', () => {
     assert.ok(hasSfx(sfx, ['click', 2.98, 0.6]));
 });
 
-test('whips in and out', () => {
-    const { sfx } = app({ id: 'a', dur: 6, wins: [['video/btn']], cap: 'x', cam: [{ t: 0, cx: 960, cy: 540, z: 1 }] }, ctx);
-    assert.ok(hasSfx(sfx, ['whoosh-short', 5.78, 0.4]));
+// the tweens a scene lays on one element, in script order
+const tweens = (html, sel) =>
+    html
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith(`tl.fromTo("${sel}",`));
+// a pan in ends on its last segment at rest
+const LANDS = /"x":0,"z":0,"rotationY":0,"duration":0\.0875,"ease":"none"\}\]/;
+const beat = (edges) => app({ id: 'a', dur: 6, wins: [['video/btn']], cap: 'x', cam: [{ t: 0, cx: 960, cy: 540, z: 1 }], edges }, ctx);
+
+test('pans in and out with the film', () => {
+    const { html, sfx } = beat({ in: 'pan', out: 'pan' });
+    const enter = tweens(html, '#a-enter');
+    assert.match(enter[0], /"x":1800/);
+    assert.match(enter.at(-1), /"x":-1800/);
+    assert.doesNotMatch(html, /blur\(18px\)/);
+    // the pan out starts 1.05 s before the end, with the one whoosh of the pan; the pan in adds none
+    assert.ok(hasSfx(sfx, ['whoosh', 4.95, 0.4]));
+    assert.equal(sfx.filter((s) => s[0].startsWith('whoosh')).length, 1);
+    // the caption is gone 0.2 s before the pan out begins
+    assert.match(html, /tl\.fromTo\("#a-cap", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 4\.75\);/);
+    assert.match(html, /tl\.fromTo\("#a-scrim", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 4\.75\);/);
+});
+
+test('a handover or a cut lays no pan', () => {
+    for (const edges of [{ in: 'handover', out: 'cut' }, { in: 'none', out: 'none' }, undefined]) {
+        const { html, sfx } = beat(edges);
+        assert.deepEqual(tweens(html, '#a-enter'), [], JSON.stringify(edges));
+        assert.equal(sfx.filter((s) => s[0].startsWith('whoosh')).length, 0);
+    }
+});
+
+test('a pan in alone arrives from the right and leaves nothing behind', () => {
+    const { html, sfx } = beat({ in: 'pan', out: 'cut' });
+    const enter = tweens(html, '#a-enter');
+    assert.match(enter[0], /"x":1800/);
+    assert.match(enter.at(-1), LANDS);
+    assert.equal(sfx.length, 0);
+    assert.doesNotMatch(html, /#a-cap", \{"opacity":1\}/);
+});
+
+test('interstitials travel too', () => {
+    const { html } = kinetic({ id: 's3', dur: 3, text: 'Fast. **Really fast.**', edges: { in: 'pan', out: 'none' } });
+    assert.match(html, /"x":1800/);
+    assert.match(html, /"y":7/);
+    assert.doesNotMatch(html, /blur\(18px\)/);
 });
 
 test('code types its line at 34 cps', () => {
@@ -96,6 +140,47 @@ test('tourCode types its block', () => {
     );
     assert.match(html, /window\.__timelines\["t"\]/);
     assert.ok(sfx.some((s) => s[0] === 'typing'));
+});
+
+const tour = (edges) =>
+    tourCode({
+        id: 't',
+        dur: 10,
+        file: 'button.component.ts',
+        src: ['@Showcase({', "    title: 'Button'", '})'],
+        typed: 3,
+        t0: 1.4,
+        seconds: 2,
+        cap: 'Annotate **it.**',
+        edges
+    });
+
+test('tourCode keeps its flash and its own exit without pans', () => {
+    for (const edges of [undefined, { in: 'cut', out: 'cut' }, { in: 'none', out: 'none' }]) {
+        const { html, sfx } = tour(edges);
+        assert.match(html, /id="t-in"/, JSON.stringify(edges));
+        assert.match(html, /blur\(12px\)/);
+        assert.deepEqual(tweens(html, '#t-enter'), []);
+        assert.ok(hasSfx(sfx, ['whoosh', 9.6, 0.4]));
+    }
+});
+
+test('tourCode travels instead of its flash and its exit when it has pans', () => {
+    const { html, sfx } = tour({ in: 'pan', out: 'pan' });
+    assert.doesNotMatch(html, /id="t-in"/);
+    assert.doesNotMatch(html, /blur\(12px\)/);
+    const enter = tweens(html, '#t-enter');
+    assert.match(enter[0], /"x":1800/);
+    assert.match(enter.at(-1), /"x":-1800/);
+    assert.ok(hasSfx(sfx, ['whoosh', 8.95, 0.4]));
+    assert.equal(sfx.filter((s) => s[0] === 'whoosh').length, 1);
+    // card and glow sit in the wrapper that travels
+    assert.match(html, /id="t-enter"[^>]*>\s*<div class="t-glow"/);
+});
+
+test('tourCode drops the flash after a handover, and its exit only for a pan out', () => {
+    assert.doesNotMatch(tour({ in: 'handover', out: 'cut' }).html, /id="t-in"/);
+    assert.match(tour({ in: 'pan', out: 'cut' }).html, /blur\(12px\)/);
 });
 
 test('interstitials register their timeline', () => {
@@ -161,4 +246,55 @@ test('a code card hides what its line adds in the window before', () => {
 test('the fade on the right only comes with a line too long for the card', () => {
     assert.doesNotMatch(card({ src: ['short line'] }).html, /class="k-fade"/);
     assert.match(card({ src: ['x'.repeat(80)] }).html, /class="k-fade"/);
+});
+
+test('a code card travels', () => {
+    const { html, sfx } = card({ src: ['a'], edges: { in: 'pan', out: 'pan' } });
+    const enter = tweens(html, '#c-enter');
+    assert.match(enter[0], /"x":1800/);
+    assert.match(enter.at(-1), /"x":-1800/);
+    assert.ok(hasSfx(sfx, ['whoosh', 6.95, 0.4]));
+    assert.doesNotMatch(html, /blur\(18px\)/);
+});
+
+test('slash and split travel and keep their own animation', () => {
+    const edges = { in: 'pan', out: 'pan' };
+    const a = slash({ id: 's1', dur: 3, chip: 'button.stories.ts', head: 'No **story files.**', edges });
+    const b = split({ id: 's2', dur: 3, outs: [['Primary', 'background:#2563eb']], cap: 'One. **Every state.**', edges });
+    for (const [id, { html, sfx }] of [
+        ['s1', a],
+        ['s2', b]
+    ]) {
+        // the thud's jolts sit on the same element
+        const all = tweens(html, `#${id}-all`).filter((l) => l.includes('rotationY'));
+        assert.match(all[0], /"x":1800/, id);
+        assert.match(all.at(-1), /"x":-1800/, id);
+        assert.ok(hasSfx(sfx, ['whoosh', 1.95, 0.4]), id);
+        assert.doesNotMatch(html, /blur\(18px\)/, id);
+    }
+    // the chip's cut and the slash stay
+    assert.match(a.html, /"scaleX":1/);
+    // split's caption is faded once, by the pan: it does not fade it a second time itself
+    assert.equal(b.html.split('\n').filter((l) => l.includes('"#s2-cap", {"opacity":1}')).length, 1);
+});
+
+test('split fades its caption itself when no pan carries it away', () => {
+    const { html } = split({ id: 's2', dur: 3, outs: [['Primary', 'background:#2563eb']], cap: 'One. **Every state.**', edges: { in: 'cut', out: 'cut' } });
+    assert.match(html, /tl\.fromTo\("#s2-cap", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 2\.78\);/);
+    assert.deepEqual(tweens(html, '#s2-all'), []);
+});
+
+test('the end card travels in', () => {
+    const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
+    const spec = { id: 'e', dur: 5.5, command: 'ng add x', word };
+    const { html } = end({ ...spec, edges: { in: 'pan', out: 'none' } });
+    // the shine tweens the same element
+    const all = tweens(html, '#e-all').filter((l) => l.includes('rotationY'));
+    assert.match(all[0], /"x":1800/);
+    assert.match(all.at(-1), LANDS);
+    assert.match(html, /<div class="persp"><div class="fill l-all" id="e-all"/);
+    assert.deepEqual(
+        tweens(end(spec).html, '#e-all').filter((l) => l.includes('rotationY')),
+        []
+    );
 });

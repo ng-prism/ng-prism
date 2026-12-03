@@ -3,6 +3,7 @@
 // flies into the mark; the end card types its command.
 import { GRAD, esc, n2, words } from './look.mjs';
 import { sounds } from './beats.mjs';
+import { STILL, travel } from './space.mjs';
 import { TL, composition } from './timeline.mjs';
 const WORD = 'ng-prism';
 // The shine: one band of light, slanted, that runs across mark and name in one go. Both layers place the same band at
@@ -104,9 +105,10 @@ export function title({ id, dur, line, word }) {
 /**
  * The end card, as plain as the title: mark and name come in, one shine runs across them, the command types itself into
  * its pill (`ng add @ng-prism/core` for the tour, `ng update @ng-prism/core` for a release), the address under it.
- * spec: { id, dur, command, word } — `word` is the name's measured box at 136 px.
+ * It travels in with the camera when `edges.in` is a pan.
+ * spec: { id, dur, command, word, edges? } — `word` is the name's measured box at 136 px.
  */
-export function end({ id, dur, command, word }) {
+export function end({ id, dur, command, word, edges = STILL }) {
     const MH = 190,
         CY = 420;
     const L = lockup({ id, word, fs: 136, MH, GAP: 48, CY });
@@ -124,12 +126,13 @@ export function end({ id, dur, command, word }) {
 .e-url{position:absolute;left:0;right:0;top:${CY + 300}px;margin:0;text-align:center;font-family:'JBM Prism',monospace;font-size:30px;color:#8a98b3}
 `;
     const body = `    <div class="ground"></div>
-    <div class="fill l-all" id="${id}-all" data-layout-allow-overflow>
+    <div class="persp"><div class="fill l-all" id="${id}-all" data-layout-allow-overflow>
         ${L.html}
         <div class="e-cmdrow"><p class="e-cmd" id="${id}-cmd">${cmdChars}<span class="e-caret" id="${id}-caret"></span></p></div>
         <p class="e-url" id="${id}-url">github.com/ng-prism/ng-prism</p>
-    </div>`;
+    </div></div>`;
     const tl = new TL();
+    travel(tl, s, `#${id}-all`, id, dur, edges, { caption: false });
     arrive(tl, id, IN);
     shine(tl, id, L, SHINE);
     // the command, typed into its pill at 34 characters a second; the address under it

@@ -25,7 +25,7 @@ const MUSIC_AT = 0.58;
 
 const KINDS = {
     title: (s, c) => title({ id: s.id, dur: s.dur, line: c.film.line, word: c.words.title }),
-    end: (s, c) => end({ id: s.id, dur: s.dur, command: c.film.command, word: c.words.end }),
+    end: (s, c) => end({ id: s.id, dur: s.dur, command: c.film.command, word: c.words.end, edges: s.edges }),
     app: (s, c) => app(s, c.ctx),
     code: (s, c) => code(s, c.ctx),
     tourCode: (s) => tourCode(s),
@@ -73,11 +73,12 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
         files.push(f);
     };
 
-    // scenes; their sounds move to film time
+    // scenes, each told how the film enters and leaves it; their sounds move to film time
     const sfx = [];
-    scenes.forEach((s, i) => {
-        const make = KINDS[s.kind];
-        if (!make) throw new Error(`scene '${s.id}': unknown kind '${s.kind}' (${Object.keys(KINDS).join(', ')})`);
+    scenes.forEach((spec, i) => {
+        const make = KINDS[spec.kind];
+        if (!make) throw new Error(`scene '${spec.id}': unknown kind '${spec.kind}' (${Object.keys(KINDS).join(', ')})`);
+        const s = { ...spec, edges: placed[i].edges };
         const { html, sfx: own } = make(s, c);
         write(`compositions/${s.id}.html`, html);
         for (const [file, at, vol, dur] of own) sfx.push([file, n2(placed[i].start + at), vol, dur]);

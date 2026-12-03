@@ -2,6 +2,7 @@
 // lifted state's HTML for window `wid`) and returns { html, sfx }: the composition, and its sounds as
 // [file, at, volume, duration?] with `at` in scene time.
 import { CURSOR, GRAD, capHtml, esc, n2 } from './look.mjs';
+import { STILL, travel } from './space.mjs';
 import { TL, caption, composition } from './timeline.mjs';
 
 // JetBrains Mono advances 0.6 em per character.
@@ -50,20 +51,6 @@ function camera(tl, id, cam, dur) {
     }
 }
 
-// whip in from the right, whip out to the left: one motion through every cut
-function whips(tl, s, sel, id, dur) {
-    tl.ft(sel, { x: 300, filter: 'blur(18px)', opacity: 0.4 }, { x: 0, filter: 'blur(0px)', opacity: 1, duration: 0.32, ease: 'power3.out' }, 0);
-    tl.ft(
-        sel,
-        { x: 0, filter: 'blur(0px)', opacity: 1 },
-        { x: -300, filter: 'blur(18px)', opacity: 0.4, duration: 0.24, ease: 'power3.in', immediateRender: false },
-        dur - 0.24
-    );
-    tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, dur - 0.2);
-    tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, dur - 0.2);
-    s.add('whoosh-short', dur - 0.22, 0.4);
-}
-
 // A window per state; the first shows, the others wait for their cross-fade. `alt` is the state's HTML, or a function
 // that changes the lifted HTML (an id to aim a tween at, spans for typed text).
 const windows = (id, wins, ctx) =>
@@ -85,10 +72,11 @@ const cursorHtml = (id) => `        <div class="cur" id="${id}-cur"><div class="
  * one state to the next, a highlight, the caption.
  * spec: { id, dur, wins: [ref, alt?][], cap, cam: { t, cx, cy, z, hold?, drift?: [dx, dy, dz] }[],
  *   cur?: { t, x, y }[], vis?: [in0, in1, out0?, out1?], clicks?: { t, x, y }[], his?: { name, box, at }[],
- *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void }
+ *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void, edges?: { in, out } }
+ * `edges` is how the film enters and leaves the scene, as `layout` gives it: a pan moves the scene on its `#<id>-enter`.
  */
 export function app(spec, ctx) {
-    const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra } = spec;
+    const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra, edges = STILL } = spec;
     const tl = new TL();
     const s = sounds();
     const hiHtml = his
@@ -149,7 +137,7 @@ ${cursorHtml(id)}
     }
     // the light across the styleguide's header
     if (light) tl.ft(`#${id}-w0`, { '--sheen': '-100%' }, { '--sheen': '400%', duration: n2(light[1] - light[0]), ease: 'power2.inOut' }, light[0]);
-    whips(tl, s, `#${id}-enter`, id, dur);
+    travel(tl, s, `#${id}-enter`, id, dur, edges);
     caption(tl, id, 0.3);
     if (extra) extra(tl, s.add);
     return { html: composition({ id, dur, body, tl }), sfx: s.list };
@@ -184,12 +172,12 @@ const CODE_CSS = (fs, lh) => `
  * without the card's glow too, which would lie on the light window as a violet haze.
  * Lines stay verbatim and never wrap; a line too long for the card runs out under a fade on the right.
  * spec: { id, dur, file, src: string[], typedLine, t0, cap, win?: { states: [before, after], hide?, after?, cam? },
- *   veil = true, width = 832 }. A state is 'build/state' or [ref, alt] like an app beat's window. The styleguide always
- * shows the component, so `before` is usually the after state itself with `hide`: selectors (a lift mark,
+ *   veil = true, width = 832, edges? }. A state is 'build/state' or [ref, alt] like an app beat's window. The styleguide
+ * always shows the component, so `before` is usually the after state itself with `hide`: selectors (a lift mark,
  * '[data-v=field]') hidden in it. The window fades at `after`, by default 0.1 s after the line is typed.
  */
 export function code(spec, ctx) {
-    const { id, dur, file, src, typedLine, t0 = 1.4, cap, win, veil = true, width = 832 } = spec;
+    const { id, dur, file, src, typedLine, t0 = 1.4, cap, win, veil = true, width = 832, edges = STILL } = spec;
     const FS = 18,
         LH = 28,
         cw = CW(FS);
@@ -254,18 +242,20 @@ ${cursorHtml(id)}
     tl.set(`#${id}-caret`, { opacity: 0 }, end + 2.3);
     s.add('typing', t0, 0.32, typeS + 0.05);
     if (win) fadeWin(tl, id, 1, (win.after ?? n2(end + 0.1)) - 0.04);
-    whips(tl, s, `#${id}-enter`, id, dur);
+    travel(tl, s, `#${id}-enter`, id, dur, edges);
     caption(tl, id, 0.3);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }
 
 /**
  * The tour's opening card: a 3D card in the middle types a whole block above the code it annotates, the block stays
- * marked, a scan line runs over the card as the scanner will.
- * spec: { id, dur, file, src: string[], typed: lines typed, t0, seconds: typing time, cap }
+ * marked, a scan line runs over the card as the scanner will. Cut in (or first) it comes out of a flash; cut out (or
+ * last) it ends in a blur and a scale; a pan carries it in and out instead, glow and card together.
+ * spec: { id, dur, file, src: string[], typed: lines typed, t0, seconds: typing time, cap, edges? }
  */
 export function tourCode(spec) {
-    const { id, dur, file, src, typed: TYPED, t0: T0, seconds, cap } = spec;
+    const { id, dur, file, src, typed: TYPED, t0: T0, seconds, cap, edges = STILL } = spec;
+    const flash = edges.in === 'cut' || edges.in === 'none';
     const LH = 28,
         cw = CW(19);
     const s = sounds();
@@ -298,17 +288,19 @@ export function tourCode(spec) {
 .t-scan::after{content:'';position:absolute;left:0;right:0;bottom:3px;height:120px;background:linear-gradient(to top,rgb(0 207 234 / 18%),transparent)}
 .t-card .k-code{overflow:visible}
 `;
+    // the inner .persp keeps the card's own tilt in perspective inside the wrapper that travels
     const body = `    <div class="ground"></div>
-    <div class="t-glow" id="${id}-glow"></div>
-    <div class="persp"><div class="t-card" id="${id}-card" data-layout-allow-overflow>
-      <p class="k-file">${esc(file)}</p>
-      <div class="k-code"><div class="t-band" id="${id}-band"></div>${lines}<span class="k-caret" id="${id}-caret" style="opacity:0"></span>
-      <div class="t-scan" id="${id}-scan"></div></div>
+    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+      <div class="t-glow" id="${id}-glow"></div>
+      <div class="persp"><div class="t-card" id="${id}-card" data-layout-allow-overflow>
+        <p class="k-file">${esc(file)}</p>
+        <div class="k-code"><div class="t-band" id="${id}-band"></div>${lines}<span class="k-caret" id="${id}-caret" style="opacity:0"></span>
+        <div class="t-scan" id="${id}-scan"></div></div>
+      </div></div>
     </div></div>
-    ${capHtml(id, cap)}
-    <div class="flash" id="${id}-in"></div>`;
+    ${capHtml(id, cap)}${flash ? `\n    <div class="flash" id="${id}-in"></div>` : ''}`;
     const tl = new TL();
-    tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: 'power2.out' }, 0);
+    if (flash) tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: 'power2.out' }, 0);
     tl.ft(
         `#${id}-card`,
         { opacity: 0, rotationX: 26, rotationY: -18, z: -520, y: 90 },
@@ -339,17 +331,20 @@ export function tourCode(spec) {
     tl.ft(`#${id}-scan`, { opacity: 1, y: -4 }, { opacity: 1, y: src.length * LH + 6, duration: 1.1, ease: 'power2.inOut', immediateRender: false }, SCAN);
     tl.ft(`#${id}-scan`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, SCAN + 1.1);
     tl.ft(`#${id}-card`, { scale: 1 }, { scale: 1.03, duration: n2(dur - 2.5), ease: 'none', immediateRender: false }, 1.1);
-    tl.ft(
-        `#${id}-card`,
-        { opacity: 1, filter: 'blur(0px)', scale: 1.03 },
-        { opacity: 0, filter: 'blur(12px)', scale: 1.22, duration: 0.45, ease: 'power3.in', immediateRender: false },
-        dur - 0.45
-    );
-    tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
-    tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
-    tl.ft(`#${id}-glow`, { opacity: 1 }, { opacity: 0, duration: 0.4, immediateRender: false }, dur - 0.4);
+    if (edges.out !== 'pan') {
+        tl.ft(
+            `#${id}-card`,
+            { opacity: 1, filter: 'blur(0px)', scale: 1.03 },
+            { opacity: 0, filter: 'blur(12px)', scale: 1.22, duration: 0.45, ease: 'power3.in', immediateRender: false },
+            dur - 0.45
+        );
+        tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
+        tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
+        tl.ft(`#${id}-glow`, { opacity: 1 }, { opacity: 0, duration: 0.4, immediateRender: false }, dur - 0.4);
+        s.add('whoosh', dur - 0.4, 0.4);
+    }
+    travel(tl, s, `#${id}-enter`, id, dur, edges);
     for (let t = T0; t < TEND; t += 1.5) s.add('typing', t, 0.32, Math.min(1.5, TEND - t));
     s.add('whoosh-short', SCAN, 0.25);
-    s.add('whoosh', dur - 0.4, 0.4);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }

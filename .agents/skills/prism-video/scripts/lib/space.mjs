@@ -1,7 +1,7 @@
 // The film's space: how two neighbouring scenes meet. A camera pan lets them overlap for PAN.dur seconds while the camera
 // travels along a rail: the leaving scene slides out to the left, the next one in from the right, and both are pulled back
-// and turned a little on the way, deepest halfway. Only numbers live here; the tweens and the moving background are built
-// from them elsewhere.
+// and turned a little on the way, deepest halfway. The poses and `travel`, which lays a scene's pans as tweens, live here;
+// the moving background is built from them elsewhere.
 import { n2 } from './look.mjs';
 
 // dur: seconds of a pan; gap: px between two scenes on the rail; pull: px a scene is pulled back at the deepest;
@@ -35,4 +35,33 @@ export function panPose(e, dir) {
 export function edges(scenes) {
     const into = scenes.map((s, i) => (i === 0 ? 'none' : (s.from ?? (scenes[i - 1].kind === 'title' ? 'cut' : 'pan'))));
     return into.map((entry, i) => ({ in: entry, out: into[i + 1] ?? 'none' }));
+}
+
+// A scene without edges (a unit test, an old caller) has no pan to lay.
+export const STILL = Object.freeze({ in: 'none', out: 'none' });
+
+// A pan is tweened as STEPS straight segments between samples of panPose: the same samples for both scenes, so the
+// leaving and the arriving one stay exactly PAN.gap apart on every segment.
+const STEPS = 12;
+const SEGMENT = Math.round((PAN.dur / STEPS) * 1e4) / 1e4;
+const sample = (k, dir) => {
+    const { x, z, ry } = panPose(ease(k / STEPS), dir);
+    return { x, z, rotationY: ry };
+};
+const sweep = (dir) => Array.from({ length: STEPS }, (_, i) => ({ ...sample(i + 1, dir), duration: SEGMENT, ease: 'none' }));
+
+/**
+ * Lays a scene's camera pans on `sel`, the element that carries the scene inside `.persp`: the pan in from 0 when the
+ * scene is entered by one, the pan out from `dur - PAN.dur` when it is left by one. A handover, a cut or no edge lays
+ * nothing. The pan out fades the caption and its scrim (`#<id>-cap`, `#<id>-scrim`, which do not travel) 0.2 s before
+ * it begins, unless `caption` is false, and carries the pan's one whoosh: the arriving scene is silent.
+ * edges: { in, out } of `edges`; s: the scene's `sounds()`.
+ */
+export function travel(tl, s, sel, id, dur, edges = STILL, { caption = true } = {}) {
+    if (edges.in === 'pan') tl.ft(sel, sample(0, 'in'), { keyframes: sweep('in') }, 0);
+    if (edges.out !== 'pan') return;
+    const at = dur - PAN.dur;
+    tl.ft(sel, sample(0, 'out'), { keyframes: sweep('out'), immediateRender: false }, at);
+    if (caption) for (const part of ['cap', 'scrim']) tl.ft(`#${id}-${part}`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, at - 0.2);
+    s.add('whoosh', at, 0.4);
 }

@@ -86,6 +86,16 @@ test('lifted CSS is scoped and still', () => {
     assert.equal(readFileSync(join(out, 'assets/ui-video.css'), 'utf8'), '.ngv .x{color:red;}');
 });
 
+test('scenes travel by the edges the layout gives them', () => {
+    const { out } = fixture();
+    const read = (id) => readFileSync(join(out, 'compositions', `${id}.html`), 'utf8');
+    // title, then cut in, pan out to the end card, which pans in
+    assert.doesNotMatch(read('beat'), /"x":1800/);
+    assert.match(read('beat'), /"x":-1800/);
+    assert.match(read('end'), /"x":1800/);
+    assert.doesNotMatch(read('title'), /"x":1800/);
+});
+
 test('stops when a build has no lifted CSS', () => {
     assert.throws(() => fixture({ cssName: 'ui-other.css' }), /build 'video' has no lifted CSS at .*ui-video\.css/);
 });
