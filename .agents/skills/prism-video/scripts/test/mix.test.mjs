@@ -7,20 +7,90 @@ import { cc0Only, credit } from '../music.mjs';
 
 const vo = (at, text = 'x') => ({ at, text });
 
+// A film written before the camera pans: no scene says how it is entered.
+const oldFilm = [
+    { id: 'title', kind: 'title', dur: 5.6 },
+    { id: 'annotate', kind: 'app', dur: 10 },
+    { id: 'nostory', kind: 'slash', dur: 1.9 }
+];
+
 test('starts are cumulative', () => {
+    const { total, scenes } = layout(oldFilm, { logo: 3.42 });
+    assert.deepEqual(
+        scenes.map((s) => s.start),
+        [0, 5.6, 14.55]
+    );
+    assert.equal(total, 16.45);
+});
+
+test('pans overlap neighbours', () => {
     const { total, scenes } = layout(
         [
             { id: 'title', kind: 'title', dur: 5.6 },
-            { id: 'annotate', kind: 'app', dur: 10 },
-            { id: 'nostory', kind: 'slash', dur: 1.9 }
+            { id: 'a', kind: 'app', dur: 6 },
+            { id: 'b', kind: 'app', dur: 6 },
+            { id: 'end', kind: 'end', dur: 5.5 }
         ],
         { logo: 3.42 }
     );
     assert.deepEqual(
         scenes.map((s) => s.start),
-        [0, 5.6, 15.6]
+        [0, 5.6, 10.55, 15.5]
     );
-    assert.equal(total, 17.5);
+    assert.equal(total, 21);
+});
+
+test('only pans overlap', () => {
+    const { total, scenes } = layout(
+        [
+            { id: 'a', kind: 'app', dur: 6 },
+            { id: 'b', kind: 'app', dur: 6, from: 'handover' },
+            { id: 'c', kind: 'app', dur: 6, from: 'cut' }
+        ],
+        {}
+    );
+    assert.deepEqual(
+        scenes.map((s) => s.start),
+        [0, 6, 12]
+    );
+    assert.equal(total, 18);
+});
+
+test('a scene too short for its pans is refused', () => {
+    assert.throws(
+        () =>
+            layout(
+                [
+                    { id: 'a', kind: 'app', dur: 6 },
+                    { id: 'k', kind: 'kinetic', dur: 2.0 },
+                    { id: 'b', kind: 'app', dur: 6 }
+                ],
+                {}
+            ),
+        /scene 'k'.*too short/
+    );
+});
+
+test('a scene counts only the pans it has', () => {
+    const film = (dur) => [
+        { id: 'a', kind: 'app', dur: 6 },
+        { id: 'k', kind: 'kinetic', dur, from: 'handover' },
+        { id: 'b', kind: 'app', dur: 6 }
+    ];
+    assert.doesNotThrow(() => layout(film(2.0), {}));
+    assert.throws(() => layout(film(1.4), {}), /scene 'k'.*too short/);
+});
+
+test('an old film still lays out', () => {
+    const { scenes } = layout(oldFilm, { logo: 3.42 });
+    assert.deepEqual(
+        scenes.map((s) => s.edges),
+        [
+            { in: 'none', out: 'cut' },
+            { in: 'cut', out: 'pan' },
+            { in: 'pan', out: 'none' }
+        ]
+    );
 });
 
 test('the title gets the sonic logo', () => {
@@ -131,6 +201,20 @@ test('refuses what would turn into NaN', () => {
     assert.throws(() => layout([{ id: 'a', kind: 'app', dur: 5, vo: { t: 1, text: 'x' } }], { a: 9 }), /scene 'a'.*vo\.at/);
     assert.throws(() => layout([{ id: 'a', kind: 'app', dur: 5, vo: { at: -0.5, text: 'x' } }], { a: 1 }), /scene 'a'.*vo\.at/);
     assert.throws(() => layout([{ id: 'a', kind: 'app', dur: 5, vo: { at: 0.5, text: 'x' } }], { a: null }), /scene 'a'.*narrate/);
+});
+
+test('refuses an entry the film does not know', () => {
+    assert.throws(
+        () =>
+            layout(
+                [
+                    { id: 'a', kind: 'app', dur: 5 },
+                    { id: 'b', kind: 'app', dur: 5, from: 'whip' }
+                ],
+                {}
+            ),
+        /scene 'b'.*from/
+    );
 });
 
 test('refuses duplicate and reserved scene ids', () => {

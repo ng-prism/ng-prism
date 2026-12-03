@@ -72,7 +72,7 @@ test('no music without music', () => {
 
 test('hosts are laid out', () => {
     const starts = [...fixture().index.matchAll(/data-composition-src="compositions\/[^"]+" data-start="([\d.]+)"/g)].map((m) => Number(m[1]));
-    assert.deepEqual(starts, [0, 5.6, 11.6]);
+    assert.deepEqual(starts, [0, 5.6, 10.55]);
 });
 
 test('writes only under out', () => {
