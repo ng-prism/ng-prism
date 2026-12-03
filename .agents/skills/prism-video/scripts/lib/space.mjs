@@ -40,6 +40,10 @@ export function edges(scenes) {
 // A scene without edges (a unit test, an old caller) has no pan to lay.
 export const STILL = Object.freeze({ in: 'none', out: 'none' });
 
+// Seconds after its start that a scene stands: its pan in has landed. Its own time (film.mjs's times, the caption, the
+// camera, the voice line) is counted from there.
+export const standsAt = (edges = STILL) => (edges.in === 'pan' ? PAN.dur : 0);
+
 // A pan is tweened as STEPS straight segments between samples of panPose: the same samples for both scenes, so the
 // leaving and the arriving one stay exactly PAN.gap apart on every segment.
 const STEPS = 12;
@@ -53,15 +57,19 @@ const sweep = (dir) => Array.from({ length: STEPS }, (_, i) => ({ ...sample(i + 
 /**
  * Lays a scene's camera pans on `sel`, the element that carries the scene inside `.persp`: the pan in from 0 when the
  * scene is entered by one, the pan out from `dur - PAN.dur` when it is left by one. A handover, a cut or no edge lays
- * nothing. The pan out fades the caption and its scrim (`#<id>-cap`, `#<id>-scrim`, which do not travel) 0.2 s before
- * it begins, unless `caption` is false, and carries the pan's one whoosh: the arriving scene is silent.
- * edges: { in, out } of `edges`; s: the scene's `sounds()`.
+ * no pan. The caption and its scrim (`#<id>-cap`, `#<id>-scrim`, which do not travel) fade 0.2 s before the pan out
+ * begins, or before the end of the scene without one, unless `caption` is false. The pan out carries the pan's one
+ * whoosh: the arriving scene is silent.
+ * Pans belong to the scene as a whole, so they are laid from its start (`tl.abs`, `s.abs`), not from when it stands.
+ * edges: { in, out } of `edges`; tl, s: the scene's `stage`.
  */
 export function travel(tl, s, sel, id, dur, edges = STILL, { caption = true } = {}) {
-    if (edges.in === 'pan') tl.ft(sel, sample(0, 'in'), { keyframes: sweep('in') }, 0);
-    if (edges.out !== 'pan') return;
-    const at = dur - PAN.dur;
-    tl.ft(sel, sample(0, 'out'), { keyframes: sweep('out'), immediateRender: false }, at);
-    if (caption) for (const part of ['cap', 'scrim']) tl.ft(`#${id}-${part}`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, at - 0.2);
-    s.add('whoosh', at, 0.4);
+    const whole = tl.abs;
+    if (edges.in === 'pan') whole.ft(sel, sample(0, 'in'), { keyframes: sweep('in') }, 0);
+    const out = edges.out === 'pan';
+    const at = out ? dur - PAN.dur : dur;
+    if (caption) for (const part of ['cap', 'scrim']) whole.ft(`#${id}-${part}`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, at - 0.2);
+    if (!out) return;
+    whole.ft(sel, sample(0, 'out'), { keyframes: sweep('out'), immediateRender: false }, at);
+    s.abs.add('whoosh', at, 0.4);
 }

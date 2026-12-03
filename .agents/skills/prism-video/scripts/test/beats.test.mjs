@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { app, code, sceneCtx, tourCode } from '../lib/beats.mjs';
+import { app, code, sceneCtx, stage, tourCode } from '../lib/beats.mjs';
 import { end } from '../lib/cards.mjs';
 import { kinetic, slash, split } from '../lib/interstitials.mjs';
 import { esc } from '../lib/look.mjs';
@@ -55,7 +55,7 @@ const tweens = (html, sel) =>
         .filter((l) => l.startsWith(`tl.fromTo("${sel}",`));
 // a pan in ends on its last segment at rest
 const LANDS = /"x":0,"z":0,"rotationY":0,"duration":0\.0875,"ease":"none"\}\]/;
-const beat = (edges) => app({ id: 'a', dur: 6, wins: [['video/btn']], cap: 'x', cam: [{ t: 0, cx: 960, cy: 540, z: 1 }], edges }, ctx);
+const beat = (edges, more) => app({ id: 'a', dur: 6, wins: [['video/btn']], cap: 'x', cam: [{ t: 0, cx: 960, cy: 540, z: 1 }], edges, ...more }, ctx);
 
 test('pans in and out with the film', () => {
     const { html, sfx } = beat({ in: 'pan', out: 'pan' });
@@ -85,7 +85,61 @@ test('a pan in alone arrives from the right and leaves nothing behind', () => {
     assert.match(enter[0], /"x":1800/);
     assert.match(enter.at(-1), LANDS);
     assert.equal(sfx.length, 0);
-    assert.doesNotMatch(html, /#a-cap", \{"opacity":1\}/);
+});
+
+test('without a pan out the caption still goes 0.2 s before the end', () => {
+    for (const out of ['handover', 'cut', 'none']) {
+        const { html } = beat({ in: 'pan', out });
+        for (const part of ['cap', 'scrim']) assert.match(html, new RegExp(`tl\\.fromTo\\("#a-${part}", \\{"opacity":1\\}, \\{"opacity":0,[^}]*\\}, 5\\.8\\);`), out);
+    }
+});
+
+test('own time starts when a pan in has landed', () => {
+    const { html } = beat({ in: 'pan', out: 'pan' });
+    // the caption 0.3 s after the scene stands, the camera set then
+    assert.match(html, /tl\.fromTo\("#a-cap \.w", .*, 1\.35\);/);
+    assert.match(html, /tl\.fromTo\("#a-cam", .*"duration":0\.01\}, 1\.05\);/);
+    // the pans belong to the scene as a whole: at its own start and 1.05 s before its end
+    const enter = tweens(html, '#a-enter');
+    assert.equal(enter.length, 2);
+    assert.match(enter[0], /\}, 0\);$/);
+    assert.match(enter[1], /\}, 4\.95\);$/);
+    // entered any other way, nothing moves
+    for (const way of ['none', 'cut', 'handover']) {
+        const still = beat({ in: way, out: 'pan' }).html;
+        assert.match(still, /tl\.fromTo\("#a-cap \.w", .*, 0\.3\);/, way);
+        assert.match(still, /tl\.fromTo\("#a-cam", .*"duration":0\.01\}, 0\);/, way);
+    }
+});
+
+test('the sounds of a scene entered by a pan move with its own time, the whoosh does not', () => {
+    const clicks = { clicks: [{ t: 1.4, x: 200, y: 200 }] };
+    const { sfx } = beat({ in: 'pan', out: 'pan' }, clicks);
+    assert.ok(hasSfx(sfx, ['click', 2.43, 0.6]));
+    assert.ok(hasSfx(sfx, ['whoosh', 4.95, 0.4]));
+    assert.ok(hasSfx(beat({ in: 'cut', out: 'pan' }, clicks).sfx, ['click', 1.38, 0.6]));
+});
+
+test('a camera drift ends with the scene, not a pan in later', () => {
+    const drift = { cam: [{ t: 0, cx: 960, cy: 540, z: 1, drift: [10, 0, 0] }] };
+    // the drift starts when the scene stands and runs for what is left of it
+    assert.match(beat({ in: 'pan', out: 'none' }, drift).html, /"duration":4\.95,"ease":"none","immediateRender":false\}, 1\.05\);/);
+    assert.match(beat({ in: 'none', out: 'none' }, drift).html, /"duration":6,"ease":"none","immediateRender":false\}, 0\);/);
+});
+
+test('stage counts a scene from when it stands', () => {
+    const { tl, s, own } = stage({ in: 'pan', out: 'pan' }, 6);
+    assert.equal(own, 4.95);
+    tl.ft('#a', { x: 1 }, { x: 2 }, 0.3);
+    tl.abs.ft('#b', { x: 1 }, { x: 2 }, 0.3);
+    s.add('click', 0.3, 0.6);
+    s.abs.add('whoosh', 0.3, 0.4);
+    assert.match(tl.toString(), /"#a", .*, 1\.35\);\n\s*tl\.fromTo\("#b", .*, 0\.3\);$/);
+    assert.deepEqual(s.list, [
+        ['click', 1.35, 0.6],
+        ['whoosh', 0.3, 0.4]
+    ]);
+    assert.equal(stage({ in: 'none', out: 'pan' }, 6).own, 6);
 });
 
 test('interstitials travel too', () => {
@@ -93,6 +147,28 @@ test('interstitials travel too', () => {
     assert.match(html, /"x":1800/);
     assert.match(html, /"y":7/);
     assert.doesNotMatch(html, /blur\(18px\)/);
+});
+
+test('interstitials and the end card start their own animation when a pan in has landed', () => {
+    const edges = { in: 'pan', out: 'none' };
+    // kinetic: the first word 0.25 s after it stands, the impact at the landing of the last
+    const k = kinetic({ id: 's3', dur: 3, text: 'Fast. **Really fast.**', edges });
+    assert.match(k.html, /"stagger":0\.14,"ease":"expo\.out"\}, 1\.3\);/);
+    assert.ok(hasSfx(k.sfx, ['impact-bass-1', 1.74, 0.55]));
+    assert.match(kinetic({ id: 's3', dur: 3, text: 'Fast. **Really fast.**' }).html, /"stagger":0\.14,"ease":"expo\.out"\}, 0\.25\);/);
+    // slash: the chip drops 0.05 s after it stands
+    const a = slash({ id: 's1', dur: 3, chip: 'button.stories.ts', head: 'No **story files.**', edges });
+    assert.match(a.html, /tl\.fromTo\("#s1-all \.i-chip", .*, 1\.1\);/);
+    assert.ok(hasSfx(a.sfx, ['impact-bass-1', 2.09, 0.55]));
+    // split: the caption at 0.62 s, and without a pan out it goes 0.2 s before the end
+    const b = split({ id: 's2', dur: 3, outs: [['Primary', 'background:#2563eb']], cap: 'One. **Every state.**', edges });
+    assert.match(b.html, /tl\.fromTo\("#s2-cap \.w", .*, 1\.67\);/);
+    assert.match(b.html, /tl\.fromTo\("#s2-cap", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 2\.8\);/);
+    // the end card: the mark comes in 0.1 s after it stands, with its whoosh
+    const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
+    const e = end({ id: 'e', dur: 5.5, command: 'ng add x', word, edges });
+    assert.match(e.html, /tl\.fromTo\("#e-mark", .*, 1\.15\);/);
+    assert.ok(hasSfx(e.sfx, ['whoosh', 1.1, 0.3]));
 });
 
 test('code types its line at 34 cps', () => {
@@ -176,6 +252,19 @@ test('tourCode travels instead of its flash and its exit when it has pans', () =
     assert.equal(sfx.filter((s) => s[0] === 'whoosh').length, 1);
     // card and glow sit in the wrapper that travels
     assert.match(html, /id="t-enter"[^>]*>\s*<div class="t-glow"/);
+});
+
+test('tourCode counts its own time from when it stands, and its end from the end', () => {
+    const { html, sfx } = tour({ in: 'pan', out: 'cut' });
+    // the card comes in 0.12 s after the scene stands, and drifts for what is left of it
+    assert.match(html, /tl\.fromTo\("#t-card", .*"ease":"expo\.out"\}, 1\.17\);/);
+    assert.match(html, /"duration":6\.45,"ease":"none","immediateRender":false\}, 2\.15\);/);
+    // its exit and the sound at the end stay where the end of the scene is
+    assert.match(html, /blur\(12px\)[^\n]*\}, 9\.55\);/);
+    assert.ok(hasSfx(sfx, ['whoosh', 9.6, 0.4]));
+    // typing starts 1.4 s after it stands
+    assert.ok(hasSfx(sfx, ['typing', 2.45, 0.32]));
+    assert.ok(hasSfx(tour({ in: 'cut', out: 'cut' }).sfx, ['typing', 1.4, 0.32]));
 });
 
 test('tourCode drops the flash after a handover, and its exit only for a pan out', () => {
@@ -280,7 +369,7 @@ test('slash and split travel and keep their own animation', () => {
 
 test('split fades its caption itself when no pan carries it away', () => {
     const { html } = split({ id: 's2', dur: 3, outs: [['Primary', 'background:#2563eb']], cap: 'One. **Every state.**', edges: { in: 'cut', out: 'cut' } });
-    assert.match(html, /tl\.fromTo\("#s2-cap", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 2\.78\);/);
+    assert.match(html, /tl\.fromTo\("#s2-cap", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 2\.8\);/);
     assert.deepEqual(tweens(html, '#s2-all'), []);
 });
 

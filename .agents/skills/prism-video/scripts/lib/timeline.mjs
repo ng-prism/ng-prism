@@ -5,15 +5,24 @@ import { BASE, FONTS, n2 } from './look.mjs';
 const J = (o) => JSON.stringify(o);
 
 export class TL {
-    constructor() {
+    // t0: seconds after its start that a scene's own time begins (the pan in takes that long): every position given to
+    // `ft` and `set` is in the scene's own time
+    constructor(t0 = 0) {
         this.l = [];
+        this.t0 = t0;
+    }
+    // the same script, counted from the scene's start: for what happens to the scene as a whole, like its pans
+    get abs() {
+        const whole = new TL();
+        whole.l = this.l;
+        return whole;
     }
     ft(sel, from, to, at) {
-        this.l.push(`tl.fromTo(${J(sel)}, ${J(from)}, ${J(to)}, ${n2(at)});`);
+        this.l.push(`tl.fromTo(${J(sel)}, ${J(from)}, ${J(to)}, ${n2(at + this.t0)});`);
         return this;
     }
     set(sel, vars, at) {
-        this.l.push(`tl.set(${J(sel)}, ${J(vars)}, ${n2(at)});`);
+        this.l.push(`tl.set(${J(sel)}, ${J(vars)}, ${n2(at + this.t0)});`);
         return this;
     }
     raw(js) {

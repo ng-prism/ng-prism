@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAN, edges, ease, panPose, travel } from '../lib/space.mjs';
+import { PAN, edges, ease, panPose, standsAt, travel } from '../lib/space.mjs';
 
 const near = (actual, expected, eps = 1e-6) => assert.ok(Math.abs(actual - expected) < eps, `${actual} is not within ${eps} of ${expected}`);
 
@@ -55,8 +55,9 @@ test('a scene may override the cut after the title', () => {
 const lay = (ways, opts) => {
     const lines = [];
     const sfx = [];
-    const tl = { ft: (sel, from, to, at) => lines.push({ sel, from, to, at }) };
-    travel(tl, { add: (...a) => sfx.push(a) }, '#a-enter', 'a', 6, ways, opts);
+    // a scene's timeline and sounds, whose own time starts later: travel must reach for the unshifted ones
+    const tl = { abs: { ft: (sel, from, to, at) => lines.push({ sel, from, to, at }) } };
+    travel(tl, { abs: { add: (...a) => sfx.push(a) } }, '#a-enter', 'a', 6, ways, opts);
     const rest = lines.filter((l) => l.sel !== '#a-enter');
     return { lines, sfx, rest, pans: lines.filter((l) => l.sel === '#a-enter') };
 };
@@ -106,21 +107,31 @@ test('a scene with a pan in and a pan out lays both, and the whoosh only for the
     assert.equal(sfx.length, 1);
 });
 
-test('only a pan lays a tween, a sound or a caption fade', () => {
+test('only a pan lays a tween or a sound', () => {
     for (const ways of [{ in: 'handover', out: 'cut' }, { in: 'cut', out: 'handover' }, { in: 'none', out: 'none' }, undefined]) {
-        const { lines, sfx } = lay(ways);
-        assert.deepEqual(lines, [], JSON.stringify(ways));
+        const { pans, sfx } = lay(ways);
+        assert.deepEqual(pans, [], JSON.stringify(ways));
         assert.deepEqual(sfx, []);
     }
 });
 
-test('the caption and its scrim go 0.2 s before the pan out, unless the scene has none', () => {
-    const { rest } = lay({ in: 'pan', out: 'pan' });
-    for (const sel of ['#a-cap', '#a-scrim'])
-        assert.deepEqual(
-            rest.filter((l) => l.sel === sel).map((l) => l.at),
-            [4.75]
-        );
+test('the caption and its scrim go 0.2 s before the scene is carried away or ends', () => {
+    const fades = (ways, opts) => {
+        const { rest } = lay(ways, opts);
+        return ['#a-cap', '#a-scrim'].map((sel) => rest.filter((l) => l.sel === sel).map((l) => l.at));
+    };
+    // before the pan out begins
+    assert.deepEqual(fades({ in: 'pan', out: 'pan' }), [[4.75], [4.75]]);
+    // with no pan out, 0.2 s before the end, as the whips did
+    for (const out of ['cut', 'handover', 'none']) assert.deepEqual(fades({ in: 'pan', out }), [[5.8], [5.8]], out);
+    assert.deepEqual(fades(undefined), [[5.8], [5.8]]);
+    // a scene without a caption element gets none
     assert.deepEqual(lay({ in: 'pan', out: 'pan' }, { caption: false }).rest, []);
-    assert.deepEqual(lay({ in: 'pan', out: 'cut' }).rest, []);
+    assert.deepEqual(lay({ in: 'none', out: 'cut' }, { caption: false }).rest, []);
+});
+
+test('a scene stands when its pan in has landed', () => {
+    assert.equal(standsAt({ in: 'pan', out: 'pan' }), PAN.dur);
+    for (const way of ['handover', 'cut', 'none']) assert.equal(standsAt({ in: way, out: 'pan' }), 0, way);
+    assert.equal(standsAt(undefined), 0);
 });

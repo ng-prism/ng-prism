@@ -2,7 +2,7 @@
 // inside its scene, and the music ducked under the voice. The ElevenLabs lines sit at about -23.5 LUFS, the music is
 // mastered loud: the voice plays at 2.0 (+6 dB) and the bed stays about 12 dB under it while it speaks.
 import { n2 } from './look.mjs';
-import { FROM, PAN, edges } from './space.mjs';
+import { FROM, PAN, edges, standsAt } from './space.mjs';
 
 // The sonic logo: whispered 0.45 s into the title; the whisper ends 1.4 s into its file, its hall later. The hall may
 // run under the title's line, so only the whisper counts against the scene.
@@ -32,7 +32,8 @@ function validate(scenes) {
  * scenes: { id, kind, dur, from?: 'pan' | 'handover' | 'cut', vo?: { at, text, seed?, sub? } }[];
  * voice: { <scene id>: seconds, logo: seconds }.
  * Returns { total, scenes: { id, start, dur, edges }[], lines: { id, start, dur, text, sub? }[] }, with the edges of
- * space.mjs. A scene starts PAN.dur before its predecessor ends when they meet by a pan. Throws when a scene is too short
+ * space.mjs. A scene starts PAN.dur before its predecessor ends when they meet by a pan. `vo.at` is seconds after the
+ * scene stands, so a scene entered by a pan says its line PAN.dur later than it starts. Throws when a scene is too short
  * for its pans, or when a line runs past its scene or into the next line.
  */
 export function layout(scenes, voice) {
@@ -58,7 +59,7 @@ export function layout(scenes, voice) {
         if (s.vo) {
             const dur = voice[s.id];
             if (!seconds(dur)) throw new Error(`no voice length for scene '${s.id}': run narrate.mjs`);
-            const line = { id: s.id, start: n2(start + s.vo.at), dur, text: s.vo.text };
+            const line = { id: s.id, start: n2(start + standsAt(ways[i]) + s.vo.at), dur, text: s.vo.text };
             if (s.vo.sub) line.sub = s.vo.sub;
             lines.push(line);
         }

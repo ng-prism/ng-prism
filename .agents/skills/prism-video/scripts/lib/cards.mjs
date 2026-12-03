@@ -2,7 +2,7 @@
 // name come in, and one shine runs from the mark's left edge to the end of the name. The title then brings its line and
 // flies into the mark; the end card types its command.
 import { GRAD, esc, n2, words } from './look.mjs';
-import { sounds } from './beats.mjs';
+import { sounds, stage } from './beats.mjs';
 import { STILL, travel } from './space.mjs';
 import { TL, composition } from './timeline.mjs';
 const WORD = 'ng-prism';
@@ -112,7 +112,7 @@ export function end({ id, dur, command, word, edges = STILL }) {
     const MH = 190,
         CY = 420;
     const L = lockup({ id, word, fs: 136, MH, GAP: 48, CY });
-    const s = sounds();
+    const { tl, s } = stage(edges, dur);
     const IN = 0.1,
         SHINE = 0.85,
         CMD = 1.35,
@@ -131,7 +131,6 @@ export function end({ id, dur, command, word, edges = STILL }) {
         <div class="e-cmdrow"><p class="e-cmd" id="${id}-cmd">${cmdChars}<span class="e-caret" id="${id}-caret"></span></p></div>
         <p class="e-url" id="${id}-url">github.com/ng-prism/ng-prism</p>
     </div></div>`;
-    const tl = new TL();
     travel(tl, s, `#${id}-all`, id, dur, edges, { caption: false });
     arrive(tl, id, IN);
     shine(tl, id, L, SHINE);

@@ -139,6 +139,36 @@ test('a scene without pans is not held to the minimum', () => {
     );
 });
 
+test("a scene's voice line starts when the scene stands", () => {
+    const film = (second = {}) => [
+        { id: 'title', kind: 'title', dur: 5.6 },
+        { id: 'a', kind: 'app', dur: 6, vo: vo(0.5), ...second }
+    ];
+    const line = (from) => layout(film(from && { from }), { logo: 3.42, a: 2 });
+    // a pan in lands PAN.dur after the scene starts: the line is 0.5 s after that
+    const panned = line('pan');
+    assert.deepEqual(
+        panned.scenes.map((s) => s.start),
+        [0, 4.55]
+    );
+    assert.equal(panned.lines.find((l) => l.id === 'a').start, 6.1);
+    // entered any other way (the default after the title is a cut), it is 0.5 s after the scene starts
+    for (const from of ['cut', 'handover', undefined]) assert.equal(line(from).lines.find((l) => l.id === 'a').start, 6.1, String(from));
+});
+
+test('a line still may not run past the end of a scene entered by a pan', () => {
+    const film = (from) => [
+        { id: 'title', kind: 'title', dur: 5.6 },
+        { id: 'a', kind: 'app', dur: 6, from, vo: vo(0.5) }
+    ];
+    // 0.5 s + 4.6 s fits in 6 s, but the scene only stands for 4.95 s
+    assert.throws(
+        () => layout(film('pan'), { logo: 3.42, a: 4.6 }),
+        (e) => e.message.includes("'a'") && e.message.includes('past')
+    );
+    assert.doesNotThrow(() => layout(film('cut'), { logo: 3.42, a: 4.6 }));
+});
+
 test('the title gets the sonic logo', () => {
     const { lines } = layout([{ id: 'title', kind: 'title', dur: 5.6, vo: vo(2.9, 'Your components.') }], { logo: 3.42, title: 2.44 });
     assert.deepEqual(lines[0], { id: 'logo', start: 0.45, dur: 3.42, text: 'ng-prism' });

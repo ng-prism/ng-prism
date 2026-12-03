@@ -7,13 +7,13 @@ import { build, remoteRefs } from '../build.mjs';
 
 const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
 
-function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}', cssName = 'ui-video.css' } = {}) {
+function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}', cssName = 'ui-video.css', endVo = false } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'build-'));
     mkdirSync(join(dir, 'lift/video'), { recursive: true });
     writeFileSync(join(dir, 'lift/video/mini.html'), '<div class="ngp"><a href="https://ng-prism.github.io/ng-prism/#/">docs</a><button id="b">Save</button></div>');
     writeFileSync(join(dir, 'lift/video', cssName), css);
     mkdirSync(join(dir, 'voice'));
-    for (const f of ['logo.wav', 'beat.wav']) writeFileSync(join(dir, 'voice', f), 'RIFF');
+    for (const f of ['logo.wav', 'beat.wav', 'end.wav']) writeFileSync(join(dir, 'voice', f), 'RIFF');
     mkdirSync(join(dir, 'music'));
     writeFileSync(join(dir, 'music/track.mp3'), 'ID3');
     const film = {
@@ -26,14 +26,14 @@ function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}'
         scenes: () => [
             { id: 'title', kind: 'title', dur: 5.6 },
             { id: 'beat', kind: 'app', dur: 6, vo: { at: 0.5, text: 'Hello.' }, wins: [['video/mini']], cap: 'Mini. **Beat.**', cam: [{ t: 0, cx: 960, cy: 540, z: 1 }] },
-            { id: 'end', kind: 'end', dur: 5.5 }
+            { id: 'end', kind: 'end', dur: 5.5, ...(endVo ? { vo: { at: 0.3, text: 'Update.' } } : {}) }
         ]
     };
     const out = join(dir, 'project');
     const files = build({
         film,
         coords: {},
-        voice: { logo: 3.42, beat: 2 },
+        voice: { logo: 3.42, beat: 2, end: 1 },
         words: { title: word, end: word },
         out,
         liftDir: (b) => join(dir, 'lift', b),
@@ -94,6 +94,14 @@ test('scenes travel by the edges the layout gives them', () => {
     assert.match(read('beat'), /"x":-1800/);
     assert.match(read('end'), /"x":1800/);
     assert.doesNotMatch(read('title'), /"x":1800/);
+});
+
+test('a voice line starts when its scene stands', () => {
+    const { index } = fixture({ endVo: true });
+    // the end card starts at 10.55 and is entered by a pan, so its line comes 1.05 s later, 0.3 s into its own time
+    assert.match(index, /id="vo-end"[^>]*data-start="11\.9"/);
+    // the beat is cut in after the title: its line is 0.5 s after it starts
+    assert.match(index, /id="vo-beat"[^>]*data-start="6\.1"/);
 });
 
 test('stops when a build has no lifted CSS', () => {

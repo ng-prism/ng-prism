@@ -1,8 +1,9 @@
 // The beats between title and end card. Each takes its scene's spec and a context (`ctx.state(ref, wid)` returns a
 // lifted state's HTML for window `wid`) and returns { html, sfx }: the composition, and its sounds as
-// [file, at, volume, duration?] with `at` in scene time.
+// [file, at, volume, duration?] with `at` in scene time (from the scene's start). A spec's own times (`t`, `cam`, `clicks`,
+// ...) are counted from when the scene stands, after a pan in has landed (see `stage`).
 import { CURSOR, GRAD, capHtml, esc, n2 } from './look.mjs';
-import { STILL, travel } from './space.mjs';
+import { STILL, standsAt, travel } from './space.mjs';
 import { TL, caption, composition } from './timeline.mjs';
 
 // JetBrains Mono advances 0.6 em per character.
@@ -23,15 +24,26 @@ export const sceneCtx = (coords) => ({
     mid
 });
 
-export const sounds = () => {
+// t0: seconds after its start that a scene's own time begins; `abs` adds a sound counted from the scene's start
+export const sounds = (t0 = 0) => {
     const list = [];
-    return { list, add: (file, at, vol, dur) => list.push(dur === undefined ? [file, n2(at), vol] : [file, n2(at), vol, n2(dur)]) };
+    const adder = (shift) => (file, at, vol, dur) => list.push(dur === undefined ? [file, n2(at + shift), vol] : [file, n2(at + shift), vol, n2(dur)]);
+    return { list, add: adder(t0), abs: { add: adder(0) } };
 };
+
+/**
+ * A scene's timeline and sounds, in the scene's own time: that starts when the scene stands, after a pan in has landed.
+ * `own` is the length of the scene from then on. Only `travel` works from the scene's start (`tl.abs`, `s.abs`).
+ */
+export function stage(edges, dur) {
+    const t0 = standsAt(edges);
+    return { tl: new TL(t0), s: sounds(t0), own: n2(dur - t0) };
+}
 
 // ---------- camera: each key holds, then moves to the next; a drift keeps it alive after the last one
 const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), scale: n2(k.z * 10000) / 10000 });
 
-function camera(tl, id, cam, dur) {
+function camera(tl, id, cam, own) {
     tl.raw(`gsap.set('#${id}-cam', { transformOrigin: '0 0' });`);
     tl.ft(`#${id}-cam`, CAM(cam[0]), { ...CAM(cam[0]), duration: 0.01 }, 0);
     tl.set(`#${id}-curz`, { scale: n2(1 / cam[0].z) }, 0);
@@ -44,7 +56,7 @@ function camera(tl, id, cam, dur) {
     }
     const last = cam[cam.length - 1];
     if (last.drift) {
-        const span = dur - last.t - (last.hold || 0);
+        const span = own - last.t - (last.hold || 0);
         const [dx, dy, dz] = last.drift;
         const to = { cx: last.cx + dx * span, cy: last.cy + dy * span, z: last.z * (1 + dz * span) };
         tl.ft(`#${id}-cam`, CAM(last), { ...CAM(to), duration: n2(span), ease: 'none', immediateRender: false }, last.t + (last.hold || 0));
@@ -77,8 +89,7 @@ const cursorHtml = (id) => `        <div class="cur" id="${id}-cur"><div class="
  */
 export function app(spec, ctx) {
     const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra, edges = STILL } = spec;
-    const tl = new TL();
-    const s = sounds();
+    const { tl, s, own } = stage(edges, dur);
     const hiHtml = his
         .map(
             ({ name, box: r }) =>
@@ -99,7 +110,7 @@ ${cursorHtml(id)}
       </div>
     </div></div>
     ${capHtml(id, cap)}`;
-    camera(tl, id, cam, dur);
+    camera(tl, id, cam, own);
     // the cursor lives in scene space, counter-scaled against the camera so it keeps its size
     if (cur) {
         tl.ft(`#${id}-cur`, { x: cur[0].x, y: cur[0].y }, { x: cur[0].x, y: cur[0].y, duration: 0.01 }, 0);
@@ -181,8 +192,7 @@ export function code(spec, ctx) {
     const FS = 18,
         LH = 28,
         cw = CW(FS);
-    const tl = new TL();
-    const s = sounds();
+    const { tl, s, own } = stage(edges, dur);
     const H = 22 + 18 + 14 + src.length * LH + 26;
     const TOP = Math.round(444 - H / 2);
     const line = src[typedLine];
@@ -227,7 +237,7 @@ ${cursorHtml(id)}
       </div>
     </div></div>
     ${capHtml(id, cap)}`;
-    camera(tl, id, cam, dur);
+    camera(tl, id, cam, own);
     // the card flies in with a slight tilt and settles; its glow follows
     tl.ft(`#${id}-card`, { opacity: 0, rotationY: 22, x: -60, z: -180 }, { opacity: 1, rotationY: 0, x: 0, z: 0, duration: 0.8, ease: 'expo.out' }, 0.1);
     if (veil) tl.ft(`#${id}-glow`, { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 1.0, ease: 'power2.out' }, 0.2);
@@ -258,7 +268,7 @@ export function tourCode(spec) {
     const flash = edges.in === 'cut' || edges.in === 'none';
     const LH = 28,
         cw = CW(19);
-    const s = sounds();
+    const { tl, s, own } = stage(edges, dur);
     const ind = (l) => l.length - l.trimStart().length;
     const typed = src.slice(0, TYPED).map((l) => l.trimStart());
     const N = typed.join('\n').length;
@@ -271,7 +281,7 @@ export function tourCode(spec) {
     });
     const tAt = (k) => T0 + k / cps;
     const TEND = tAt(N);
-    const SCAN = dur - 3;
+    const SCAN = own - 3;
     const CARD_W = 880;
     const CARD_H = 22 + 19 + 14 + src.length * LH + 26;
     const TOP = Math.round(500 - CARD_H / 2);
@@ -299,7 +309,6 @@ export function tourCode(spec) {
       </div></div>
     </div></div>
     ${capHtml(id, cap)}${flash ? `\n    <div class="flash" id="${id}-in"></div>` : ''}`;
-    const tl = new TL();
     if (flash) tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: 'power2.out' }, 0);
     tl.ft(
         `#${id}-card`,
@@ -330,20 +339,21 @@ export function tourCode(spec) {
     tl.set(`#${id}-scan`, { opacity: 0, y: -4 }, 0);
     tl.ft(`#${id}-scan`, { opacity: 1, y: -4 }, { opacity: 1, y: src.length * LH + 6, duration: 1.1, ease: 'power2.inOut', immediateRender: false }, SCAN);
     tl.ft(`#${id}-scan`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, SCAN + 1.1);
-    tl.ft(`#${id}-card`, { scale: 1 }, { scale: 1.03, duration: n2(dur - 2.5), ease: 'none', immediateRender: false }, 1.1);
+    tl.ft(`#${id}-card`, { scale: 1 }, { scale: 1.03, duration: n2(own - 2.5), ease: 'none', immediateRender: false }, 1.1);
     if (edges.out !== 'pan') {
         tl.ft(
             `#${id}-card`,
             { opacity: 1, filter: 'blur(0px)', scale: 1.03 },
             { opacity: 0, filter: 'blur(12px)', scale: 1.22, duration: 0.45, ease: 'power3.in', immediateRender: false },
-            dur - 0.45
+            own - 0.45
         );
-        tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
-        tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
-        tl.ft(`#${id}-glow`, { opacity: 1 }, { opacity: 0, duration: 0.4, immediateRender: false }, dur - 0.4);
-        s.add('whoosh', dur - 0.4, 0.4);
+        tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, own - 0.35);
+        tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, own - 0.35);
+        tl.ft(`#${id}-glow`, { opacity: 1 }, { opacity: 0, duration: 0.4, immediateRender: false }, own - 0.4);
+        s.add('whoosh', own - 0.4, 0.4);
     }
-    travel(tl, s, `#${id}-enter`, id, dur, edges);
+    // its own exit has its own caption fade; a pan out carries the caption away like any other scene's
+    travel(tl, s, `#${id}-enter`, id, dur, edges, { caption: edges.out === 'pan' });
     for (let t = T0; t < TEND; t += 1.5) s.add('typing', t, 0.32, Math.min(1.5, TEND - t));
     s.add('whoosh-short', SCAN, 0.25);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };

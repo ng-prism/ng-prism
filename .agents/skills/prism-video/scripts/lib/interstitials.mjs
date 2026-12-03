@@ -1,11 +1,11 @@
 // Short interstitials between beats (1.5–3 s, no voice line), in the brand look. Each returns { html, sfx }
 // like a beat and takes `edges` (how the film enters and leaves it): a pan moves the scene on its `#<id>-all`, inside a
-// .persp. A pan lasts PAN.dur and the card's own animation keeps its times: it does not wait for the pan in to end.
+// .persp. The card's own animation, its sounds and the times of its caption count from when it stands: after a pan in.
 // New patterns in the same style are welcome; these three come with the skill.
 import { GRAD, SPECTRUM, capHtml, esc, n2, words } from './look.mjs';
-import { sounds } from './beats.mjs';
+import { stage } from './beats.mjs';
 import { STILL, travel } from './space.mjs';
-import { TL, caption, composition } from './timeline.mjs';
+import { caption, composition } from './timeline.mjs';
 
 const thud = (tl, sel, at) =>
     tl.ft(
@@ -32,7 +32,7 @@ const HEAD_CSS = (top) => `
  * (`head` with its **closing part** in the gradient, e.g. 'No **story files.**').
  */
 export function slash({ id, dur, chip, head, edges = STILL }) {
-    const s = sounds();
+    const { tl, s } = stage(edges, dur);
     const CH = 46 * 1.2 + 44,
         CWD = chip.length * 46 * 0.6 + 80 + 60;
     const slant = Math.atan(((0.62 - 0.38) * CH) / CWD);
@@ -56,7 +56,6 @@ export function slash({ id, dur, chip, head, edges = STILL }) {
       <div class="i-slashrow"><div class="i-slash" id="${id}-slash"></div></div>
       <p class="i-head" id="${id}-head">${words(head)}</p>
     </div></div>`;
-    const tl = new TL();
     tl.ft(`#${id}-all .i-chip`, { opacity: 0, y: -70, scale: 1.18 }, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: 'back.out(2)' }, 0.05);
     tl.ft(`#${id}-slash`, { scaleX: 0, opacity: 1 }, { scaleX: 1, opacity: 1, duration: 0.16, ease: 'power3.out' }, 0.5);
     tl.ft(`#${id}-slash`, { opacity: 1 }, { opacity: 0, duration: 0.3, immediateRender: false }, 0.78);
@@ -92,7 +91,7 @@ export function slash({ id, dur, chip, head, edges = STILL }) {
  * that flies in).
  */
 export function split({ id, dur, outs, cap, label = 'Save', edges = STILL }) {
-    const s = sounds();
+    const { tl, s } = stage(edges, dur);
     const AX = 640,
         AY = 470,
         TX = 1260;
@@ -138,7 +137,6 @@ export function split({ id, dur, outs, cap, label = 'Save', edges = STILL }) {
       <div class="s-flash" id="${id}-flash" style="opacity:0"></div>
     </div></div>
     ${capHtml(id, cap)}`;
-    const tl = new TL();
     tl.ft(`#${id}-mark`, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.3, ease: 'expo.out' }, 0.05);
     tl.ft(`#${id}-in`, { x: -150 }, { x: AX - 20, duration: 0.5, ease: 'power2.in' }, 0);
     tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.06, immediateRender: false }, 0.5);
@@ -156,11 +154,6 @@ export function split({ id, dur, outs, cap, label = 'Save', edges = STILL }) {
     });
     caption(tl, id, 0.62);
     travel(tl, s, `#${id}-all`, id, dur, edges);
-    // the caption goes by itself when no pan carries the scene (and its caption) away
-    if (edges.out !== 'pan') {
-        tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, dur - 0.22);
-        tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, dur - 0.22);
-    }
     s.add('whoosh', 0.02, 0.4);
     s.add('impact-bass-1', 0.5, 0.45);
     s.add('pop', 0.56, 0.3);
@@ -172,7 +165,7 @@ export function split({ id, dur, outs, cap, label = 'Save', edges = STILL }) {
  * part** in the gradient).
  */
 export function kinetic({ id, dur, text, edges = STILL }) {
-    const s = sounds();
+    const { tl, s } = stage(edges, dur);
     const n = text
         .replace(/\*\*/g, '')
         .split(/(?<= )/)
@@ -186,7 +179,6 @@ export function kinetic({ id, dur, text, edges = STILL }) {
       <p class="i-head" id="${id}-head">${words(text)}</p>
       <div class="i-line" id="${id}-line"></div>
     </div></div>`;
-    const tl = new TL();
     tl.ft(
         `#${id}-head .w`,
         { opacity: 0, scale: 1.7, filter: 'blur(16px)' },
