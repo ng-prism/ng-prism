@@ -37,8 +37,8 @@ This repo is an Nx monorepo on npm workspaces:
   packages. Its `test-lib` is the demo styleguide and the scanner's real-world
   input (skill `prism-test-workspace`).
 - Product films (the tour on the docs start page, a clip per release) are
-  rendered locally with HyperFrames (HTML and GSAP) from the styleguide's
-  lifted DOM and CSS. `test-workspace`'s
+  rendered locally with HyperFrames (HTML and GSAP, three.js for hero scenes)
+  from the styleguide's lifted DOM and CSS. `test-workspace`'s
   `video-lib` holds showcases written to fit their code cards (skill
   `prism-video`).
 - `docs/` is the published docsify site, `scripts/` holds the release and
@@ -92,9 +92,10 @@ Angular 22 (signals, standalone components), TypeScript 6, Nx 22. The packages
 build with bare `ngc`, tests run on Jest 30 with SWC, lint on ESLint 9 with
 angular-eslint and Prettier, styles on Stylelint. Playwright is a root
 devDependency for browser automation (the `prism-test-workspace` screenshots and
-the `*.chromium.spec.ts` specs), HyperFrames and GSAP are root devDependencies
-for the product films, and a local Verdaccio registry feeds the test workspace's
-installs. `package.json` holds the exact versions.
+the `*.chromium.spec.ts` specs), HyperFrames, GSAP and three.js (for the hero
+scenes) are root devDependencies for the product films, and a local Verdaccio
+registry feeds the test workspace's installs. `package.json` holds the exact
+versions.
 
 ```bash
 npm run check          # Full local check: format, declared deps, docs, Stylelint, then lint/test/test-chromium/build/typecheck everywhere
