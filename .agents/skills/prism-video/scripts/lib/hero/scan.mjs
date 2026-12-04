@@ -315,7 +315,7 @@ function paintEditor(g, data, consts, count, caret) {
         g.strokeStyle = 'rgb(0 207 234 / 30%)';
         g.lineWidth = 1.5;
         g.beginPath();
-        g.roundRect(X - 16, Y0 + from * LH - 4, widest * cw + 48, rows * LH + 8, 10);
+        g.roundRect(X - 16, Y0 + from * LH - 4, Math.max(consts.BAND, widest * cw + 48), rows * LH + 8, 10);
         g.fill();
         g.stroke();
     }
@@ -520,6 +520,8 @@ export const scan = {
         Y0,
         MARGIN,
         SHADOW,
+        // the marked block's field is at least this wide (px), wider where a line of the block needs it
+        BAND: 980,
         // the film's code font (look.mjs FONTS), which the page declares
         FONT: 'JBM Prism',
         // the film's code cards (beats.mjs CODE_CSS); the numbers and the caret are the card's own

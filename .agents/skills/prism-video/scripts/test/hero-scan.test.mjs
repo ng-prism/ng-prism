@@ -304,7 +304,15 @@ test('the editor types only the typed block, key by key, and shows the rest from
     assert.ok(texts.includes('button.component.ts'), 'the tab');
     assert.ok(texts.includes('1') && texts.includes('24'), 'the line numbers stand from the start');
     // the marked block is drawn behind the text, before it is typed too
-    assert.ok(bare.calls.some(([name]) => name === 'roundRect'));
+    const band = bare.calls.find((call) => call[0] === 'roundRect' && call[5] === 10);
+    assert.ok(band);
+    // the draft's field is 980 px wide, from 16 px left of the text, for the draft's block (its widest line needs 943)
+    assert.equal(band[3], 980);
+    assert.equal(band[1], C.X - 16);
+    // a wider line widens it
+    const wide = recorder();
+    paint(wide.g, { ...typed, src: typed.src.map((l, i) => (i === 5 ? 'x'.repeat(100) : l)) }, C, 0, false);
+    assert.equal(wide.calls.find((call) => call[0] === 'roundRect' && call[5] === 10)[3], 100 * 12.6 + 48);
     // a card that does not type shows every line whatever the count
     assert.deepEqual(rowsOf(draw(still, 0)), SRC);
     // the caret is a bar after the last key while there is one, and none without
