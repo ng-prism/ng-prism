@@ -768,9 +768,9 @@ test('the fan’s labels follow their cards while the fan is open, in the varian
         const label = page.labelled(`fan-label-${r}`);
         assert.equal(label.visible, true);
         assert.equal(label.material.opacity, pure('fanLabelAt')(2.8, C));
-        // 30 px right of the card's right edge, on the card's middle
+        // its dot 30 px right of the card's right edge (the room round the dot, for its glow, is left of that), on the card's middle
         const [px, py] = screenOf(stage.camera, new THREE.Vector3(data.grid.cw / 2 + 30, 0, 0).applyMatrix4(page.card(r, 0).matrixWorld));
-        near(label.position.x + 960 - label.geometry.parameters.width / 2, px, 1e-6);
+        near(label.position.x + 960 - label.geometry.parameters.width / 2 + C.LABELS.dot.pad, px, 1e-6);
         near(540 - label.position.y, py - 2, 1e-6);
     }
     // they come in with the fan and are gone when the cards go home
@@ -849,11 +849,12 @@ test('a label is boxed by its text, and a name too long for its room shrinks', (
     const paint = pure('paintLabel');
     const fit = pure('fitFont');
     const r = recorder();
-    // the fan's label: the dot, a gap and the name, on whole pixels (even, so it sits on the pixel grid)
+    // the fan's label: the dot with the room its glow needs left of it, above it and below it, a gap and the name, on whole pixels
+    // (even, so it sits on the pixel grid)
     const fan = box(r.g, { kind: 'fan', text: 'Outlined' }, C);
     assert.equal(fan.w % 2, 0);
-    assert.equal(fan.h, 36);
-    assert.ok(fan.w >= 22 + 8 * 0.55 * 24);
+    assert.equal(fan.h, 36 + 2 * 18);
+    assert.ok(fan.w >= 18 + 22 + 8 * 0.55 * 24);
     assert.ok(box(r.g, { kind: 'fan', text: 'Outlined with an icon' }, C).w > fan.w);
     // a row's label is as wide as the column left of the matrix, a header as wide as its cell
     assert.deepEqual(box(r.g, { kind: 'row', text: 'Text', room: 174 }, C), { w: 174, h: 28 });
@@ -879,6 +880,41 @@ test('a label is boxed by its text, and a name too long for its room shrinks', (
     assert.ok(Number(/(\d+)px/.exec(p.texts()[0].font)[1]) < 20);
 });
 
+test('the fan label’s dot has room for its glow on every side of its texture, and the dot stays where it was', () => {
+    const box = pure('labelBox');
+    const paint = pure('paintLabel');
+    const { dot } = C.LABELS;
+    for (const text of ['Text', 'Icon Only', 'Outlined with an icon']) {
+        const spec = { kind: 'fan', text, color: SPECTRUM[1] };
+        const b = box(recorder().g, spec, C);
+        const p = recorder();
+        paint(p.g, spec, b, C);
+        const [, cx, cy, radius] = p.calls.find(([n]) => n === 'arc');
+        const blur = p.calls.find(([n, k]) => n === 'set' && k === 'shadowBlur')[2] / C.S;
+        // a canvas cuts a shadow at its edge, and a blur of `blur` px has faded out at 1.5 times that: all of the glow is in the texture
+        const reach = radius + 1.5 * blur;
+        assert.ok(cx - reach >= 0 && cy - reach >= 0 && cy + reach <= b.h, `${text}: the glow reaches ${reach} px round (${cx}, ${cy}) in ${b.w} x ${b.h}`);
+        assert.ok(b.w - cx - reach > 0, 'and the name is right of it');
+        // the dot is where it always was relative to the card's edge (the pad is the label's own); the name follows it by the gap
+        near(cx, dot.pad + dot.r);
+        near(cy, dot.pad + C.LABELS.fan.dotY);
+        const name = p.texts().find((x) => x.text === text);
+        near(name.x, cx + dot.r + dot.gap);
+        near(name.y, dot.pad + C.LABELS.fan.baseline);
+        // the dot's glow is the draft's 12 px box-shadow: the canvas's shadow is in canvas px, whatever the transform
+        assert.equal(p.calls.find(([n, k]) => n === 'set' && k === 'shadowBlur')[2], 12 * C.S);
+    }
+    // and no other label paints a shadow or a blur that a texture's edge could cut
+    for (const spec of [
+        { kind: 'row', text: 'Icon Only', room: 174 },
+        { kind: 'head', text: 'Hover', sub: 'hover → .btn', room: 330 }
+    ]) {
+        const p = recorder();
+        paint(p.g, spec, box(p.g, spec, C), C);
+        assert.ok(!p.calls.some(([n, k]) => n === 'set' && (k === 'shadowBlur' || k === 'filter')), spec.kind);
+    }
+});
+
 test('the effect textures: the halo’s soft light, the rim of the card, the ray’s wedge, and the cell cut to the matrix’s corners', () => {
     const paint = pure('paintFx');
     const size = pure('fxSize');
@@ -892,6 +928,30 @@ test('the effect textures: the halo’s soft light, the rim of the card, the ray
     paint(halo.g, 'halo', data, C);
     assert.ok(halo.calls.some(([n, k, v]) => n === 'set' && k === 'filter' && v === 'blur(44px)'));
     assert.equal(halo.calls.filter(([n]) => n === 'roundRect').length, 2);
+    // the blur's tail is 3/255 at the texture's top and bottom edge, a hard line on the plane: the outer 8 % of each axis fades out
+    // (the blurs are off for that, or the mask would be blurred too), and the compositing is put back
+    const after = halo.calls.slice(halo.calls.findLastIndex(([n]) => n === 'fill') + 1);
+    const setAfter = (k) => after.filter(([n, key]) => n === 'set' && key === k).map(([, , v]) => v);
+    assert.deepEqual(setAfter('filter'), ['none']);
+    assert.deepEqual(setAfter('globalAlpha'), [1]);
+    assert.deepEqual(setAfter('globalCompositeOperation'), ['destination-in', 'source-over']);
+    assert.deepEqual(
+        after.filter(([n]) => n === 'createLinearGradient').map(([, ...a]) => a),
+        [
+            [0, 0, 512, 0],
+            [0, 0, 0, 256]
+        ]
+    );
+    assert.deepEqual(
+        after.filter(([n]) => n === 'stop').map(([, ...a]) => a),
+        [0, 1].flatMap(() => [
+            [0, 'rgb(0 0 0 / 0)'],
+            [0.08, 'rgb(0 0 0 / 1)'],
+            [0.92, 'rgb(0 0 0 / 1)'],
+            [1, 'rgb(0 0 0 / 0)']
+        ])
+    );
+    assert.equal(after.filter(([n]) => n === 'fillRect').length, 2);
     const rim = recorder();
     paint(rim.g, 'rim', data, C);
     assert.deepEqual(rim.calls.find(([n]) => n === 'roundRect').slice(1), [24, 24, 1008, 288, 26]);

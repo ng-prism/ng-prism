@@ -249,7 +249,8 @@ function fitFont(g, f, text, room) {
 
 /**
  * The size of one label's texture in px (before the scale), `{ w, h }`, even numbers so it sits on whole pixels. spec: `{ kind,
- * text, sub?, room? }`. A `fan` label is a dot, a gap and the name; a `row` label is as wide as its `room` (the column left of the
+ * text, sub?, room? }`. A `fan` label is a dot, a gap and the name, with `dot.pad` of room round the dot on the left, above and
+ * below, which its glow needs (a canvas cuts a shadow at its edge); a `row` label is as wide as its `room` (the column left of the
  * matrix), a `head` as wide as its `room` (the cell) and has two lines.
  */
 function labelBox(g, spec, consts) {
@@ -257,14 +258,16 @@ function labelBox(g, spec, consts) {
     if (spec.kind === 'row') return { w: spec.room, h: LABELS.row.h };
     if (spec.kind === 'head') return { w: spec.room, h: LABELS.head.h };
     g.font = fontOf(FONTS.fan);
-    const text = LABELS.dot.r * 2 + LABELS.dot.gap;
-    return { w: Math.ceil((text + g.measureText(spec.text).width) / 2) * 2, h: LABELS.fan.h };
+    const { dot } = LABELS;
+    const text = dot.pad + dot.r * 2 + dot.gap;
+    return { w: Math.ceil((text + g.measureText(spec.text).width) / 2) * 2, h: LABELS.fan.h + 2 * dot.pad };
 }
 
 /**
  * Paints one label on a 2D context `g` whose canvas is `box` times consts.S: the fan's label (a dot in the variant's colour with
- * a glow, then the name; spec.color), a row's (the name, right-aligned) or a column's head (the name and, under it, its second line,
- * in the mono font). A name wider than its room is painted smaller.
+ * a glow, then the name; spec.color; `labelBox` leaves the room round the dot that the glow needs), a row's (the name,
+ * right-aligned) or a column's head (the name and, under it, its second line, in the mono font). A name wider than its room is
+ * painted smaller.
  */
 function paintLabel(g, spec, box, consts) {
     const { S, LABELS, FONTS, COLORS } = consts;
@@ -279,14 +282,14 @@ function paintLabel(g, spec, box, consts) {
         g.shadowBlur = dot.glow * S;
         g.fillStyle = spec.color;
         g.beginPath();
-        g.arc(dot.r, LABELS.fan.dotY, dot.r, 0, Math.PI * 2);
+        g.arc(dot.pad + dot.r, dot.pad + LABELS.fan.dotY, dot.r, 0, Math.PI * 2);
         g.fill();
         g.restore();
         g.textAlign = 'left';
         g.textBaseline = 'alphabetic';
         g.font = fontOf(FONTS.fan);
         g.fillStyle = COLORS.fan;
-        g.fillText(spec.text, dot.r * 2 + dot.gap, LABELS.fan.baseline);
+        g.fillText(spec.text, dot.pad + dot.r * 2 + dot.gap, dot.pad + LABELS.fan.baseline);
         return;
     }
     g.textBaseline = 'middle';
@@ -318,8 +321,9 @@ function fxSize(kind, data, consts) {
 
 /**
  * Paints one of the scene's effect textures on a 2D context `g` (the size `fxSize` has for `kind`), all white and tinted by the
- * material: the `halo`, a soft rounded light for a card's backlight and for the white on the stack; the `rim`, the light that wraps a
- * card's edge; the `wedge`, brightest at the prism, soft along its sides, thinning out towards its card. The blur is the canvas's own.
+ * material: the `halo`, a soft rounded light for a card's backlight and for the white on the stack (faded out at its edges, so the
+ * plane has none); the `rim`, the light that wraps a card's edge; the `wedge`, brightest at the prism, soft along its sides, thinning
+ * out towards its card. The blur is the canvas's own.
  */
 function paintFx(g, kind, data, consts) {
     const { RIM } = consts;
@@ -335,6 +339,24 @@ function paintFx(g, kind, data, consts) {
         g.beginPath();
         g.roundRect(166, 108, 180, 40, 20);
         g.fill();
+        // The first blur is 44 px wide and its tail is still 3/255 at the top and bottom edge of this texture, which the plane would
+        // show as a hard line: the outer HALO.fade of each axis is faded out to nothing.
+        g.filter = 'none';
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = 'destination-in';
+        for (const [x1, y1] of [
+            [w, 0],
+            [0, h]
+        ]) {
+            const edge = g.createLinearGradient(0, 0, x1, y1);
+            edge.addColorStop(0, 'rgb(0 0 0 / 0)');
+            edge.addColorStop(consts.HALO.fade, 'rgb(0 0 0 / 1)');
+            edge.addColorStop(1 - consts.HALO.fade, 'rgb(0 0 0 / 1)');
+            edge.addColorStop(1, 'rgb(0 0 0 / 0)');
+            g.fillStyle = edge;
+            g.fillRect(0, 0, w, h);
+        }
+        g.globalCompositeOperation = 'source-over';
     } else if (kind === 'rim') {
         g.filter = 'blur(3px)';
         g.strokeStyle = '#fff';
@@ -587,7 +609,8 @@ async function statesScene(THREE, canvas, data, consts) {
                         .applyMatrix4(cards[r * cols].group.matrixWorld)
                         .project(view)
                 );
-                place(fl, px, py + LABELS.fan.dy - fl.box.h / 2);
+                // the dot stands at the card's right edge plus dx; the room round it is left of that, and above and below
+                place(fl, px - LABELS.dot.pad, py + LABELS.fan.dy - fl.box.h / 2);
                 shown(fl.mesh, fanOn);
             });
             rowLabels.forEach((row, r) => shown(row.mesh, rowLabelAt(t, r, consts)));
@@ -752,15 +775,23 @@ const consts = {
     LEAN: { x: 20, y: 4, z: 0.01 },
     // the soft sound of the fan splitting: a file of the film's sound effects, its time in the scene's own time, its volume
     SOUND: { name: 'whoosh-short', at: 1.1, volume: 0.16 },
-    // the halo's texture (the rays' wedge is 256 x 64); the planes' size in cells; the cells' corners (14 px of 504); the rim
+    // the halo's texture (the rays' wedge is 256 x 64); the halo plane's size in cells and the share of its texture, at each edge,
+    // that fades out; the cells' corners (14 px of 504); the rim
     FX: { halo: [512, 256], wedge: [256, 64] },
-    HALO: { w: 2.5, h: 4.4 },
+    HALO: { w: 2.5, h: 4.4, fade: 0.08 },
     CELL: { radius: 14, of: 504 },
     RIM: { margin: 24, inner: 1008, radius: 26, line: 5 },
-    // the labels' boxes and where things lie in them (px): the fan label's height, how far right of its card's edge it starts, the
-    // shift of its middle from its card's, its dot's centre and the name's baseline; the dot's radius, its gap to the name and its
-    // glow; a row label's height and the shift of its middle from its row's; a head's height and where its two lines are
-    LABELS: { fan: { h: 36, dx: 30, dy: -2, dotY: 19, baseline: 26 }, dot: { r: 5, gap: 12, glow: 12 }, row: { h: 28, dy: -1 }, head: { h: 48, name: 12, sub: 38 } },
+    // the labels' boxes and where things lie in them (px): the fan label's height (the dot's room, `pad`, comes on top of it above
+    // and below), how far right of its card's edge its dot stands, the shift of its middle from its card's, its dot's centre and the
+    // name's baseline; the dot's radius, its gap to the name, the blur of its glow and the room round it that glow needs (1.5 x the
+    // blur, 3 sigma of it, where a shadow has faded out); a row label's height and the shift of its middle from its row's; a
+    // head's height and where its two lines are
+    LABELS: {
+        fan: { h: 36, dx: 30, dy: -2, dotY: 19, baseline: 26 },
+        dot: { r: 5, gap: 12, glow: 12, pad: 18 },
+        row: { h: 28, dy: -1 },
+        head: { h: 48, name: 12, sub: 38 }
+    },
     // the film's fonts (look.mjs FONTS), which the page declares
     FONTS: {
         fan: { weight: 650, size: 24, family: 'Inter Prism' },
