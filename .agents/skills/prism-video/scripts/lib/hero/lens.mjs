@@ -32,7 +32,7 @@
 /* global document, Path2D -- the scene paints the pill on a canvas of the page */
 import { n2 } from '../look.mjs';
 import { PAN, standsAt } from '../space.mjs';
-import { closeSync, openSync, readSync } from 'node:fs';
+import { pngSize } from './shots.mjs';
 import { BOX, CSS_SHADOW, H, LANDED, W, clamp01, lerp, p2InOut, seg } from './window.mjs';
 
 const MAX_SIMS = 4;
@@ -563,19 +563,6 @@ function keysOf(spec, own) {
     const end = camera(own, { keys, own });
     if (end.z < 1 - 1e-9) refuse(`the camera's drift takes the zoom to ${n2(end.z)} by the end of the scene, below 1: the seam of the ground's clouds would show`);
     return keys;
-}
-
-// The size of a PNG, from its header: the signature, then the IHDR chunk, whose first two numbers are the width and the height.
-function pngSize(file) {
-    const head = Buffer.alloc(24);
-    const fd = openSync(file, 'r');
-    try {
-        readSync(fd, head, 0, 24, 0);
-    } finally {
-        closeSync(fd);
-    }
-    if (head.readUInt32BE(0) !== 0x89504e47 || head.readUInt32BE(4) !== 0x0d0a1a0a || head.toString('latin1', 12, 16) !== 'IHDR') throw new Error('not a PNG');
-    return { w: head.readUInt32BE(16), h: head.readUInt32BE(20) };
 }
 
 /**

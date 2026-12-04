@@ -3,5 +3,6 @@
 import { lens } from './lens.mjs';
 import { library } from './library.mjs';
 import { scan } from './scan.mjs';
+import { states } from './states.mjs';
 
-export const PATTERNS = { lens, library, scan };
+export const PATTERNS = { lens, library, scan, states };

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { test } from 'node:test';
 import { PATTERNS } from '../lib/hero/index.mjs';
 import { heroComposition, heroModule, heroSource, localTime, scriptJson, start } from '../lib/hero/runtime.mjs';
-import { heroShots, missingShots, parseScale, parseShot, shotFile } from '../lib/hero/shots.mjs';
+import { heroShots, missingShots, parseScale, parseShot, pngSize, shotFile } from '../lib/hero/shots.mjs';
 import { PAN } from '../lib/space.mjs';
 import { dummy } from './fixtures/dummy-pattern.mjs';
 
@@ -341,6 +344,21 @@ test('a missing shot is named with its scene and how to lift it', () => {
     const there = (f) => f === '/lift/video/shot-dot.png';
     assert.deepEqual(missingShots('hero', shots, there), [`scene 'hero': no shot 'video/gone' (lift it with a "shot" step)`]);
     assert.deepEqual(missingShots('hero', shots.slice(0, 1), there), []);
+});
+
+test('the size of a shot is read from its PNG header, and what is no PNG is said', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'png-size-'));
+    const head = Buffer.alloc(40);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(head);
+    head.writeUInt32BE(13, 8);
+    head.write('IHDR', 12, 'latin1');
+    head.writeUInt32BE(1008, 16);
+    head.writeUInt32BE(288, 20);
+    writeFileSync(join(dir, 'cell.png'), head);
+    writeFileSync(join(dir, 'text.png'), 'this is not a picture, but long enough to be read');
+    assert.deepEqual(pngSize(join(dir, 'cell.png')), { w: 1008, h: 288 });
+    assert.throws(() => pngSize(join(dir, 'text.png')), /not a PNG/);
+    assert.throws(() => pngSize(join(dir, 'gone.png')), /ENOENT|no such file/);
 });
 
 test('the shot step of a lift config is checked before a browser starts', () => {

@@ -34,7 +34,7 @@
 /* global document -- the scene paints its textures on canvases of the page */
 import { SPECTRUM, n2 } from '../look.mjs';
 import { PAN, standsAt } from '../space.mjs';
-import { BOX, CSS_SHADOW, H, LANDED, PLAIN_VERT, W, clamp01, lerp, p2InOut, p3InOut, seg } from './window.mjs';
+import { BOX, CSS_SHADOW, H, LANDED, PLAIN_VERT, W, clamp01, leanOf, lerp, p2InOut, p3InOut, seg } from './window.mjs';
 
 const FOV = 32;
 const ASPECT = 16 / 9;
@@ -241,16 +241,6 @@ function camera(t, data, consts) {
     const swing = 4 * dive * (1 - dive);
     const { DRIFT, SWING } = consts.LEAN;
     return { cx: 960 + DRIFT.x * drift + SWING.x * swing, cy: 540 + DRIFT.y * drift + SWING.y * swing, z: 1 + DRIFT.z * drift + SWING.z * swing };
-}
-
-/**
- * What the camera of the ground does to the picture's camera, as a move along the camera's own axes (right, up, forward) in world
- * units: the picture leans after the ground by `cam.cx - 960` px sideways and `540 - cam.cy` up, `dist` being how far the camera
- * stands from what it looks at, and pushes in by `cam.z`.
- */
-function leanOf(cam, dist, consts) {
-    const px = (2 * dist * Math.tan(((consts.FOV / 2) * Math.PI) / 180)) / 1080;
-    return [(cam.cx - 960) * px, (540 - cam.cy) * px, -dist * (1 - 1 / cam.z)];
 }
 
 /**

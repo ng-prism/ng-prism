@@ -19,9 +19,9 @@ import { cameraPath, groundComposition } from './lib/ground.mjs';
 import { PATTERNS } from './lib/hero/index.mjs';
 import { heroComposition } from './lib/hero/runtime.mjs';
 import { heroShots, missingShots, shotOf } from './lib/hero/shots.mjs';
-import { FONTS, n2 } from './lib/look.mjs';
+import { FONTS, SYMBOL, n2 } from './lib/look.mjs';
 import { LEVELS, duck, layout } from './lib/mix.mjs';
-import { ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
+import { LOGO, ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
 import { loadCss, loadState, missingCss } from './lib/states.mjs';
 
 const SFX = join(ROOT, 'node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx');
@@ -111,7 +111,7 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
     // assets
     copy(join(ROOT, 'node_modules/gsap/dist/gsap.min.js'), 'assets/gsap.min.js');
     for (const f of ['inter-var.woff2', 'jbmono-var.woff2']) copy(join(SKILL, 'assets/fonts', f), `assets/fonts/${f}`);
-    copy(join(ROOT, 'docs/logo_only_big.png'), 'assets/img/symbol.png');
+    copy(LOGO, SYMBOL);
     const sheets = Object.keys(film.builds);
     for (const b of sheets) write(`assets/ui-${b}.css`, loadCss(lifted, b));
     if (heroes.length) for (const f of ['three.module.js', 'three.core.js']) copy(join(ROOT, 'node_modules/three/build', f), `assets/${f}`);

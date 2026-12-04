@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { build, remoteRefs } from '../build.mjs';
 import { TITLE_CUES } from '../lib/cards.mjs';
 import { camFromKnots } from '../lib/ground.mjs';
-import { n2 } from '../lib/look.mjs';
+import { SYMBOL, n2 } from '../lib/look.mjs';
+import { LOGO } from '../lib/paths.mjs';
 import { dummy } from './fixtures/dummy-pattern.mjs';
 
 const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
@@ -165,6 +166,8 @@ test('a hero brings three.js and its shots', () => {
         assert.ok(files.includes(join(out, f)), `${f} is among the written files`);
     }
     assert.equal(readFileSync(join(out, 'assets/hero/hero/dot.png'), 'utf8'), 'PNG');
+    // the ng-prism mark is in every project at SYMBOL, which a pattern may name as an asset (the sketch folder has it there too)
+    assert.deepEqual(readFileSync(join(out, SYMBOL)), readFileSync(LOGO));
     // three's module imports its core next to it, so both must be the same release
     assert.match(readFileSync(join(out, 'assets/three.module.js'), 'utf8'), /from '\.\/three\.core\.js'/);
     // the pattern was told where the shots are, and the page reads that

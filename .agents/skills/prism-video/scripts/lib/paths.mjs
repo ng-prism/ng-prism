@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 export const SKILL = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const ROOT = resolve(SKILL, '../../..');
 const VIDEOS = join(ROOT, '.videos');
+/** The ng-prism mark, which the build and the sketch both put into the project as `SYMBOL` (look.mjs). */
+export const LOGO = join(ROOT, 'docs/logo_only_big.png');
 
 export function paths(film) {
     const ref = join(VIDEOS, 'reference', film);

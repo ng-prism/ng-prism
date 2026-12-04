@@ -29,6 +29,10 @@ import { caption, composition } from '../timeline.mjs';
  * which hands it to the film's ground so the clouds follow. `t` is the scene's own time, in seconds after it stands; the
  * result is the stage's centre in px, and its zoom. Keep z >= 1: below 1 the clouds' wrap seam shows as a sliver.
  *
+ * Besides its shots a pattern may use what every project of a film has: the film's fonts (look.mjs `FONTS`, which the page declares:
+ * 'Inter Prism' and 'JBM Prism') and the ng-prism mark at look.mjs `SYMBOL` ('assets/img/symbol.png'), which the build and the
+ * sketch both write into the project, so the same path is there in both. A pattern names it in its `data` (nothing of `ctx` is needed).
+ *
  * A pattern with sounds of its own (typing, say) has `sfx`: the sounds as `{ name, at, volume, dur? }`, `name` a file of the
  * film's sound effects, `at` in the scene's own time (seconds after it stands, like every time of a scene's spec) and `dur` how
  * long it plays, as the `s.add(name, at, volume, dur)` of the beats take them. The hook is asked after `data`, with the scene's

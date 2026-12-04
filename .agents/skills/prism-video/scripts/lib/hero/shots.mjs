@@ -1,8 +1,24 @@
 // The material of a hero scene: shots of the styleguide. lift.mjs writes one PNG per shot into the lift dir of a build (its
 // `shot` step, `shot-<name>.png`, at the lift's `scale`); the build copies the ones a scene's pattern names into the project
 // under the scene (`assets/hero/<id>/<name>.png`). A film calls a shot 'build/name'. Both sides ask this file where it lives.
-import { existsSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
+
+/**
+ * The size of the PNG `file`, from its header (the signature, then the IHDR chunk, whose first two numbers are the width and the
+ * height): { w, h }. A file that is no PNG, or is not there, is refused.
+ */
+export function pngSize(file) {
+    const head = Buffer.alloc(24);
+    const fd = openSync(file, 'r');
+    try {
+        readSync(fd, head, 0, 24, 0);
+    } finally {
+        closeSync(fd);
+    }
+    if (head.readUInt32BE(0) !== 0x89504e47 || head.readUInt32BE(4) !== 0x0d0a1a0a || head.toString('latin1', 12, 16) !== 'IHDR') throw new Error('not a PNG');
+    return { w: head.readUInt32BE(16), h: head.readUInt32BE(20) };
+}
 
 /** The file a lift's `shot` step writes for a shot called `name`. */
 export const shotFile = (name) => `shot-${name}.png`;

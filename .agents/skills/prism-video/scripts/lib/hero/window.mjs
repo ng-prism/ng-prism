@@ -4,7 +4,8 @@
 // (the shadow lies over the ring, as the CSS order has it). Landed, a pattern's window has to be that window to the pixel, so
 // its look is written once, here, as shader chunks and the small pure helpers the patterns' timings are made of. A pattern
 // puts the chunks into its shaders and the helpers into its `pure` array (the page runs the pattern's own source, which
-// `heroSource` writes from it).
+// `heroSource` writes from it). One helper is for a pattern that is not about the window: `leanOf`, which places a perspective
+// view of the pattern's own by the film ground's camera.
 
 /** The app window's size (px). It stands at (240, 90) on the stage, which puts its centre on the stage's centre. */
 export const W = 1440;
@@ -31,6 +32,18 @@ export function p2InOut(x) {
 
 export function p3InOut(x) {
     return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+/**
+ * What the camera of the film's ground (`{ cx, cy, z }`, as a pattern's `camera` gives it) does to a picture drawn by a
+ * perspective camera of the pattern's own, as a move along that camera's axes (right, up, forward) in world units: the picture
+ * leans after the ground by `cam.cx - 960` px sideways and `540 - cam.cy` up, `dist` being how far the camera stands from what it
+ * looks at, and pushes in by `cam.z`. `consts.FOV` is that camera's vertical field of view, in degrees. A pattern places its view
+ * with it, so picture and ground never part.
+ */
+export function leanOf(cam, dist, consts) {
+    const px = (2 * dist * Math.tan(((consts.FOV / 2) * Math.PI) / 180)) / 1080;
+    return [(cam.cx - 960) * px, (540 - cam.cy) * px, -dist * (1 - 1 / cam.z)];
 }
 
 // ---------- the shader chunks

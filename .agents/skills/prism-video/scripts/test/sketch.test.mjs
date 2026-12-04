@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createContext, runInContext } from 'node:vm';
 import { GLOWS, glowTransform } from '../lib/ground.mjs';
+import { SYMBOL } from '../lib/look.mjs';
+import { LOGO } from '../lib/paths.mjs';
 import { heroSource } from '../lib/hero/runtime.mjs';
 import { serve, sketchPage, sketchScenes, writeSketch } from '../sketch.mjs';
 import { dummy } from './fixtures/dummy-pattern.mjs';
@@ -276,10 +278,14 @@ test('the sketch folder: page, three.js, fonts and the shots, in the layout of a
         'assets/three.core.js',
         'assets/fonts/inter-var.woff2',
         'assets/fonts/jbmono-var.woff2',
+        'assets/img/symbol.png',
         'assets/hero/hero/dot.png'
     ])
         assert.ok(existsSync(join(out, f)), f);
-    assert.equal(files.length, 6);
+    assert.equal(files.length, 7);
+    // the ng-prism mark is where a film's project has it, the same file the build writes: a pattern may name it as an asset
+    assert.deepEqual(readFileSync(join(out, SYMBOL)), readFileSync(LOGO));
+    assert.equal(SYMBOL, 'assets/img/symbol.png');
     assert.equal(readFileSync(join(out, 'assets/hero/hero/dot.png'), 'utf8'), 'PNG');
     // the shot is where the scene's data say it is: next to the page
     const html = readFileSync(join(out, 'index.html'), 'utf8');

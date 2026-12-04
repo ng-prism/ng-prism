@@ -7,6 +7,9 @@ export const n2 = (n) => Math.round(n * 100) / 100;
 export const GRAD = 'linear-gradient(90deg,#00cfea,#078bfa 38%,#244bff 68%,#a20cf0)';
 export const SPECTRUM = ['#00cfea', '#078bfa', '#244bff', '#6b1ff7', '#a20cf0'];
 
+// The ng-prism mark, where the project has it: the build and the sketch both write paths.mjs's LOGO here, so a hero pattern may name it.
+export const SYMBOL = 'assets/img/symbol.png';
+
 // Own family names, so HyperFrames finds no 'Inter' to fetch from Google Fonts; the lifted CSS gets them through
 // --sans and --mono on the window.
 export const FONTS = `@font-face{font-family:'Inter Prism';font-weight:100 900;font-display:block;src:url('assets/fonts/inter-var.woff2') format('woff2')}

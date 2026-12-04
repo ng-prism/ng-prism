@@ -1,7 +1,7 @@
 // Live sketches of a film's hero scenes, to watch them before the film is built.
 //   node sketch.mjs <film> [scene…] [--no-open]
 // Writes .videos/work/<film>/sketch/ (index.html: a 16:9 card per hero scene of the film, or per scene named; three.js, the
-// fonts and the scenes' shots next to it, in the layout of a project), serves that folder on 127.0.0.1:4433 and opens it. A
+// fonts, the ng-prism mark and the scenes' shots next to it, in the layout of a project), serves that folder on 127.0.0.1:4433 and opens it. A
 // card runs the film's own scene code (hero/runtime.mjs's `heroSource`) over the film's ground with its camera at rest, and
 // loops the scene's own time. "Neu starten" starts it again, "Zeitlupe" plays it at 0.35x. `?bench` on the URL measures
 // `draw` over 120 frames per card, with a GPU sync after each, and writes ms per frame onto the card and into the console.
@@ -16,8 +16,8 @@ import { GLOWS, cloud, glowTransform } from './lib/ground.mjs';
 import { PATTERNS } from './lib/hero/index.mjs';
 import { heroSource, scriptJson } from './lib/hero/runtime.mjs';
 import { heroShots, missingShots, shotOf } from './lib/hero/shots.mjs';
-import { FONTS, esc, n2 } from './lib/look.mjs';
-import { ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
+import { FONTS, SYMBOL, esc, n2 } from './lib/look.mjs';
+import { LOGO, ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
 import { edges, standsAt } from './lib/space.mjs';
 
 export const PORT = 4433;
@@ -243,7 +243,7 @@ ${module}
 }
 
 /**
- * Writes the sketch folder `out`: index.html, three.js, the fonts and each scene's shots at the paths the scene's data name
+ * Writes the sketch folder `out`: index.html, three.js, the fonts, the ng-prism mark and each scene's shots at the paths the scene's data name
  * (the layout of a build's project). Everything is checked first: a shot that was not lifted stops it before a file changes.
  * Returns { files, scenes }.
  */
@@ -259,6 +259,7 @@ export function writeSketch({ film, coords, only, out, liftDir = film.liftDir, p
     };
     for (const f of ['three.module.js', 'three.core.js']) put(`assets/${f}`, (to) => copyFileSync(join(ROOT, 'node_modules/three/build', f), to));
     for (const f of ['inter-var.woff2', 'jbmono-var.woff2']) put(`assets/fonts/${f}`, (to) => copyFileSync(join(SKILL, 'assets/fonts', f), to));
+    put(SYMBOL, (to) => copyFileSync(LOGO, to));
     for (const s of scenes) for (const shot of s.shots) put(shot.url, (to) => copyFileSync(shot.file, to));
     put('index.html', (to) => writeFileSync(to, sketchPage(film, scenes)));
     return { files, scenes };
