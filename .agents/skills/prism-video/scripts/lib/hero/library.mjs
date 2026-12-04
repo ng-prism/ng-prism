@@ -5,15 +5,19 @@
 // 1440x900, radius 12), so the next scene, which the film enters by `from: 'handover'`, takes over in the same picture.
 //
 // A scene of this kind:
-//   { id, kind: 'library', dur, tiles: { name, shot: 'build/name', badge, tone }[], dive, window: 'build/state', crop?, cap }
+//   { id, kind: 'library', dur, tiles: { name, shot: 'build/name', badge, tone }[], dive, window: 'build/state', crop, cap }
 //   tiles   the library's showcases, in reading order; one per tile (up to 36), on a grid as near to square as the count allows
 //           (five by five for the draft's 25). `shot` is the tile's own picture (a shot of the showcase, lifted with a "shot"
 //           step), `name` and `badge` are painted on the label strip under it, the badge in the colour of its `tone`: good
-//           (cyan), warn (amber), bad (rose) or none (slate, and the tile does not shimmer). `badge` may be left out (no pill)
+//           (cyan), warn (amber), bad (rose) or none (slate; the tile has no shimmer in a colour of its own, only the faint
+//           blue glow the draft gives a tile without a score). `badge` may be left out (no pill)
 //   dive    the index of the tile the camera dives into and the window opens from: the one whose page the film goes on with
 //   window  the shot of the styleguide that tile's page is, which the window shows and lands on
-//   crop    where the tile's picture lies in that window, `{ x, y, w, h }` in px of the 1440x900 window and as wide as 456:285;
-//           the window opens from there. The draft's playground shows the Button at { x: 732, y: 272, w: 256, h: 160 }
+//   crop    required: where the dive tile's picture lies in that window, `{ x, y, w, h }` in px of the 1440x900 window and as
+//           wide as 456:285; the window opens from there and the camera ends framed on it, so a wrong one unfolds the window
+//           from the wrong spot. A film takes it from what it measured in the lift (`box` of a mark on the page's demo), as
+//           the tile's shot is taken of the same region. The draft's playground shows the Button at { x: 732, y: 272,
+//           w: 256, h: 160 }
 //   dur     long enough for the window to land (6.45 + 0.95 s after the scene stands, with a pan in or out taken off what dur
 //           has); what is left it holds
 // The timings are the draft's: the line runs 0.6 to 3.0 s, the dive 4.4 to 6.7 s, the window opens 6.45 to 7.4 s. The caption is
@@ -44,8 +48,6 @@ const THUMB = { x: 12, y: 12, w: 456, h: 285, r: 10 };
 // the thumbnail's width in the world, and how far its centre lies from the tile's along z (north is -z)
 const THUMB_W = (THUMB.w / CELL.w) * TW;
 const THUMB_DZ = ((THUMB.y + THUMB.h / 2) / CELL.h) * TD - TD / 2;
-// the Button's picture in the playground's window, which the draft's atlas was taken from
-const CROP = { x: 732, y: 272, w: 256, h: 160 };
 // the atlas of a full grid is 6 x 480 px wide, which every GPU holds
 const MAX_TILES = 36;
 // when: the scan line (it lights a tile when it stands on its centre), the dive, the window unfolding
@@ -493,12 +495,16 @@ async function libraryScene(THREE, canvas, data, consts) {
             3
         )
     );
-    const bodyMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    // Both bodies and skeletons fade out with the grid, so their materials are transparent from the start. three.js compiles a
+    // material that is opaque into a program that forces its alpha to 1 and does not look at `transparent` or `opacity` again
+    // until `needsUpdate`, so a flag flipped later would leave them standing, and what a frame shows would depend on which
+    // frame was drawn first.
+    const bodyMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true });
     const tiles = data.tiles.map((tile, i) => {
         const { c, r, x, z } = slots[i];
         const body = add(new THREE.Mesh(box, bodyMat), `tile-${i}-body`);
         body.position.set(x, 0, z);
-        const skeleton = add(flat(TW, TD, new THREE.MeshBasicMaterial({ map: T.skeleton })), `tile-${i}-skeleton`);
+        const skeleton = add(flat(TW, TD, new THREE.MeshBasicMaterial({ map: T.skeleton, transparent: true })), `tile-${i}-skeleton`);
         // the tile's cell of the atlas
         const geometry = new THREE.PlaneGeometry(TW, TD);
         const uv = geometry.attributes.uv;
@@ -603,18 +609,16 @@ async function libraryScene(THREE, canvas, data, consts) {
                 tile.thumb.position.set(tile.x, s.h + 0.002, tile.z);
                 tile.picture.opacity = s.lit * (1 - away);
                 tile.picture.color.setScalar(s.bright);
-                tile.skeleton.material.transparent = away > 0;
                 tile.skeleton.material.opacity = 1 - away;
                 tile.glow.material.opacity = (tile.scored ? 0.85 : 0.15) * s.lit * (1 - 0.6 * s.sink) * (1 - away) + (isHero ? 0.35 * dive * (1 - away) : 0);
                 tile.shade.material.opacity = 0.55 * s.rise * (1 - away);
                 tile.body.visible = away < 1;
                 tile.thumb.visible = tile.picture.opacity > 0;
-                // the risen picture covers the skeleton wholly
-                tile.skeleton.visible = !(s.lit >= 1 && away === 0);
+                // the risen picture covers the skeleton wholly, and when the grid has gone there is nothing of it left to draw
+                tile.skeleton.visible = away < 1 && !(s.lit >= 1 && away === 0);
                 tile.glow.visible = tile.glow.material.opacity > 0;
                 tile.shade.visible = tile.shade.material.opacity > 0;
             });
-            bodyMat.transparent = away > 0;
             bodyMat.opacity = 1 - away;
             ring.position.set(hero.x, heroTop(dive, consts) + 0.003, hero.z);
             ring.material.opacity = ringAt(t, consts);
@@ -674,12 +678,17 @@ function tilesOf(spec) {
     });
 }
 
-// Where the Button's picture lies in the window: `crop`, or the draft's, checked.
-function cropOf(spec) {
-    const crop = spec.crop ?? CROP;
+// Where the dive tile's (`name`) picture lies in the window: `crop`, which the spec has to give, checked. It cannot be worked
+// out from the rest of the spec: it is where the page puts that component's demo, which only the lift has measured.
+function cropOf(spec, name) {
+    const crop = spec.crop;
     const refuse = (why) => {
         throw new Error(`scene '${spec.id}': ${why}`);
     };
+    if (crop === undefined)
+        refuse(
+            `a library needs crop, where the picture of its dive tile ('${name}') lies in the window: { x, y, w, h } in px of the ${W} x ${H} window, measured from the lift`
+        );
     if (!['x', 'y', 'w', 'h'].every((k) => Number.isFinite(crop?.[k])))
         refuse(`crop must be { x, y, w, h }, where the tile's picture lies in the window, in px of the window (got ${JSON.stringify(crop)})`);
     const { x, y, w, h } = crop;
@@ -699,7 +708,7 @@ function sceneData(spec, ctx) {
     if (!Number.isInteger(dive) || dive < 0 || dive >= n)
         refuse(`dive is ${String(dive)}: the index of the tile that opens into the window, 0 to ${n - 1} (the library has ${n} tiles)`);
     const window = ctx.shot(windowOf(spec)).url;
-    const crop = cropOf(spec);
+    const crop = cropOf(spec, tiles[dive].name);
     // the window has to be down before the scene ends: it hands over to the app beat in the picture it lands in. A pan in takes
     // the first seconds of the scene's time, a pan out the last
     const lands = OPEN.at + OPEN.dur;
@@ -771,7 +780,7 @@ const consts = {
     FONTS: { name: { weight: 600, size: 24, family: 'Inter Prism' }, badge: { weight: 500, size: 17, family: 'JBM Prism' } },
     COLORS: { cell: '#101828', frame: 'rgba(241,245,249,0.08)', name: '#e2e8f0' },
     // the colour of a badge and of the glow under its tile (the a11y score's: 95 and over, 80 to 94, below); a tile with the tone
-    // none has a slate badge and does not shimmer
+    // none has a slate badge and, instead of a glow in the tone's colour, the faint one of UNSCORED
     TONES: { good: '#00cfea', warn: '#fbbf24', bad: '#fb7185', none: '#8a98b3' },
     UNSCORED: '#244bff',
     WINDOW_FRAG,

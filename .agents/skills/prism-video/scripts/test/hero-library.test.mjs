@@ -52,7 +52,18 @@ const tileOf = (name, i) => ({
 });
 const TILES = NAMES.map(tileOf);
 const DIVE = NAMES.indexOf('Button');
-const SPEC = { id: 'library', kind: 'library', dur: 9.6, tiles: TILES, dive: DIVE, window: 'video/button', cap: 'Your whole library. **Found and rendered.**' };
+// where the playground shows the Button's picture in the window; a film measures it from its lift
+const BUTTON_CROP = { x: 732, y: 272, w: 256, h: 160 };
+const SPEC = {
+    id: 'library',
+    kind: 'library',
+    dur: 9.6,
+    tiles: TILES,
+    dive: DIVE,
+    window: 'video/button',
+    crop: BUTTON_CROP,
+    cap: 'Your whole library. **Found and rendered.**'
+};
 const ctx = { shot: (ref) => ({ url: `assets/hero/library/${ref.split('/')[1]}.png` }) };
 const data = library.data(SPEC, ctx);
 const PAN_IN = { in: 'pan', out: 'none' };
@@ -89,8 +100,8 @@ test('the scene’s data holds the grid, the scan’s span, the dive’s end and
     assert.deepEqual(data.hero, { x: 0, z: 0 });
     assert.deepEqual(data.tiles[8], { name: 'Alert', badge: 'Stable', tone: 'none', url: 'assets/hero/library/tile-alert.png' });
     assert.deepEqual(data.tiles[1], { name: 'Slider', badge: 'A11y 75', tone: 'bad', url: 'assets/hero/library/tile-slider.png' });
-    // the Button's thumbnail is the window's region (732, 272, 256 x 160), where the playground shows it
-    assert.deepEqual(data.crop, { x: 732, y: 272, w: 256, h: 160 });
+    // the Button's thumbnail is the window's region (732, 272, 256 x 160), where the playground shows it: the spec's crop
+    assert.deepEqual(data.crop, BUTTON_CROP);
     assert.equal(data.panned, false);
     // the camera ends straight above the thumbnail: x and z come from where the crop lies in the window, y is the height
     assert.equal(data.end.length, 3);
@@ -126,7 +137,10 @@ test('a spec that cannot be drawn is refused with the scene named', () => {
     assert.doesNotThrow(() => library.data({ ...SPEC, dur: END + PAN.dur, edges: { in: 'cut', out: 'pan' } }, ctx));
     assert.throws(() => library.data({ ...SPEC, dur: END + 2 * PAN.dur - 0.01, edges: { in: 'pan', out: 'pan' } }, ctx), /of its own/);
     assert.doesNotThrow(() => library.data({ ...SPEC, dur: END + 2 * PAN.dur, edges: { in: 'pan', out: 'pan' } }, ctx));
-    // where the Button's picture lies in the window is the film's to say; it has to lie inside it, and be as wide as it is high
+    // where the dive tile's picture lies in the window is the film's to say (the lift's measurement, not something the pattern can
+    // know): it has to, naming the tile it is for, and it has to lie inside the window and be as wide as a picture is high
+    refuse({ crop: undefined }, /scene 'library': a library needs crop.*dive tile \('Button'\).*1440 x 900 window/);
+    refuse({ dive: 7, crop: undefined }, /scene 'library': a library needs crop.*dive tile \('List'\)/);
     assert.deepEqual(library.data({ ...SPEC, crop: { x: 100, y: 100, w: 320, h: 200 } }, ctx).crop, { x: 100, y: 100, w: 320, h: 200 });
     refuse({ crop: { x: 1300, y: 272, w: 256, h: 160 } }, /scene 'library': crop .*inside the 1440 x 900 window/);
     refuse({ crop: { x: 732, y: 272, w: 256, h: 256 } }, /scene 'library': crop .*456:285/);
@@ -615,6 +629,8 @@ test('draw is a pure function of the time: any order of seeks gives the same pic
                 m.position.toArray(),
                 m.scale.toArray(),
                 m.material.opacity,
+                m.material.transparent,
+                m.material.version,
                 Object.values(m.material.uniforms ?? {}).map((u) => u.value?.toArray?.() ?? (typeof u.value === 'number' ? u.value : 0))
             ])
         });
@@ -630,6 +646,52 @@ test('draw is a pure function of the time: any order of seeks gives the same pic
     assert.equal(again[5], first[2]);
     assert.equal(again[6], first[1]);
     assert.notEqual(first[0], first[1]);
+});
+
+// A material that is compiled opaque is drawn with its alpha forced to 1 until `needsUpdate`, whatever `transparent` and `opacity`
+// say later (three.js programs.opaque), so what fades has to be transparent from its creation: a flag flipped by `draw` would work
+// or not by which frame was drawn first. The stub renderer cannot see the GPU, so the flags and the versions are what is pinned.
+test('what fades out is transparent from the start, and `draw` never flips a flag that needs a recompile', async () => {
+    const page = await stand(data);
+    const materials = () => [...new Set(page.frame().land.scene.children.map((m) => m.material))];
+    page.scene.draw(0);
+    const start = new Map(materials().map((m) => [m, [m.transparent, m.version]]));
+    // the bodies and the skeletons fade with the grid
+    for (const part of ['body', 'skeleton']) assert.equal(page.named(`tile-${DIVE}-${part}`).material.transparent, true, part);
+    // a film is rendered from the first frame on; a seek can come from anywhere
+    for (const t of [5, 6.7, 7.2, 9, 0.3, 9.6, 3, 8]) {
+        page.scene.draw(t);
+        for (const m of materials()) assert.deepEqual([m.transparent, m.version], start.get(m), `at ${t}`);
+    }
+});
+
+test('the grid fades away under the window: nothing of it is left to draw when the window has landed', async () => {
+    const page = await stand(data);
+    const parts = (i) => ['body', 'skeleton', 'picture', 'glow', 'shade'].map((part) => page.named(`tile-${i}-${part}`));
+    // while the window opens everything standing dims with the grid, the bodies and the skeletons as the pictures do
+    let last = 1;
+    for (let t = C.OPEN.at; t <= END; t += 0.05) {
+        page.scene.draw(t);
+        const [body, skeleton] = parts(0);
+        assert.ok(body.material.opacity <= last + 1e-9, `the bodies dim, at ${t}`);
+        assert.equal(body.material.opacity, 1 - pure('awayAt')(t, C));
+        assert.equal(skeleton.material.opacity, 1 - pure('awayAt')(t, C));
+        last = body.material.opacity;
+    }
+    assert.ok(page.named('tile-0-body').material.opacity < 0.5 || last < 0.01);
+    page.scene.draw(7.2);
+    assert.ok(page.named('tile-3-body').material.opacity < 1 && page.named('tile-3-body').material.opacity > 0);
+    assert.ok(page.named('tile-3-skeleton').material.opacity < 1);
+    // from the landing on the landscape is not drawn at all, so it cannot stand in the margins around the window
+    for (const t of [END, 8, 9, 9.6]) {
+        page.scene.draw(t);
+        for (let i = 0; i < 25; i++) for (const mesh of parts(i)) assert.equal(mesh.visible, false, `tile ${i} ${mesh.name} at ${t}`);
+        for (const name of ['floor', 'ring', 'line', 'sheet', 'wash']) assert.equal(page.named(name).visible, false, `${name} at ${t}`);
+    }
+    // and it is drawn again when the scene is sought back
+    page.scene.draw(3.3);
+    assert.equal(page.named('tile-0-body').visible, true);
+    assert.equal(page.named('tile-0-body').material.opacity, 1);
 });
 
 // ---------- the way in, the sound, the film
