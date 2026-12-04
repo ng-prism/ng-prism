@@ -5,15 +5,23 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { build, remoteRefs } from '../build.mjs';
 import { TITLE_CUES } from '../lib/cards.mjs';
+import { camFromKnots } from '../lib/ground.mjs';
 import { n2 } from '../lib/look.mjs';
+import { dummy } from './fixtures/dummy-pattern.mjs';
 
 const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
 
-function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}', cssName = 'ui-video.css', endVo = false } = {}) {
+// hero: a scene of the dummy pattern between the beat and the end card, { shots: refs it needs, lifted: false leaves them out of
+// the lift dir, moves: its camera pushes in }
+function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}', cssName = 'ui-video.css', endVo = false, hero = null } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'build-'));
     mkdirSync(join(dir, 'lift/video'), { recursive: true });
     writeFileSync(join(dir, 'lift/video/mini.html'), '<div class="ngp"><a href="https://ng-prism.github.io/ng-prism/#/">docs</a><button id="b">Save</button></div>');
     writeFileSync(join(dir, 'lift/video', cssName), css);
+    for (const ref of hero?.lifted === false ? [] : (hero?.shots ?? [])) {
+        mkdirSync(join(dir, 'lift', ref.split('/')[0]), { recursive: true });
+        writeFileSync(join(dir, 'lift', ref.split('/')[0], `shot-${ref.split('/')[1]}.png`), 'PNG');
+    }
     mkdirSync(join(dir, 'voice'));
     for (const f of ['logo.wav', 'beat.wav', 'end.wav']) writeFileSync(join(dir, 'voice', f), 'RIFF');
     mkdirSync(join(dir, 'music'));
@@ -28,6 +36,7 @@ function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}'
         scenes: () => [
             { id: 'title', kind: 'title', dur: 5.6 },
             { id: 'beat', kind: 'app', dur: 6, vo: { at: 0.5, text: 'Hello.' }, wins: [['video/mini']], cap: 'Mini. **Beat.**', cam: [{ t: 0, cx: 960, cy: 540, z: 1 }] },
+            ...(hero ? [{ id: 'hero', kind: 'dummy', dur: 8, cap: 'A square. **Over the ground.**', shots: hero.shots ?? [], moves: hero.moves ?? false }] : []),
             { id: 'end', kind: 'end', dur: 5.5, ...(endVo ? { vo: { at: 0.3, text: 'Update.' } } : {}) }
         ]
     };
@@ -40,7 +49,8 @@ function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}'
         out,
         liftDir: (b) => join(dir, 'lift', b),
         voiceDir: join(dir, 'voice'),
-        musicDir: join(dir, 'music')
+        musicDir: join(dir, 'music'),
+        patterns: { dummy }
     }).files;
     return { dir, out, files, index: readFileSync(join(out, 'index.html'), 'utf8') };
 }
@@ -136,4 +146,89 @@ test('no scene paints its own ground', () => {
 
 test('stops when a build has no lifted CSS', () => {
     assert.throws(() => fixture({ cssName: 'ui-other.css' }), /build 'video' has no lifted CSS at .*ui-video\.css/);
+});
+
+// ---------- hero scenes
+
+test('a film without heroes ships no three.js', () => {
+    const { out } = fixture();
+    assert.ok(!existsSync(join(out, 'assets/three.module.js')));
+    assert.ok(!existsSync(join(out, 'assets/three.core.js')));
+    assert.ok(!existsSync(join(out, 'assets/hero')));
+    for (const f of readdirSync(join(out, 'compositions'))) assert.doesNotMatch(readFileSync(join(out, 'compositions', f), 'utf8'), /type="module"/, f);
+});
+
+test('a hero brings three.js and its shots', () => {
+    const { out, files } = fixture({ hero: { shots: ['video/dot', 'video/ring'] } });
+    for (const f of ['assets/three.module.js', 'assets/three.core.js', 'assets/hero/hero/dot.png', 'assets/hero/hero/ring.png']) {
+        assert.ok(existsSync(join(out, f)), f);
+        assert.ok(files.includes(join(out, f)), `${f} is among the written files`);
+    }
+    assert.equal(readFileSync(join(out, 'assets/hero/hero/dot.png'), 'utf8'), 'PNG');
+    // three's module imports its core next to it, so both must be the same release
+    assert.match(readFileSync(join(out, 'assets/three.module.js'), 'utf8'), /from '\.\/three\.core\.js'/);
+    // the pattern was told where the shots are, and the page reads that
+    const html = readFileSync(join(out, 'compositions/hero.html'), 'utf8');
+    assert.match(html, /assets\/hero\/hero\/dot\.png/);
+    assert.match(html, /<script type="module">/);
+});
+
+test('a hero is a scene like any other: a host in the index, its sounds and its pans', () => {
+    const { index, out } = fixture({ hero: {} });
+    // title 0, beat 5.6 (6 s, pan out), hero 10.55 (8 s, pan in and out), end 17.5
+    assert.deepEqual(
+        [...index.matchAll(/data-composition-src="compositions\/([^"]+)" data-start="([\d.]+)"/g)].map((m) => [m[1], Number(m[2])]),
+        [
+            ['ground.html', 0],
+            ['title.html', 0],
+            ['beat.html', 5.6],
+            ['hero.html', 10.55],
+            ['end.html', 17.5]
+        ]
+    );
+    assert.match(readFileSync(join(out, 'compositions/hero.html'), 'utf8'), /"x":1800/);
+    // the pan out between hero and end card carries one whoosh, at the hero's pan out (10.55 + 8 - 1.05)
+    assert.match(index, /id="sfx\d+" class="clip" src="assets\/sfx\/whoosh\.mp3" data-start="17\.5"/);
+});
+
+test('a missing shot stops the build, naming the scene and the shot', () => {
+    assert.throws(() => fixture({ hero: { shots: ['video/dot'], lifted: false } }), /scene 'hero': no shot 'video\/dot' \(lift it with a "shot" step\)/);
+    // every missing shot is named, not only the first
+    assert.throws(() => fixture({ hero: { shots: ['video/dot', 'video/ring'], lifted: false } }), /no shot 'video\/dot'[^]*no shot 'video\/ring'/);
+});
+
+test('two builds cannot lend a hero the same shot name', () => {
+    assert.throws(
+        () => fixture({ hero: { shots: ['video/dot', 'other/dot'] } }),
+        /scene 'hero': shots 'video\/dot' and 'other\/dot' would both be assets\/hero\/hero\/dot\.png/
+    );
+});
+
+test('without the pattern a hero kind is unknown, the error lists the kinds there are, and nothing is written', () => {
+    // the real registry has no `dummy`: only a test hands it over
+    const out = mkdtempSync(join(tmpdir(), 'build-'));
+    const film = { builds: {}, scenes: () => [{ id: 'x', kind: 'dummy', dur: 3 }] };
+    assert.throws(() => build({ film, coords: {}, voice: {}, words: {}, out }), /scene 'x': unknown kind 'dummy' \(title, end,/);
+    assert.deepEqual(readdirSync(out), []);
+});
+
+// The knots of the ground layer as the page carries them
+const knotsOf = (out) => JSON.parse(readFileSync(join(out, 'compositions/ground.html'), 'utf8').match(/const KNOTS = (\[.*\]);/)[1]);
+
+test("a hero's camera reaches the ground: the clouds follow it while the hero stands", () => {
+    const moving = knotsOf(fixture({ hero: { moves: true } }).out);
+    const still = knotsOf(fixture({ hero: { moves: false } }).out);
+    // the hero starts at 10.55 and is entered by a pan, so it stands at 11.6 and its own time 2 is film time 13.6
+    const at = 10.55 + 1.05 + 2;
+    const want = dummy.camera(2, { moves: true }, dummy.consts);
+    const got = camFromKnots(moving, at);
+    // the knots keep 2 digits of px and 4 of zoom
+    assert.ok(Math.abs(got.x - (want.cx - 960)) < 0.02, `x ${got.x}`);
+    assert.ok(Math.abs(got.y - (want.cy - 540)) < 0.02, `y ${got.y}`);
+    assert.ok(Math.abs(got.z - want.z) < 0.0002, `z ${got.z}`);
+    // a hero whose camera rests leaves the ground where a film without one has it, so the two paths differ there
+    assert.deepEqual(camFromKnots(still, at), { x: 0, y: 0, z: 1, pan: camFromKnots(still, at).pan });
+    assert.ok(Math.abs(camFromKnots(moving, at).x - camFromKnots(still, at).x) > 50);
+    // before it has stood (the pan in is running) and before the hero at all, the cameras are the same
+    assert.deepEqual(camFromKnots(moving, 5), camFromKnots(still, 5));
 });

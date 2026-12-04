@@ -1,0 +1,55 @@
+// The material of a hero scene: shots of the styleguide. lift.mjs writes one PNG per shot into the lift dir of a build (its
+// `shot` step, `shot-<name>.png`, at the lift's `scale`); the build copies the ones a scene's pattern names into the project
+// under the scene (`assets/hero/<id>/<name>.png`). A film calls a shot 'build/name'. Both sides ask this file where it lives.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+/** The file a lift's `shot` step writes for a shot called `name`. */
+export const shotFile = (name) => `shot-${name}.png`;
+
+// a name is a file name: no folders, no spaces
+const NAME = /^[A-Za-z0-9][\w.-]*$/;
+
+/** A lift config's `shot` step, `{ shot: <name>, clip?: <selector> }`, checked: { name, clip, file }. */
+export function parseShot(step) {
+    const { shot: name, clip } = step;
+    if (typeof name !== 'string' || !NAME.test(name)) throw new Error(`shot step: '${name}' is no name for a shot (letters, digits, - _ . and no folder)`);
+    if (clip !== undefined && (typeof clip !== 'string' || !clip.trim())) throw new Error(`shot step '${name}': clip must be a CSS selector`);
+    return { name, clip, file: shotFile(name) };
+}
+
+/** A lift config's `scale`: the pixel ratio the lift runs at, 1 unless it says more. */
+export function parseScale(config) {
+    const scale = config.scale ?? 1;
+    if (typeof scale !== 'number' || !Number.isFinite(scale) || scale <= 0)
+        throw new Error(`scale must be a number above 0 (the pixel ratio of the lift), got ${String(config.scale)}`);
+    return scale;
+}
+
+/** A film's shot 'build/name' as a scene `id` uses it: where its file is in the lift dir, and where it goes in the project. */
+export function shotOf(id, ref, liftDir) {
+    const m = /^([^/]+)\/([^/]+)$/.exec(ref);
+    if (!m) throw new Error(`scene '${id}': shot '${ref}' is not 'build/name'`);
+    const [, build, name] = m;
+    return { ref, build, name, file: join(liftDir(build), shotFile(name)), url: `assets/hero/${id}/${name}.png` };
+}
+
+/**
+ * The shots a scene's pattern names (`pattern.shots(spec)`), each once. Two builds cannot lend the same name: both would
+ * be the same file in the project.
+ */
+export function heroShots(pattern, spec, liftDir) {
+    const byUrl = new Map();
+    for (const ref of pattern.shots(spec)) {
+        const shot = shotOf(spec.id, ref, liftDir);
+        const taken = byUrl.get(shot.url);
+        if (taken && taken.ref !== ref)
+            throw new Error(`scene '${spec.id}': shots '${taken.ref}' and '${ref}' would both be ${shot.url}: give one of them another name in its lift`);
+        byUrl.set(shot.url, taken ?? shot);
+    }
+    return [...byUrl.values()];
+}
+
+/** The shots of scene `id` that are not in their lift dir, as the messages that name them. */
+export const missingShots = (id, shots, exists = existsSync) =>
+    shots.filter((s) => !exists(s.file)).map((s) => `scene '${id}': no shot '${s.ref}' (lift it with a "shot" step)`);
