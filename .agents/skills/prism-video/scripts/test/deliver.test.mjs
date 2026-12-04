@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clobbered, dropouts, posterArgs, targets, titleOf, webArgs, youtubeArgs } from '../deliver.mjs';
+import { TITLE_LOCKUP } from '../lib/cards.mjs';
 
 const has = (args, ...seq) => args.some((_, i) => seq.every((s, k) => args[i + k] === s));
 
@@ -31,7 +32,7 @@ test('the title credits the voice', () => {
 test('web encode swaps the first frame', () => {
     const a = webArgs({ master: 'm.mp4', out: 'o.mp4', crf: 22, title: titleOf('22.8') });
     const graph = a[a.indexOf('-filter_complex') + 1];
-    assert.match(graph, /trim=start=3\.4/);
+    assert.match(graph, new RegExp(`trim=start=${TITLE_LOCKUP}[^\\d.]`));
     assert.match(graph, /fps=30/);
     assert.ok(has(a, '-crf', '22'));
     assert.ok(has(a, '-movflags', '+faststart'));
@@ -52,7 +53,7 @@ test('youtube is 1440p60', () => {
 
 test('thumbnail and poster come from the lockup', () => {
     const t = posterArgs({ master: 'm.mp4', out: 't.png', width: 1280, height: 720 });
-    assert.ok(has(t, '-ss', '3.4'));
+    assert.ok(has(t, '-ss', String(TITLE_LOCKUP)));
     assert.ok(t.some((x) => x.includes('scale=1280:720')));
 });
 

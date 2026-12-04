@@ -166,8 +166,10 @@ test('a scene without pans is not held to the minimum', () => {
 });
 
 test("a scene's voice line starts when the scene stands", () => {
+    // a beat between the title and `a`: the title leaves by its flight, so no pan can come out of it
     const film = (second = {}) => [
         { id: 'title', kind: 'title', dur: 5.6 },
+        { id: 'x', kind: 'app', dur: 6 },
         { id: 'a', kind: 'app', dur: 6, vo: vo(0.5), ...second }
     ];
     const line = (from) => layout(film(from && { from }), { logo: 3.42, a: 2 });
@@ -175,16 +177,17 @@ test("a scene's voice line starts when the scene stands", () => {
     const panned = line('pan');
     assert.deepEqual(
         panned.scenes.map((s) => s.start),
-        [0, 4.55]
+        [0, 5.6, 10.55]
     );
-    assert.equal(panned.lines.find((l) => l.id === 'a').start, 6.1);
-    // entered any other way (the default after the title is a cut), it is 0.5 s after the scene starts
-    for (const from of ['cut', 'handover', undefined]) assert.equal(line(from).lines.find((l) => l.id === 'a').start, 6.1, String(from));
+    assert.equal(panned.lines.find((l) => l.id === 'a').start, 12.1);
+    // entered any other way, it is 0.5 s after the scene starts
+    for (const from of ['cut', 'handover']) assert.equal(line(from).lines.find((l) => l.id === 'a').start, 12.1, from);
 });
 
 test('a line still may not run past the end of a scene entered by a pan', () => {
     const film = (from) => [
         { id: 'title', kind: 'title', dur: 5.6 },
+        { id: 'x', kind: 'app', dur: 6 },
         { id: 'a', kind: 'app', dur: 6, from, vo: vo(0.5) }
     ];
     // 0.5 s + 4.6 s fits in 6 s, but the scene only stands for 4.95 s
@@ -316,6 +319,38 @@ test('refuses an entry the film does not know', () => {
                 {}
             ),
         /scene 'b'.*from/
+    );
+});
+
+test('the scene after the title cannot be entered by a pan: the title leaves by its flight into the mark', () => {
+    const film = (from) => [
+        { id: 'title', kind: 'title', dur: 5.6 },
+        { id: 'a', kind: 'app', dur: 6, ...(from && { from }) },
+        { id: 'end', kind: 'end', dur: 5.5 }
+    ];
+    assert.throws(
+        () => layout(film('pan'), { logo: 3.42 }),
+        (e) => e.message === "scene 'a': the title leaves by its flight into the mark, so the scene after it cannot be entered by a pan (drop from, or use 'cut')"
+    );
+    // without `from` the scene is cut in, and `cut` says the same
+    assert.deepEqual(
+        layout(film(), { logo: 3.42 }).scenes.map((s) => s.start),
+        [0, 5.6, 10.55]
+    );
+    assert.deepEqual(
+        layout(film('cut'), { logo: 3.42 }).scenes.map((s) => s.start),
+        [0, 5.6, 10.55]
+    );
+    // a scene that is not right after a title is panned to as before
+    assert.doesNotThrow(() =>
+        layout(
+            [
+                { id: 'title', kind: 'title', dur: 5.6 },
+                { id: 'a', kind: 'app', dur: 6 },
+                { id: 'b', kind: 'app', dur: 6, from: 'pan' }
+            ],
+            { logo: 3.42 }
+        )
     );
 });
 

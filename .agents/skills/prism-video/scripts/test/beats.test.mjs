@@ -183,10 +183,11 @@ test('interstitials and the end card start their own animation when a pan in has
     const b = split({ id: 's2', dur: 3, outs: [['Primary', 'background:#2563eb']], cap: 'One. **Every state.**', edges });
     assert.match(b.html, /tl\.fromTo\("#s2-cap \.w", .*, 1\.67\);/);
     assert.match(b.html, /tl\.fromTo\("#s2-cap", \{"opacity":1\}, \{"opacity":0,[^}]*\}, 2\.8\);/);
-    // the end card: the mark comes in 0.1 s after it stands, with its whoosh
+    // the end card: the first shard flies in 0.05 s after it stands, with its whoosh, the next ones 0.08 s apart
     const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
     const e = end({ id: 'e', dur: 5.5, command: 'ng add x', word, edges });
-    assert.match(e.html, /tl\.fromTo\("#e-mark", .*, 1\.15\);/);
+    assert.match(e.html, /tl\.fromTo\("#e-s0", .*, 1\.1\);/);
+    assert.match(e.html, /tl\.fromTo\("#e-s2", .*, 1\.26\);/);
     assert.ok(hasSfx(e.sfx, ['whoosh', 1.1, 0.3]));
 });
 

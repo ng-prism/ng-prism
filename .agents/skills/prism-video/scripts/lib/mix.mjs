@@ -24,6 +24,9 @@ function validate(scenes) {
         if (!seconds(s.dur) || s.dur <= 0) throw new Error(`scene '${s.id}': dur must be a number of seconds above 0`);
         if (s.from !== undefined && !FROM.includes(s.from)) throw new Error(`scene '${s.id}': from must be ${FROM.map((f) => `'${f}'`).join(', ')} or left out`);
         if (i === 0 && s.from !== undefined) throw new Error(`scene '${s.id}': the first scene is not entered from anywhere, leave from out`);
+        // the title flies into its mark and leaves by the flash, so no camera pans out of it
+        if (s.from === 'pan' && scenes[i - 1]?.kind === 'title')
+            throw new Error(`scene '${s.id}': the title leaves by its flight into the mark, so the scene after it cannot be entered by a pan (drop from, or use 'cut')`);
         if (s.vo && (!seconds(s.vo.at) || s.vo.at < 0)) throw new Error(`scene '${s.id}': vo.at must be a number of seconds from 0 on`);
     }
 }
