@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createContext, runInContext } from 'node:vm';
 import { test } from 'node:test';
 import * as THREE from 'three';
-import { code, hl, typing } from '../lib/beats.mjs';
+import { code, hl, tourCode, typing } from '../lib/beats.mjs';
 import { PATTERNS } from '../lib/hero/index.mjs';
 import { heroComposition, heroSource } from '../lib/hero/runtime.mjs';
 import { scan } from '../lib/hero/scan.mjs';
@@ -433,6 +433,59 @@ test('the editor texture is painted again only when a key lands or the caret fli
         flat.scene.draw(t);
         assert.equal(flat.texture().version, first, `at ${t}`);
     }
+});
+
+// ---------- sound and the way in
+
+test('a scan that types sounds its typing as tourCode does, and one that does not is silent', () => {
+    const typingOf = (sfx) => sfx.filter((s) => s[0] === 'typing');
+    const cut = { in: 'cut', out: 'none' };
+    const pan = { in: 'pan', out: 'none' };
+    // the same block, in a tour card: the same sounds, to the length rule
+    const block = { id: 'scan', dur: 12, file: TYPED.file, src: SRC, typed: TYPED.typed, t0: TYPED.t0, seconds: TYPED.seconds, cap: TYPED.cap };
+    for (const edges of [cut, pan]) {
+        const mine = typingOf(heroComposition(scan, { ...TYPED, dur: 12, edges }, ctx).sfx);
+        const tour = typingOf(tourCode({ ...block, edges }).sfx);
+        assert.ok(mine.length > 1);
+        assert.deepEqual(mine, tour, JSON.stringify(edges));
+    }
+    // the first chunk at t0 (after the pan's 1.05 s when it is entered by one), the last as long as what is left of the typing
+    const [first, ...rest] = typingOf(heroComposition(scan, { ...TYPED, dur: 12, edges: cut }, ctx).sfx);
+    assert.deepEqual(first, ['typing', 1.4, 0.32, 1.5]);
+    assert.equal(typingOf(heroComposition(scan, { ...TYPED, dur: 12, edges: pan }, ctx).sfx)[0][1], 1.4 + PAN.dur);
+    const end = typing(SRC, 16, 1.4, 3).end;
+    const last = rest.at(-1);
+    near(last[1] + last[3], end);
+    // the hook gives them in the scene's own time; no typing, no sound
+    assert.equal(scan.sfx(SPEC, C).length, 0);
+    assert.deepEqual(heroComposition(scan, { ...SPEC, edges: cut }, ctx).sfx, []);
+    assert.equal(scan.sfx(TYPED, C)[0].name, 'typing');
+});
+
+test('entered by a pan, the card is there from the first frame; otherwise it fades in as the draft has it', () => {
+    const opacity = pure('opacityAt');
+    const panned = scan.data({ ...SPEC, edges: { in: 'pan', out: 'none' } }, ctx);
+    for (const t of [0, 0.02, 0.3, 1, 5]) assert.equal(opacity(t, panned, C), 1, `a pan brings the card in, at ${t}`);
+    for (const edges of [undefined, { in: 'none', out: 'none' }, { in: 'cut', out: 'pan' }, { in: 'handover', out: 'none' }]) {
+        const data = scan.data({ ...SPEC, edges }, ctx);
+        // the draft: from nothing at 0.05 s, in 0.5 s
+        assert.equal(opacity(0, data, C), 0, JSON.stringify(edges));
+        assert.equal(opacity(0.05, data, C), 0);
+        near(opacity(0.3, data, C), 0.5);
+        near(opacity(0.55, data, C), 1);
+    }
+    assert.equal(opacity(0, still, C), 0);
+});
+
+test('the scene draws the card at that opacity', async () => {
+    const panned = await stand(scan.data({ ...SPEC, edges: { in: 'pan', out: 'none' } }, ctx));
+    panned.scene.draw(0);
+    assert.equal(panned.plane().material.uniforms.uOpacity.value, 1);
+    // the shadow comes with it
+    assert.equal(panned.renders.at(-1).scene.children[0].children[0].material.uniforms.uOpacity.value, 1);
+    const cut = await stand(still);
+    cut.scene.draw(0);
+    assert.equal(cut.plane().material.uniforms.uOpacity.value, 0);
 });
 
 // ---------- in a film

@@ -18,6 +18,7 @@ import { caption, composition } from '../timeline.mjs';
  *     shots(spec): string[] the shots the pattern needs, 'build/name' each, lifted with the "shot" step (shots.mjs)
  *     data(spec, ctx): object   the scene's data, JSON, from the film's spec; ctx.shot(ref) is { url, file, ... } of a shot
  *     camera?: Function     (t, data, consts) => { cx, cy, z }
+ *     sfx?: Function        (spec, consts) => { name, at, volume, dur? }[]: the scene's own sounds
  *   }
  * `pure` and `scene` are written into the page as their source (`String(fn)`), so each is a named `function` declaration that
  * uses nothing but its arguments, `THREE`, `Math` and the other `pure` functions. `draw(t)` is a pure function of the scene's
@@ -27,6 +28,12 @@ import { caption, composition } from '../timeline.mjs';
  * A pattern whose camera moves has `camera`: the same function in the page (the scene places its view by it) and in the build,
  * which hands it to the film's ground so the clouds follow. `t` is the scene's own time, in seconds after it stands; the
  * result is the stage's centre in px, and its zoom. Keep z >= 1: below 1 the clouds' wrap seam shows as a sliver.
+ *
+ * A pattern with sounds of its own (typing, say) has `sfx`: the sounds as `{ name, at, volume, dur? }`, `name` a file of the
+ * film's sound effects, `at` in the scene's own time (seconds after it stands, like every time of a scene's spec) and `dur` how
+ * long it plays, as the `s.add(name, at, volume, dur)` of the beats take them. The hook is asked after `data`, with the scene's
+ * spec (its `edges` too) and the pattern's consts; the runtime lays the sounds on the scene's own timeline, so a pan in shifts
+ * them like it shifts every other scene's. A pattern without `sfx` brings no sounds of its own (the pans' whoosh is the runtime's).
  */
 
 /**
@@ -110,17 +117,35 @@ export function heroModule(pattern, cfg) {
     ].join('\n');
 }
 
+// The sounds a pattern's `sfx` gives for a scene, checked: each has a file name, a time of the scene's own (0 or more), a volume
+// and, if it has one, a length above 0. A pattern without the hook gives none.
+function soundsOf(pattern, spec) {
+    if (!pattern.sfx) return [];
+    const sounds = pattern.sfx(spec, pattern.consts);
+    const bad = (why) => new Error(`scene '${spec.id}': pattern '${pattern.name}' sfx must give [{ name, at, volume, dur? }]: ${why}`);
+    if (!Array.isArray(sounds)) throw bad(`got ${typeof sounds}`);
+    for (const sound of sounds) {
+        if (typeof sound?.name !== 'string' || !sound.name) throw bad('a sound has no name');
+        if (!Number.isFinite(sound.at) || sound.at < 0) throw bad(`'${sound.name}' needs at, its time in the scene's own time (0 or more)`);
+        if (!Number.isFinite(sound.volume) || sound.volume < 0) throw bad(`'${sound.name}' needs volume`);
+        if (sound.dur !== undefined && !(Number.isFinite(sound.dur) && sound.dur > 0)) throw bad(`'${sound.name}': dur must be above 0`);
+    }
+    return sounds;
+}
+
 /**
  * A hero scene: a canvas of the stage's size in the element that carries the scene through its pans, the caption from 0.3 s
  * after the scene stands, and the module that draws. spec: { id, dur, cap, edges?, ...the pattern's own }; ctx is what the
- * pattern's `data` gets. Returns { html, sfx, camera }: `camera(t)` is the pattern's camera for the film's ground (undefined
- * for a pattern whose camera rests), asked with the scene's own time.
+ * pattern's `data` gets. Returns { html, sfx, camera }: `sfx` is the scene's sounds ([file, at, volume, dur?][] in the scene's
+ * time from its start: the pattern's own (`sfx`) and the pan's whoosh), `camera(t)` is the pattern's camera for the film's ground
+ * (undefined for a pattern whose camera rests), asked with the scene's own time.
  */
 export function heroComposition(pattern, spec, ctx) {
     const { id, dur, cap, edges = STILL } = spec;
     if (typeof cap !== 'string' || !cap) throw new Error(`scene '${id}': a hero scene needs a cap, its caption`);
     const { tl, s, own } = stage(edges, dur);
     const data = pattern.data(spec, ctx);
+    for (const sound of soundsOf(pattern, spec)) s.add(sound.name, sound.at, sound.volume, sound.dur);
     const style = '.h-gl{position:absolute;left:0;top:0;width:1920px;height:1080px}';
     const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <canvas id="${id}-gl" width="1920" height="1080" class="h-gl" role="img" aria-label="${esc(cap.replaceAll('**', ''))}"></canvas>

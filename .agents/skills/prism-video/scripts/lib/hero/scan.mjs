@@ -12,7 +12,9 @@
 //   window      the shot of the styleguide the card turns into, and lands on
 //   dur         long enough for the card to land (4.9 s after the scene stands, plus what typing adds); what is left it holds
 // The timings are the draft's: the card flies in 0.05 to 1.45 s, the sheet sweeps 1.45 to 4.05 s, the card lands 2.1 to 4.9 s.
-// Typing is a prelude: the sweep and the landing start 0.6 s after the last key instead of at 1.45 s.
+// Typing is a prelude: the sweep and the landing start 0.6 s after the last key instead of at 1.45 s. It sounds as the tour's
+// code card's typing does. A scan that a pan brings in (`edges.in === 'pan'`) has its card from the first frame, where one that
+// is cut or handed in fades it in from nothing, as the draft does.
 //
 // The ground is the film's: the card is drawn on the transparent canvas, with no glow or fill of its own. A camera for the
 // ground (`scanCamera`, which the view is placed by) leans after the card while it flies and is at rest when it has landed
@@ -179,6 +181,14 @@ function landing(t, data, consts) {
 /** How far the card has come out of the depth into the tilted pose, 0 to 1. */
 function arriving(t, consts) {
     return expoOut(seg(t, consts.ARRIVE.at, consts.ARRIVE.dur));
+}
+
+/**
+ * The card's opacity: out of nothing from 0.05 s on, in 0.5 s, as the draft has it. A card that a pan brings in (`data.panned`)
+ * is there from the first frame: the pan carries it in, and an empty canvas would arrive instead.
+ */
+function opacityAt(t, data, consts) {
+    return data.panned ? 1 : seg(t, consts.FADE.at, consts.FADE.dur);
 }
 
 /** The sheet's edge in the card's uv (x), from just left of the card to just right of it. */
@@ -435,7 +445,7 @@ async function scanScene(THREE, canvas, data, consts) {
             card.position.set(place.card.x, place.card.y, place.card.z);
             card.rotation.set(place.card.rx, place.card.ry, place.card.rz);
             const land = landing(t, data, consts);
-            const opacity = seg(t, consts.FADE.at, consts.FADE.dur);
+            const opacity = opacityAt(t, data, consts);
             const edge = sheetEdge(t, data, consts);
             const glow = glowAt(edge);
             U.uOpacity.value = opacity;
@@ -503,7 +513,7 @@ function sceneData(spec, ctx) {
     const own = spec.dur - standsAt(spec.edges);
     const n2 = (n) => Math.round(n * 100) / 100;
     if (own + 1e-6 < lands) refuse(`the card lands ${n2(lands)} s after the scene stands, but it has ${n2(own)} s of its own: lengthen dur`);
-    return { file, src, typed, window: url, type, shift, block: blockOf(src) };
+    return { file, src, typed, window: url, type, shift, block: blockOf(src), panned: spec.edges?.in === 'pan' };
 }
 
 export const scan = {
@@ -554,6 +564,7 @@ export const scan = {
         sweepX,
         landing,
         arriving,
+        opacityAt,
         sheetEdge,
         glowAt,
         cardPose,
@@ -569,5 +580,7 @@ export const scan = {
     scene: scanScene,
     shots: (spec) => [windowOf(spec)],
     data: sceneData,
-    camera: scanCamera
+    camera: scanCamera,
+    // the typing sounds like the tour's code card's (beats.mjs `typing`), from the first key to the last
+    sfx: (spec) => (spec.typed ? typing(spec.src, spec.typed, spec.t0, spec.seconds).sounds : [])
 };

@@ -261,6 +261,11 @@ test('typing schedules a block key by key, each line without its indentation', (
     assert.equal(t.tAt(0), 1.4);
     assert.equal(t.tAt(15), 2.4);
     assert.equal(t.end, 1.4 + 2);
+    // its sound: a chunk every 1.5 s of the typing, the last one as long as what is left
+    assert.equal(t.sounds.length, 2);
+    assert.deepEqual(t.sounds[0], { name: 'typing', at: 1.4, volume: 0.32, dur: 1.5 });
+    assert.equal(t.sounds[1].at, 1.4 + 1.5);
+    assert.ok(Math.abs(t.sounds[1].dur - 0.5) < 1e-9);
 });
 
 test('tourCode opens each line when typing() says its first key lands', () => {

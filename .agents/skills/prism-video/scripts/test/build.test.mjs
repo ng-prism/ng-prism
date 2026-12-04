@@ -50,7 +50,7 @@ function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}'
         liftDir: (b) => join(dir, 'lift', b),
         voiceDir: join(dir, 'voice'),
         musicDir: join(dir, 'music'),
-        patterns: { dummy }
+        patterns: { dummy: hero?.sounds ? { ...dummy, sfx: () => hero.sounds } : dummy }
     }).files;
     return { dir, out, files, index: readFileSync(join(out, 'index.html'), 'utf8') };
 }
@@ -189,6 +189,16 @@ test('a hero is a scene like any other: a host in the index, its sounds and its 
     assert.match(readFileSync(join(out, 'compositions/hero.html'), 'utf8'), /"x":1800/);
     // the pan out between hero and end card carries one whoosh, at the hero's pan out (10.55 + 8 - 1.05)
     assert.match(index, /id="sfx\d+" class="clip" src="assets\/sfx\/whoosh\.mp3" data-start="17\.5"/);
+});
+
+test('the sounds of a hero reach the film in film time, with their file', () => {
+    // the hero starts at 10.55 and stands 1.05 s later (a pan in): a sound at its own 1 s is at 12.6 in the film
+    const { index, out } = fixture({ hero: { sounds: [{ name: 'typing', at: 1, volume: 0.32, dur: 1.5 }] } });
+    assert.match(index, /id="sfx\d+" class="clip" src="assets\/sfx\/typing\.mp3" data-start="12\.6" data-duration="1\.5" data-volume="0\.32"/);
+    assert.ok(existsSync(join(out, 'assets/sfx/typing.mp3')));
+    // a hero without sounds of its own adds none (the title types too: count against the film without the hero's sound)
+    const typings = (html) => html.match(/assets\/sfx\/typing\.mp3" data-start/g).length;
+    assert.equal(typings(index), typings(fixture({ hero: {} }).index) + 1);
 });
 
 test('a missing shot stops the build, naming the scene and the shot', () => {

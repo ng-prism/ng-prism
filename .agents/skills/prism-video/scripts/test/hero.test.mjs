@@ -59,6 +59,54 @@ test('a hero scene is a canvas in the scene that travels, with a caption and no 
     );
 });
 
+test('a pattern without sfx adds no sound but the pans\u2019', () => {
+    assert.equal(dummy.sfx, undefined);
+    assert.deepEqual(heroComposition(dummy, { ...SPEC, edges: { in: 'cut', out: 'none' } }, ctx).sfx, []);
+    assert.deepEqual(
+        heroComposition(dummy, { ...SPEC, edges: PANNED }, ctx).sfx.map((s) => s[0]),
+        ['whoosh']
+    );
+});
+
+test('the sounds a pattern gives are the scene\u2019s own, timed from when it stands like every other scene\u2019s', () => {
+    const asked = [];
+    const sounding = {
+        ...dummy,
+        sfx: (spec, consts) => (
+            asked.push([spec.id, consts]),
+            [
+                { name: 'typing', at: 1, volume: 0.32, dur: 1.5 },
+                { name: 'click', at: 2.5, volume: 0.6 }
+            ]
+        )
+    };
+    // entered by a cut: its own time starts with the scene
+    const cut = heroComposition(sounding, { ...SPEC, edges: { in: 'cut', out: 'none' } }, ctx);
+    assert.deepEqual(cut.sfx, [
+        ['typing', 1, 0.32, 1.5],
+        ['click', 2.5, 0.6]
+    ]);
+    // entered by a pan: after the 1.05 s of the pan, as the beats' sounds are; the pan out's whoosh comes after them
+    const pan = heroComposition(sounding, { ...SPEC, edges: PANNED }, ctx);
+    assert.deepEqual(pan.sfx, [
+        ['typing', 2.05, 0.32, 1.5],
+        ['click', 3.55, 0.6],
+        ['whoosh', 6.95, 0.4]
+    ]);
+    // it is asked with the scene's spec and the pattern's consts
+    assert.deepEqual(asked[0], ['hero', dummy.consts]);
+});
+
+test('a pattern\u2019s sound without a name, a time or a volume is refused with the scene named', () => {
+    const refuse = (give) => assert.throws(() => heroComposition({ ...dummy, sfx: () => give }, { ...SPEC, edges: PANNED }, ctx), /scene 'hero': pattern 'dummy' sfx/);
+    refuse([{ at: 1, volume: 0.3 }]);
+    refuse([{ name: 'typing', volume: 0.3 }]);
+    refuse([{ name: 'typing', at: -1, volume: 0.3 }]);
+    refuse([{ name: 'typing', at: 1 }]);
+    refuse([{ name: 'typing', at: 1, volume: 0.3, dur: 0 }]);
+    refuse('typing');
+});
+
 test('script data cannot close the tag', () => {
     assert.doesNotMatch(scriptJson({ a: '</script>' }), /<\//);
     assert.deepEqual(JSON.parse(scriptJson({ a: '</script><!--' })), { a: '</script><!--' });

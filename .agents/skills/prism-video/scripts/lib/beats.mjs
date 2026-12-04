@@ -265,7 +265,9 @@ ${cursorHtml(id)}
  * How a block of `src` types itself: its first `lines` lines, each without its indentation (that stands from the start),
  * key by key from `t0` over `seconds`, a line break being a key like any other. Returns { typed: the lines as typed,
  * starts: the index of each line's first key, N: the keys in all, cps: keys a second, tAt(k): when key k lands (so
- * key 1 lands at t0 + 1/cps), end: when the last one does }. The tour's code card and the hero scene `scan` type at this pace.
+ * key 1 lands at t0 + 1/cps), end: when the last one does, sounds: its typing sound as { name, at, volume, dur }[] in the
+ * time `t0` is in, a chunk every 1.5 s, the last as long as what is left }. The tour's code card and the hero scene `scan`
+ * type at this pace and sound alike.
  */
 export function typing(src, lines, t0, seconds) {
     const typed = src.slice(0, lines).map((l) => l.trimStart());
@@ -278,7 +280,10 @@ export function typing(src, lines, t0, seconds) {
         return a;
     });
     const tAt = (k) => t0 + k / cps;
-    return { typed, starts, N, cps, tAt, end: tAt(N) };
+    const end = tAt(N);
+    const sounds = [];
+    for (let t = t0; t < end; t += 1.5) sounds.push({ name: 'typing', at: t, volume: 0.32, dur: Math.min(1.5, end - t) });
+    return { typed, starts, N, cps, tAt, end, sounds };
 }
 
 /**
@@ -294,7 +299,7 @@ export function tourCode(spec) {
         cw = CW(19);
     const { tl, s, own } = stage(edges, dur);
     const ind = (l) => l.length - l.trimStart().length;
-    const { typed, starts, cps, tAt, end: TEND } = typing(src, TYPED, T0, seconds);
+    const { typed, starts, cps, tAt, end: TEND, sounds } = typing(src, TYPED, T0, seconds);
     const SCAN = own - 3;
     const CARD_W = 880;
     const CARD_H = 22 + 19 + 14 + src.length * LH + 26;
@@ -367,7 +372,7 @@ export function tourCode(spec) {
     }
     // its own exit has its own caption fade; a pan out carries the caption away like any other scene's
     travel(tl, s, `#${id}-enter`, id, dur, edges, { caption: edges.out === 'pan' });
-    for (let t = T0; t < TEND; t += 1.5) s.add('typing', t, 0.32, Math.min(1.5, TEND - t));
+    for (const k of sounds) s.add(k.name, k.at, k.volume, k.dur);
     s.add('whoosh-short', SCAN, 0.25);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }
