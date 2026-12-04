@@ -5,6 +5,7 @@ import { end } from '../lib/cards.mjs';
 import { kinetic, slash, split } from '../lib/interstitials.mjs';
 import { BASE, esc, n2 } from '../lib/look.mjs';
 import { edges as waysOf } from '../lib/space.mjs';
+import { phoneWindow, rulePx } from './fixtures/phone.mjs';
 
 const ctx = { state: (ref, wid) => `<div class="ngv"><span id="${wid}-x">${ref}</span></div>` };
 const hasSfx = (sfx, want) => sfx.some((s) => s[0] === want[0] && s[1] === want[1] && s[2] === want[2]);
@@ -147,20 +148,7 @@ test('a camera drift ends with the scene, not a pan in later', () => {
 });
 
 // ---------- a beat on a phone
-// the first rule of `sel` in the composition's CSS, as its px values: '.win' -> { top: 48, width: 390, ... }
-const rulePx = (html, sel) => {
-    const body = new RegExp(`${sel.replaceAll('.', '\\.')}\\{([^}]*)\\}`).exec(html)?.[1];
-    assert.ok(body, `no rule ${sel}`);
-    return Object.fromEntries([...body.matchAll(/(?:^|;)\s*([a-z-]+):(-?[\d.]+)(?:px)?(?=;|$)/g)].map(([, name, n]) => [name, Number(n)]));
-};
 const onPhone = (more) => beat({ in: 'none', out: 'none' }, { wins: [['phone/ph-btn']], device: 'phone', ...more });
-// where the phone's window stands on the stage: the frame's corner, the screen inside it, the window inside that
-const phoneWindow = (html) => {
-    const dev = rulePx(html, '.dev');
-    const screen = rulePx(html, '.dev-screen');
-    const win = rulePx(html, '.win');
-    return { x: dev.left + screen.left + win.left, y: dev.top + screen.top + win.top, w: win.width, h: win.height, frame: dev };
-};
 // a scene's timeline script, which is what the camera, the cursor and the pans are made of
 const scriptOf = (html) => /const tl = gsap\.timeline[^\n]*\n([\s\S]*?)window\.__timelines/.exec(html)[1];
 
