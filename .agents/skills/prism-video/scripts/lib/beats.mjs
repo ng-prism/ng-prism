@@ -95,8 +95,9 @@ const cursorHtml = (id, touch = false) =>
  * `device: 'phone'` shows the windows in a phone in the middle of the stage instead of the desktop window: each is a page lifted
  * at 390 x 844 with `touch: true` (lift-phone.json), from a build of its own with a scope of its own in the film's `builds`
  * (`phone: { scope: 'ngm', css: 'ui-phone.css' }`), which `wins` names ('phone/ph-btn'). Camera keys, cursor, clicks, highlights
- * and the pans stay in stage px as on a desktop; a mark measured in the phone's window is offset by `PHONE` (look.mjs). A finger,
- * a disc, takes the cursor's place, and a phone has no `scan`.
+ * and the pans stay in stage px as on a desktop: measure.mjs lays a phone beat's states into this phone window (it finds them by
+ * the scene's `device`) and returns its marks in stage px, so `box()` and `mid()` need no offset. A finger, a disc, takes the
+ * cursor's place, and a phone has no `scan`.
  * The film's ground is not the scene's: it is one layer under every scene (ground.mjs), which follows `cam` too.
  */
 export function app(spec, ctx) {

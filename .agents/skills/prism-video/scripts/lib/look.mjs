@@ -27,9 +27,9 @@ const BAR = 48;
 const PAGE = { w: 390, h: 844 };
 const BODY = { w: PAGE.w + 2 * BEZEL, h: BAR + PAGE.h + 2 * BEZEL };
 const AT = { x: 960 - BODY.w / 2, y: 540 - BODY.h / 2 };
-/** Where the phone's window (the lifted page) stands on the stage, in stage px: what a mark measured inside it is offset by. */
-export const PHONE = { x: AT.x + BEZEL, y: AT.y + BEZEL + BAR, ...PAGE };
-// the window stands in the screen, under the status bar; the screen's corners cut it
+// The constants above are the one source of the phone's geometry: the body's CSS and the window's are derived from them, and so are
+// the stage px that measure.mjs returns for a mark in the phone's window, which it lays out with these very rules. A beat on a phone
+// takes those numbers as they are: no offset to add. The window stands in the screen, under the status bar; the screen's corners cut it.
 const PHONE_WINDOW = `position:absolute;top:${BAR}px;left:0;width:${PAGE.w}px;height:${PAGE.h}px;overflow:hidden`;
 
 // The CSS every scene shares. `place` is what differs between devices: where the lifted window stands and how it is cut (the
