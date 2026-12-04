@@ -17,8 +17,10 @@ const PANNED = { in: 'pan', out: 'pan' };
 // the module script of a composition
 const moduleOf = (html) => html.match(/<script type="module">([\s\S]*?)<\/script>/)?.[1] ?? '';
 
-test('no pattern is registered until a pattern brings its own', () => {
-    assert.deepEqual(PATTERNS, {});
+test('no test fixture leaks into the registry', () => {
+    assert.equal(PATTERNS.dummy, undefined);
+    // a pattern is registered under its own name, which is the kind of the scenes that use it
+    for (const [name, pattern] of Object.entries(PATTERNS)) assert.equal(pattern.name, name);
 });
 
 test('local time is clamped to the clip', () => {

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { app, code, sceneCtx, stage, tourCode } from '../lib/beats.mjs';
+import { app, code, sceneCtx, stage, tourCode, typing } from '../lib/beats.mjs';
 import { end } from '../lib/cards.mjs';
 import { kinetic, slash, split } from '../lib/interstitials.mjs';
-import { esc } from '../lib/look.mjs';
+import { esc, n2 } from '../lib/look.mjs';
 import { edges as waysOf } from '../lib/space.mjs';
 
 const ctx = { state: (ref, wid) => `<div class="ngv"><span id="${wid}-x">${ref}</span></div>` };
@@ -250,6 +250,28 @@ const tour = (edges) =>
         cap: 'Annotate **it.**',
         edges
     });
+
+test('typing schedules a block key by key, each line without its indentation', () => {
+    const t = typing(['@Showcase({', "    title: 'Button'", '})', 'class A {}'], 3, 1.4, 2);
+    assert.deepEqual(t.typed, ['@Showcase({', "title: 'Button'", '})']);
+    // 11 + 15 + 2 characters and the two line breaks, which are keys too
+    assert.equal(t.N, 30);
+    assert.deepEqual(t.starts, [0, 12, 28]);
+    assert.equal(t.cps, 15);
+    assert.equal(t.tAt(0), 1.4);
+    assert.equal(t.tAt(15), 2.4);
+    assert.equal(t.end, 1.4 + 2);
+});
+
+test('tourCode opens each line when typing() says its first key lands', () => {
+    const src = ['@Showcase({', "    title: 'Button'", '})'];
+    const sched = typing(src, 3, 1.4, 2);
+    const { html } = tour(undefined);
+    sched.typed.forEach((l, i) => {
+        const [tween] = tweens(html, `#t-i${i}`);
+        assert.match(tween, new RegExp(`"duration":${n2(l.length / sched.cps)},"ease":"steps\\(${l.length}\\)"\\}, ${n2(sched.tAt(sched.starts[i]))}\\);$`), `line ${i}`);
+    });
+});
 
 test('tourCode keeps its flash and its own exit without pans', () => {
     for (const edges of [undefined, { in: 'cut', out: 'cut' }, { in: 'none', out: 'none' }]) {

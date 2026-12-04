@@ -161,7 +161,7 @@ ${cursorHtml(id)}
 
 // ---------- code
 // strings green, keys cyan, decorators pink
-const hl = (line) =>
+export const hl = (line) =>
     line
         .split(/('[^']*')/)
         .map((p, i) =>
@@ -262,6 +262,26 @@ ${cursorHtml(id)}
 }
 
 /**
+ * How a block of `src` types itself: its first `lines` lines, each without its indentation (that stands from the start),
+ * key by key from `t0` over `seconds`, a line break being a key like any other. Returns { typed: the lines as typed,
+ * starts: the index of each line's first key, N: the keys in all, cps: keys a second, tAt(k): when key k lands (so
+ * key 1 lands at t0 + 1/cps), end: when the last one does }. The tour's code card and the hero scene `scan` type at this pace.
+ */
+export function typing(src, lines, t0, seconds) {
+    const typed = src.slice(0, lines).map((l) => l.trimStart());
+    const N = typed.join('\n').length;
+    const cps = N / seconds;
+    let s0 = 0;
+    const starts = typed.map((l) => {
+        const a = s0;
+        s0 += l.length + 1;
+        return a;
+    });
+    const tAt = (k) => t0 + k / cps;
+    return { typed, starts, N, cps, tAt, end: tAt(N) };
+}
+
+/**
  * The tour's opening card: a 3D card in the middle types a whole block above the code it annotates, the block stays
  * marked, a scan line runs over the card as the scanner will. Cut in (or first) it comes out of a flash; cut out (or
  * last) it ends in a blur and a scale; a pan carries it in and out instead, glow and card together.
@@ -274,17 +294,7 @@ export function tourCode(spec) {
         cw = CW(19);
     const { tl, s, own } = stage(edges, dur);
     const ind = (l) => l.length - l.trimStart().length;
-    const typed = src.slice(0, TYPED).map((l) => l.trimStart());
-    const N = typed.join('\n').length;
-    const cps = N / seconds;
-    let s0 = 0;
-    const starts = typed.map((l) => {
-        const a = s0;
-        s0 += l.length + 1;
-        return a;
-    });
-    const tAt = (k) => T0 + k / cps;
-    const TEND = tAt(N);
+    const { typed, starts, cps, tAt, end: TEND } = typing(src, TYPED, T0, seconds);
     const SCAN = own - 3;
     const CARD_W = 880;
     const CARD_H = 22 + 19 + 14 + src.length * LH + 26;
