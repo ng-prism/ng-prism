@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseScale, parseShot } from './lib/hero/shots.mjs';
+import { wrapLifted } from './lib/lift-wrap.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const require = createRequire(resolve(ROOT, 'package.json'));
 const { chromium } = require('playwright');
@@ -296,9 +297,17 @@ async function capture(name, marks) {
         }
 
         const de = document.documentElement;
-        const wrap = `<div class="ngp" data-prism-theme="${de.dataset.prismTheme || ''}" data-theme="${de.dataset.theme || ''}" style="${(de.getAttribute('style') || '').replace(/"/g, "'")}"><div class="ngp-body ${document.body.className}">${clone.innerHTML}</div></div>`;
-        return { css, html: wrap, removed, urlMap, missing: Object.keys(markIds).filter((k) => k.startsWith('missing:')) };
+        // what <html> and <body> carry; lib/lift-wrap.mjs puts the wrapper together (a Node module cannot be imported in here)
+        const root = {
+            prismTheme: de.dataset.prismTheme || '',
+            theme: de.dataset.theme || '',
+            mobile: de.hasAttribute('data-prism-mobile'),
+            style: de.getAttribute('style') || '',
+            bodyClass: document.body.className
+        };
+        return { css, inner: clone.innerHTML, root, removed, urlMap, missing: Object.keys(markIds).filter((k) => k.startsWith('missing:')) };
     }, marks);
+    res.html = wrapLifted(res.root, res.inner);
     for (let t of res.css) {
         for (const [u, d] of Object.entries(res.urlMap)) if (d) t = t.split(u).join(d);
         if (!cssSeen.has(t)) {
