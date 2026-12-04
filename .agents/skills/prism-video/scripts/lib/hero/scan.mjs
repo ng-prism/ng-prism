@@ -22,9 +22,8 @@
 /* global document -- the scene paints the editor card on a canvas of the page */
 import { typing } from '../beats.mjs';
 import { standsAt } from '../space.mjs';
+import { BOX, CSS_SHADOW, H, LANDED, PLAIN_VERT, W, clamp01, lerp, p2InOut, p3InOut, seg } from './window.mjs';
 
-const W = 1440;
-const H = 900;
 const FOV = 30;
 // the distance at which the stage's 1080 px are the picture's height: a plane there is drawn 1:1
 const D = 540 / Math.tan(((FOV / 2) * Math.PI) / 180);
@@ -48,17 +47,6 @@ const SPEC = `
       x = clamp(x, 0.0, 1.0) * 3.0;
       return x < 1.0 ? mix(c0, c1, x) : x < 2.0 ? mix(c1, c2, x - 1.0) : mix(c2, c3, x - 2.0);
     }`;
-const BOX = 'float box(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }';
-// The app window's shadow, `box-shadow: 0 40px 120px rgb(0 0 0 / 55%)`, at `p` (px from the window's centre, y up): a gaussian of
-// sigma 60 around the window's rectangle, 40 px lower, which for a rectangle is a product of two cumulative normals (a logistic
-// stands in for each).
-const CSS_SHADOW = `
-    float phi(float x) { return 1.0 / (1.0 + exp(-1.702 * x)); }
-    float cssShadow(vec2 p) {
-      p.y += 40.0;
-      return 0.55 * (phi((p.x + ${W / 2}.0) / 60.0) - phi((p.x - ${W / 2}.0) / 60.0)) * (phi((p.y + ${H / 2}.0) / 60.0) - phi((p.y - ${H / 2}.0) / 60.0));
-    }`;
-const PLAIN_VERT = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 
 // The card's plane reaches MARGIN px past the window (the landed card's ring lies there), so its uv is worked out from the
 // vertex: 0 to 1 across the window, as the draft's plane had it.
@@ -84,6 +72,7 @@ const FRAG = `
     ${SPEC}
     ${BOX}
     ${CSS_SHADOW}
+    ${LANDED}
     void main() {
       float e = vUv.x - uEdge;
       float k = smoothstep(-0.0025, 0.0025, e);
@@ -102,14 +91,9 @@ const FRAG = `
       col += spec(0.1 - e * 5.0) * trail * 0.16;
       vec2 p = (vUv - 0.5) * uSize;
       float d = box(p, uSize * 0.5, uRadius);
-      float aa = mix(0.8, 0.5, uLand);
-      float a = 1.0 - smoothstep(-aa, aa, d);
-      vec3 white = vec3(0.945, 0.96, 0.976);
-      col = mix(col, white, (1.0 - smoothstep(0.0, 1.4, abs(d + 1.0))) * 0.12 * (1.0 - uLand));
-      float ring = (1.0 - smoothstep(0.5, 1.5, d)) * 0.1 * uLand;
-      vec3 ringCol = white * (1.0 - cssShadow(p) * uLand);
-      float alpha = a + ring * (1.0 - a);
-      gl_FragColor = vec4((col * a + ringCol * ring * (1.0 - a)) / max(alpha, 0.0001), alpha * uOpacity);
+      col = mix(col, windowWhite, (1.0 - smoothstep(0.0, 1.4, abs(d + 1.0))) * 0.12 * (1.0 - uLand));
+      vec4 edge = landedEdge(col, d, p, windowHalf, uLand);
+      gl_FragColor = vec4(edge.rgb, edge.a * uOpacity);
     }`;
 
 // the sheet of light itself, standing on the card: brightest where it touches it, gone a short way off
@@ -136,33 +120,13 @@ const SHADOW_FRAG = `
     void main() {
       vec2 p = (vUv - 0.5) * uSize;
       float soft = 0.55 * (1.0 - smoothstep(-60.0, 120.0, box(p - vec2(0.0, -40.0), vec2(${W / 2}.0, ${H / 2}.0), 12.0)));
-      gl_FragColor = vec4(0.0, 0.0, 0.0, mix(soft, cssShadow(p), uLand) * uOpacity);
+      gl_FragColor = vec4(0.0, 0.0, 0.0, mix(soft, cssShadow(p, windowHalf), uLand) * uOpacity);
     }`;
 
 // ---------- the pure parts: the tests run these, and the page runs their source
 
-function clamp01(x) {
-    return Math.min(1, Math.max(0, x));
-}
-
-function seg(t, from, dur) {
-    return clamp01((t - from) / dur);
-}
-
-function lerp(a, b, k) {
-    return a + (b - a) * k;
-}
-
 function expoOut(x) {
     return x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
-}
-
-function p2InOut(x) {
-    return x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-}
-
-function p3InOut(x) {
-    return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 }
 
 /**
