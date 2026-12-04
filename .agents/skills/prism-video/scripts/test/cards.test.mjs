@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { gsap } from 'gsap';
-import { FROM, HULLS, TITLE_LOCKUP, end, title } from '../lib/cards.mjs';
+import { FROM, HULLS, TITLE_CUES, TITLE_LOCKUP, end, title } from '../lib/cards.mjs';
 import { n2 } from '../lib/look.mjs';
 
 const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
@@ -176,6 +176,12 @@ test("the title's shards fly in one after another while the mark turns in with t
     assert.equal(shineOf(html, 'title').at, 2.35);
     assert.equal(tweens(html, '#title-rule')[0].at, 2.9);
     assert.equal(tweens(html, '#title-line .w')[0].at, 3.05);
+});
+
+test("the sound is timed to the picture's cues: the first shard and the name", () => {
+    const { html } = t('22.8');
+    assert.equal(TITLE_CUES.shards, flight(html, 'title', 0).at);
+    assert.equal(TITLE_CUES.name, tweens(html, '#title-word .l-ch')[0].at);
 });
 
 test("the end card's shards come in quickly, its shine and command half a second earlier than before", () => {

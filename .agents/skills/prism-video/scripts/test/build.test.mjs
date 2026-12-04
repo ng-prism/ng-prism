@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { build, remoteRefs } from '../build.mjs';
+import { TITLE_CUES } from '../lib/cards.mjs';
+import { n2 } from '../lib/look.mjs';
 
 const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
 
@@ -68,6 +70,18 @@ test('no music without music', () => {
     assert.doesNotMatch(index, /data-timeline-role="music"/);
     assert.ok(!existsSync(join(out, 'assets/music')));
     assert.match(fixture({ music: { file: 'track.mp3', from: 15.485 } }).index, /data-timeline-role="music"[^>]*/);
+});
+
+test("the music's beat lands as the first shard starts to fly", () => {
+    const { index } = fixture({ music: { file: 'track.mp3', from: 15.485 } });
+    const clip = index.match(/<audio id="music"[^>]*>/)[0];
+    const at = Number(clip.match(/data-start="([\d.]+)"/)[1]);
+    // the beat is the track's `from`; the music starts 0.02 s ahead of the moment it should land, as it always did
+    assert.equal(n2(at + 0.02), TITLE_CUES.shards);
+    assert.equal(Number(clip.match(/data-media-start="([\d.]+)"/)[1]), 15.485);
+    // a film that says where its music starts keeps that
+    const own = fixture({ music: { file: 'track.mp3', from: 15.485, at: 3 } }).index.match(/<audio id="music"[^>]*data-start="([\d.]+)"/);
+    assert.equal(Number(own[1]), 3);
 });
 
 test('hosts are laid out', () => {

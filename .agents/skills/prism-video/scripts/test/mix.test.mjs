@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { TITLE_CUES } from '../lib/cards.mjs';
+import { n2 } from '../lib/look.mjs';
 import { duck, layout } from '../lib/mix.mjs';
 import { srt } from '../lib/srt.mjs';
 import { cacheKey } from '../narrate.mjs';
@@ -198,9 +200,21 @@ test('a line still may not run past the end of a scene entered by a pan', () => 
     assert.doesNotThrow(() => layout(film('cut'), { logo: 3.42, a: 4.6 }));
 });
 
-test('the title gets the sonic logo', () => {
+test('the title gets the sonic logo, whispered as the name appears', () => {
     const { lines } = layout([{ id: 'title', kind: 'title', dur: 5.6, vo: vo(2.9, 'Your components.') }], { logo: 3.42, title: 2.44 });
-    assert.deepEqual(lines[0], { id: 'logo', start: 0.45, dur: 3.42, text: 'ng-prism' });
+    // 0.15 s after the name's first letter starts: the picture sets the time, not a number of its own
+    const at = n2(TITLE_CUES.name + 0.15);
+    assert.deepEqual(lines[0], { id: 'logo', start: at, dur: 3.42, text: 'ng-prism' });
+    assert.equal(at, 1.2);
+    // and a title that starts later carries it along
+    const later = layout(
+        [
+            { id: 'a', kind: 'app', dur: 5 },
+            { id: 'title', kind: 'title', dur: 5.6, from: 'cut' }
+        ],
+        { logo: 3.42 }
+    );
+    assert.equal(later.lines[0].start, n2(5 + at));
     assert.equal(lines[1].start, 2.9);
 });
 

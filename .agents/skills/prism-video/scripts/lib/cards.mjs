@@ -139,6 +139,9 @@ const shine = (tl, id, L, at) => tl.ft(`#${id}-all`, { '--sx': `${L.ML - BAND}px
 // The title's times in seconds: the shards (the mockup's), the mark's turn (`turn` is how long it lasts, the rest are
 // starts), the name, the shine, the hairline and the line.
 const TITLE = { shards: { at: 0.1, step: 0.12, dur: 1.7 }, turn: 2, name: 1.05, shine: 2.35, rule: 2.9, line: 3.05 };
+// The moments of the title's picture that its sound is timed to: the first shard starts to fly (the music's beat lands
+// there) and the name's first letter starts (the sonic logo is whispered just after). The film's mix reads them from here.
+export const TITLE_CUES = { shards: TITLE.shards.at, name: TITLE.name };
 // the end card's: the same shards, quicker, and its shine and command half a second earlier than they were with the flat mark
 const END = { shards: { at: 0.05, step: 0.08, dur: 0.6 }, name: 0.2, shine: 0.35, cmd: 0.85 };
 // the hairline's and the line's tweens (a slogan of up to LINE_WORDS words), which TITLE_LOCKUP waits for

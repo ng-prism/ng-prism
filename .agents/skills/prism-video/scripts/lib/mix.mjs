@@ -1,12 +1,14 @@
 // The film's timing: scenes one after the other (a camera pan lets two neighbours overlap), each voice line at its time
 // inside its scene, and the music ducked under the voice. The ElevenLabs lines sit at about -23.5 LUFS, the music is
 // mastered loud: the voice plays at 2.0 (+6 dB) and the bed stays about 12 dB under it while it speaks.
+import { TITLE_CUES } from './cards.mjs';
 import { n2 } from './look.mjs';
 import { FROM, PAN, edges, standsAt } from './space.mjs';
 
-// The sonic logo: whispered 0.45 s into the title; the whisper ends 1.4 s into its file, its hall later. The hall may
-// run under the title's line, so only the whisper counts against the scene.
-export const LOGO = { at: 0.45, spoken: 1.4 };
+// The sonic logo: whispered 0.15 s after the name's first letter starts in the title (the sound follows the picture);
+// the whisper ends 1.4 s into its file, its hall later. The hall may run under the title's line, so only the whisper
+// counts against the scene.
+export const LOGO = { at: n2(TITLE_CUES.name + 0.15), spoken: 1.4 };
 export const LEVELS = { intro: 0.5, bed: 0.3, under: 0.1, voice: 2.0 };
 // ids the film itself uses: the sonic logo's clip, the root composition, the music clip, the ground under every scene
 const RESERVED = new Set(['logo', 'main', 'music', 'ground']);

@@ -14,7 +14,7 @@ import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, code, sceneCtx, tourCode } from './lib/beats.mjs';
 import { kinetic, slash, split } from './lib/interstitials.mjs';
-import { end, title } from './lib/cards.mjs';
+import { TITLE_CUES, end, title } from './lib/cards.mjs';
 import { cameraPath, groundComposition } from './lib/ground.mjs';
 import { FONTS, n2 } from './lib/look.mjs';
 import { LEVELS, duck, layout } from './lib/mix.mjs';
@@ -22,8 +22,9 @@ import { ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
 import { loadCss, loadState, missingCss } from './lib/states.mjs';
 
 const SFX = join(ROOT, 'node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx');
-// The music comes in on a beat at the title's impact (0.6 s): `from` is that beat's time in the track.
-const MUSIC_AT = 0.58;
+// The music comes in on a beat as the title's first shard starts to fly: `from` is that beat's time in the track. It
+// starts 0.02 s ahead of the moment the beat should land.
+const MUSIC_AT = n2(TITLE_CUES.shards - 0.02);
 
 const KINDS = {
     title: (s, c) => title({ id: s.id, dur: s.dur, line: c.film.line, word: c.words.title }),
