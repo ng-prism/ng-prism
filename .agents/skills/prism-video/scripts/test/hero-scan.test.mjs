@@ -356,7 +356,7 @@ async function stand(data) {
     const built = await runInContext('SCENE', context)(context.THREE, {}, data, runInContext('CONSTS', context));
     // the card's plane: the mesh that carries the editor's texture
     const plane = () => renders.at(-1).scene.children[0].children.find((m) => m.material.uniforms.uCode);
-    return { scene: built, renders, loaded, options, plane, texture: () => plane().material.uniforms.uCode.value };
+    return { scene: built, renders, loaded, options, editor, plane, texture: () => plane().material.uniforms.uCode.value };
 }
 
 test('the scene draws the landed card on the window, from the pattern source alone', async () => {
@@ -433,6 +433,45 @@ test('the editor texture is painted again only when a key lands or the caret fli
         flat.scene.draw(t);
         assert.equal(flat.texture().version, first, `at ${t}`);
     }
+});
+
+// The glyphs a recorded 2D context drew, each with the font it was drawn in: a Set of 'font glyph'.
+function drawn(calls) {
+    const seen = new Set();
+    let font = '';
+    for (const call of calls) {
+        if (call[0] === 'set' && call[1] === 'font') font = call[2];
+        if (call[0] === 'fillText') for (const glyph of call[1]) seen.add(`${font} ${glyph}`);
+    }
+    return seen;
+}
+
+// The bench's one slow frame: a glyph that the code font lacks (the ★ of an icon input) is looked up in a fallback font the first
+// time it is drawn, which took 16 to 30 ms of the frame that types it (the tour's scan, key 371 of 586). Drawn while the scene is
+// built, the lookup is done before the first frame.
+test('every glyph the card will ever show is drawn while the scene is built', async () => {
+    const icon = "        { name: 'Icon Only', inputs: { icon: '★' } },";
+    const star = scan.data({ ...TYPED, file: 'knöpfe.ts', src: SRC.map((l, i) => (i === 7 ? icon : l)) }, ctx);
+    const page = await stand(star);
+    const built = drawn(page.editor.calls);
+    assert.ok(
+        [...built].some((pair) => pair.endsWith(' ★')),
+        'the ★ of the typed block'
+    );
+    assert.ok(
+        [...built].some((pair) => pair.endsWith(' ö')),
+        'the tab’s name, which has its own font size'
+    );
+    // paint the card once for every key, with the caret and without, and once after the last one
+    page.editor.calls.length = 0;
+    for (let k = 0; k <= star.type.N; k++) page.scene.draw(star.type.t0 + k / star.type.cps + 1e-4);
+    page.scene.draw(star.type.t0 + star.type.N / star.type.cps + 1);
+    const later = drawn(page.editor.calls);
+    assert.ok(later.size > 20);
+    for (const pair of later) assert.ok(built.has(pair), `${pair} is drawn for the first time in a frame, not while the scene is built`);
+    // a card that does not type has all its glyphs to meet on its first frame
+    const flat = await stand(scan.data({ ...SPEC, src: SRC.map((l, i) => (i === 7 ? icon : l)) }, ctx));
+    assert.ok([...drawn(flat.editor.calls)].some((pair) => pair.endsWith(' ★')));
 });
 
 // ---------- sound and the way in

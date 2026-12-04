@@ -255,18 +255,44 @@ function tokens(line, consts) {
     });
 }
 
+/** The editor's two fonts: the tab's name, and the code with its line numbers. */
+function editorFonts(consts) {
+    return { tab: `500 16px '${consts.FONT}'`, code: `500 ${consts.FS}px '${consts.FONT}'` };
+}
+
+/**
+ * Draws every glyph the card will ever show once, at the sizes the card shows them, before the first frame: the tab's name in
+ * its font, the line numbers and the whole file in the code font. A glyph that the code font lacks, the ★ of an icon input, is
+ * looked up in a fallback font the first time a canvas draws it, which takes 16 to 30 ms: the frame that types it would be the
+ * one slow frame of the scene. The lookup is the page's, not the canvas's, so what is drawn here is left behind for the first
+ * paint to cover (and is cleared anyway).
+ */
+function prewarmEditor(g, data, consts) {
+    const { W, H, S } = consts;
+    const fonts = editorFonts(consts);
+    const glyphs = (text) => [...new Set(text)];
+    g.setTransform(S, 0, 0, S, 0, 0);
+    g.textBaseline = 'middle';
+    g.font = fonts.tab;
+    for (const glyph of glyphs(data.file)) g.fillText(glyph, 0, 0);
+    g.font = fonts.code;
+    for (const glyph of glyphs(data.src.join('') + data.src.map((_, i) => String(i + 1)).join(''))) g.fillText(glyph, 0, 0);
+    g.clearRect(0, 0, W, H);
+}
+
 /**
  * Paints the editor card on a 2D context `g` (the card's size times consts.S): a tab with the file's name, line numbers, the
  * file, the @Showcase block marked, and the caret. `count` keys of the typed block have landed.
  */
 function paintEditor(g, data, consts, count, caret) {
-    const { W, H, S, FS, LH, X, Y0, FONT, COLORS } = consts;
+    const { W, H, S, LH, X, Y0, COLORS } = consts;
+    const fonts = editorFonts(consts);
     g.setTransform(S, 0, 0, S, 0, 0);
     g.fillStyle = COLORS.card;
     g.fillRect(0, 0, W, H);
     g.fillStyle = COLORS.bar;
     g.fillRect(0, 0, W, 54);
-    g.font = `500 16px '${FONT}'`;
+    g.font = fonts.tab;
     g.textBaseline = 'middle';
     const tab = Math.round(26 + g.measureText(data.file).width + 54);
     g.fillStyle = COLORS.card;
@@ -279,7 +305,7 @@ function paintEditor(g, data, consts, count, caret) {
     g.fillText(data.file, 44, 34);
     g.fillStyle = 'rgb(241 245 249 / 8%)';
     g.fillRect(0, 54, W, 1);
-    g.font = `500 ${FS}px '${FONT}'`;
+    g.font = fonts.code;
     const cw = g.measureText('M').width;
     // the decorator's block, the part the scanner reads
     if (data.block) {
@@ -336,6 +362,7 @@ async function scanScene(THREE, canvas, data, consts) {
     editor.width = W * S;
     editor.height = H * S;
     const g = editor.getContext('2d');
+    prewarmEditor(g, data, consts);
     const code = new THREE.CanvasTexture(editor);
     for (const tx of [code, photo]) {
         tx.colorSpace = THREE.NoColorSpace;
@@ -539,6 +566,8 @@ export const scan = {
         lineChars,
         caretPos,
         tokens,
+        editorFonts,
+        prewarmEditor,
         paintEditor
     ],
     scene: scanScene,
