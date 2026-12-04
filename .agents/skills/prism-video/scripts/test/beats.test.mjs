@@ -200,6 +200,97 @@ test('a camera at rest is never tilted, and the tilt is counted from when a scen
     );
 });
 
+// ---------- the camera's tweens
+// HyperFrames' lint (`overlapping_gsap_tweens`) reads two tweens that move the same properties of one element at the same time
+// as a mistake, and a tween that overlaps the baseline is one: the phone beat's drift started at 0, the baseline's 0.01 s ran on
+// into it. However the keys are laid out, the tweens on the camera follow one another.
+const AT = (hold) => ({ cx: 960, cy: 540, z: 1, ...(hold === undefined ? {} : { hold }) });
+const LAYOUTS = {
+    'a drift on the only key, no hold (the phone beat)': [{ t: 0, cx: 960, cy: 596, z: 1, drift: [0, 0, 0.003] }],
+    'a drift on the only key after a hold': [{ t: 0, cx: 960, cy: 596, z: 1, hold: 0.5, drift: [0, 0, 0.003] }],
+    'a move that starts with the scene': [
+        { t: 0, ...AT() },
+        { t: 1.5, cx: 700, cy: 400, z: 1.5 }
+    ],
+    'a hold that rounds to nothing': [
+        { t: 0, ...AT(0.004) },
+        { t: 1.5, cx: 700, cy: 400, z: 1.5, drift: [1, 0, 0.004] }
+    ],
+    'moves back to back and a drift, with and without holds': [
+        { t: 0, ...AT(0.4) },
+        { t: 1.5, cx: 700, cy: 400, z: 1.5 },
+        { t: 3, cx: 800, cy: 400, z: 1.8, hold: 0.7 },
+        { t: 4.5, cx: 900, cy: 420, z: 1.4, drift: [3, 0, 0.005] }
+    ],
+    'an instant jump': [
+        { t: 0, ...AT(1) },
+        { t: 1, cx: 700, cy: 400, z: 1.5 }
+    ],
+    'keys not on the 0.01 s grid': [
+        { t: 0, ...AT(0.333) },
+        { t: 1.717, cx: 700, cy: 400, z: 1.5, hold: 0.123 },
+        { t: 2.9, cx: 800, cy: 400, z: 1.2, drift: [1, 1, 0.002] }
+    ],
+    'a camera at rest': [{ t: 0, ...AT() }]
+};
+// the windows [from, to] of the tweens a scene lays on one element, in script order (a tween without a duration is a point)
+const windowsOf = (html, sel) =>
+    tweens(html, sel).map((l) => {
+        const at = Number(/, ([\d.]+)\);$/.exec(l)[1]);
+        return [at, n2(at + Number(/"duration":([\d.]+)/.exec(l)?.[1] ?? 0))];
+    });
+
+for (const [name, cam] of Object.entries(LAYOUTS)) {
+    for (const edges of [
+        { in: 'none', out: 'none' },
+        { in: 'pan', out: 'pan' }
+    ]) {
+        test(`the camera's tweens follow one another: ${name}, ${edges.in === 'pan' ? 'entered by a pan' : 'cut in'}`, () => {
+            const { html } = beat(edges, { cam });
+            const all = windowsOf(html, '#a-cam');
+            for (let i = 1; i < all.length; i++)
+                assert.ok(all[i][0] >= all[i - 1][1], `tween ${i} starts at ${all[i][0]}, before the one ahead of it ends (${all[i - 1][1]})`);
+            // the first pose is laid at once, by one tween, at the scene's own start
+            const baseline = tweens(html, '#a-cam').filter((l) => !l.includes('"immediateRender":false'));
+            assert.equal(baseline.length, 1);
+            assert.match(baseline[0], new RegExp(`, ${edges.in === 'pan' ? '1\\.05' : '0'}\\);$`));
+            // the tilt is on exactly while the camera moves: the tweens of a move or a drift, the baseline and instant jumps not counted
+            const from = edges.in === 'pan' ? 1.05 : 0;
+            const moves = all.slice(1).filter(([a, b]) => b > a);
+            const joined = moves.reduce(
+                (spans, [a, b]) => (spans.length && spans[spans.length - 1][1] >= a ? [...spans.slice(0, -1), [spans[spans.length - 1][0], b]] : [...spans, [a, b]]),
+                []
+            );
+            const events = tilts(html);
+            const tilted = [];
+            for (const [t, deg] of events) {
+                if (deg !== 0) tilted.push([t, 6]);
+                else tilted[tilted.length - 1][1] = t;
+            }
+            assert.deepEqual(tilted, joined, `the tilt follows the moves (the scene's own time starts at ${from})`);
+        });
+    }
+}
+
+test('keys that cannot be laid out without overlap are refused', () => {
+    // a key that comes before the one ahead of it has left
+    assert.throws(
+        () =>
+            beat(
+                { in: 'none', out: 'none' },
+                {
+                    cam: [
+                        { t: 0, ...AT(2) },
+                        { t: 1, cx: 700, cy: 400, z: 1.5 }
+                    ]
+                }
+            ),
+        /scene 'a': .*key 1/
+    );
+    // a drift after the scene's own time has run out
+    assert.throws(() => beat({ in: 'none', out: 'none' }, { cam: [{ t: 0, ...AT(7), drift: [0, 0, 0.004] }] }), /scene 'a': .*drift/);
+});
+
 // ---------- a beat on a phone
 const onPhone = (more) => beat({ in: 'none', out: 'none' }, { wins: [['phone/ph-btn']], device: 'phone', ...more });
 // a scene's timeline script, which is what the camera, the cursor and the pans are made of

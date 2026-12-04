@@ -53,16 +53,33 @@ export const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), s
 // 1.9), and Chrome reacts to a tenth of that.
 export const CAM_TILT = 0.003;
 
-// The stretches of a scene's own time in which the camera moves: from the end of a key's hold to the next key, and the drift to the
-// scene's end. Stretches that touch are one.
-function moving(cam, own) {
-    const spans = [];
+// The stretches of a scene's own time in which the camera moves, as the tweens lay them: each key holds, then eases to the next
+// (`moves`), and the last key's drift runs from where that key leaves to the scene's end. Every boundary is on the 0.01 s grid the
+// script is written in and a duration is the difference of two boundaries, so tweens that follow one another meet exactly: none
+// overlaps another (HyperFrames' lint reads that as a mistake) and the tilt starts and ends where the camera does.
+function stretches(id, cam, own) {
+    const moves = [];
     for (let i = 1; i < cam.length; i++) {
-        const from = n2(cam[i - 1].t + (cam[i - 1].hold || 0));
-        if (cam[i].t > from) spans.push([from, n2(cam[i].t)]);
+        const [a, b] = [cam[i - 1], cam[i]];
+        const from = n2(a.t + (a.hold || 0));
+        const to = n2(b.t);
+        if (to < from) throw new Error(`scene '${id}': camera key ${i} (t ${b.t}) comes before key ${i - 1} has held and left (${from} s)`);
+        moves.push({ a, b, from, to });
     }
     const last = cam[cam.length - 1];
-    if (last.drift) spans.push([n2(last.t + (last.hold || 0)), own]);
+    let drift;
+    if (last.drift) {
+        const from = n2(last.t + (last.hold || 0));
+        if (own < from) throw new Error(`scene '${id}': the camera's drift would start at ${from} s, after the scene's own time ends (${own} s)`);
+        if (own > from) drift = { from, to: own };
+    }
+    return { moves, drift };
+}
+
+// Where the tilt is on: the stretches in which the camera moves (an instant jump is none), touching ones joined.
+function moving({ moves, drift }) {
+    const spans = moves.filter((m) => m.to > m.from).map((m) => [m.from, m.to]);
+    if (drift) spans.push([drift.from, drift.to]);
     return spans.reduce((all, [from, to]) => {
         if (all.length && all[all.length - 1][1] >= from) all[all.length - 1][1] = Math.max(all[all.length - 1][1], to);
         else all.push([from, to]);
@@ -71,26 +88,28 @@ function moving(cam, own) {
 }
 
 function camera(tl, id, cam, own) {
-    tl.raw(`gsap.set('#${id}-cam', { transformOrigin: '0 0' });`);
-    for (const [from, to] of moving(cam, own)) {
-        tl.set(`#${id}-cam`, { rotation: CAM_TILT }, from);
-        if (to < own) tl.set(`#${id}-cam`, { rotation: 0 }, to);
+    const sel = `#${id}-cam`;
+    const path = stretches(id, cam, own);
+    tl.raw(`gsap.set('${sel}', { transformOrigin: '0 0' });`);
+    for (const [from, to] of moving(path)) {
+        tl.set(sel, { rotation: CAM_TILT }, from);
+        if (to < own) tl.set(sel, { rotation: 0 }, to);
     }
-    tl.ft(`#${id}-cam`, CAM(cam[0]), { ...CAM(cam[0]), duration: 0.01 }, 0);
+    // the first pose is laid at once by a tween of its own, which ends where the first move begins at the latest
+    const first = (path.moves[0] ?? path.drift)?.from ?? Infinity;
+    tl.ft(sel, CAM(cam[0]), { ...CAM(cam[0]), duration: Math.min(0.01, first) }, 0);
     tl.set(`#${id}-curz`, { scale: n2(1 / cam[0].z) }, 0);
-    for (let i = 1; i < cam.length; i++) {
-        const a = cam[i - 1],
-            b = cam[i],
-            s = a.t + (a.hold || 0);
-        tl.ft(`#${id}-cam`, CAM(a), { ...CAM(b), duration: n2(b.t - s), ease: 'power3.inOut', immediateRender: false }, s);
-        tl.ft(`#${id}-curz`, { scale: n2(1 / a.z) }, { scale: n2(1 / b.z), duration: n2(b.t - s), ease: 'power3.inOut', immediateRender: false }, s);
+    for (const { a, b, from, to } of path.moves) {
+        const duration = n2(to - from);
+        tl.ft(sel, CAM(a), { ...CAM(b), duration, ease: 'power3.inOut', immediateRender: false }, from);
+        tl.ft(`#${id}-curz`, { scale: n2(1 / a.z) }, { scale: n2(1 / b.z), duration, ease: 'power3.inOut', immediateRender: false }, from);
     }
-    const last = cam[cam.length - 1];
-    if (last.drift) {
+    if (path.drift) {
+        const last = cam[cam.length - 1];
         const span = own - last.t - (last.hold || 0);
         const [dx, dy, dz] = last.drift;
         const to = { cx: last.cx + dx * span, cy: last.cy + dy * span, z: last.z * (1 + dz * span) };
-        tl.ft(`#${id}-cam`, CAM(last), { ...CAM(to), duration: n2(span), ease: 'none', immediateRender: false }, last.t + (last.hold || 0));
+        tl.ft(sel, CAM(last), { ...CAM(to), duration: n2(path.drift.to - path.drift.from), ease: 'none', immediateRender: false }, path.drift.from);
     }
 }
 
