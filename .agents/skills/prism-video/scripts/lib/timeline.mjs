@@ -41,8 +41,9 @@ export const caption = (tl, id, at) => {
 };
 
 // `module`: the source of an ES module script that comes after the timeline, for a scene that draws itself (a hero scene).
-export const composition = ({ id, dur, style = '', body, tl, module }) => `<template>
-  <style>${FONTS}${BASE}${style}</style>
+// `base`: the CSS every scene shares, for a scene that needs the phone's window's (`BASE_PHONE`) instead of the desktop's.
+export const composition = ({ id, dur, style = '', body, tl, module, base = BASE }) => `<template>
+  <style>${FONTS}${base}${style}</style>
   <div id="root" data-composition-id="${id}" data-width="1920" data-height="1080" data-duration="${n2(dur)}">
 ${body}
   </div>

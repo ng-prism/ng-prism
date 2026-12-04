@@ -2,7 +2,7 @@
 // lifted state's HTML for window `wid`) and returns { html, sfx }: the composition, and its sounds as
 // [file, at, volume, duration?] with `at` in scene time (from the scene's start). A spec's own times (`t`, `cam`, `clicks`,
 // ...) are counted from when the scene stands, after a pan in has landed (see `stage`).
-import { CURSOR, GRAD, capHtml, esc, n2 } from './look.mjs';
+import { BASE_PHONE, CURSOR, GRAD, PHONE_CSS, capHtml, esc, n2, phoneHtml } from './look.mjs';
 import { STILL, standsAt, travel } from './space.mjs';
 import { TL, caption, composition } from './timeline.mjs';
 
@@ -79,20 +79,31 @@ const windows = (id, wins, ctx) =>
 // one state cross-fades into the next 0.04 s after the click that causes it
 const fadeWin = (tl, id, i, at) => tl.ft(`#${id}-w${i}`, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out' }, at + 0.04);
 
-const cursorHtml = (id) => `        <div class="cur" id="${id}-cur"><div class="cur-z" id="${id}-curz"><div class="cur-p" id="${id}-curp">${CURSOR}</div></div></div>`;
+// a phone has no pointer: a finger touches (22.7), as a disc on the spot it touches
+const TOUCH = '<div class="cur-t"></div>';
+const cursorHtml = (id, touch = false) =>
+    `        <div class="cur" id="${id}-cur"><div class="cur-z" id="${id}-curz"><div class="cur-p" id="${id}-curp">${touch ? TOUCH : CURSOR}</div></div></div>`;
 
 /**
  * The styleguide at work: lifted states in the film's window, a camera push, a cursor that clicks, cross-fades from
  * one state to the next, a highlight, the caption.
  * spec: { id, dur, wins: [ref, alt?][], cap, cam: { t, cx, cy, z, hold?, drift?: [dx, dy, dz] }[],
  *   cur?: { t, x, y }[], vis?: [in0, in1, out0?, out1?], clicks?: { t, x, y }[], his?: { name, box, at }[],
- *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void, edges?: { in, out } }
+ *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void, edges?: { in, out }, device?: 'phone' }
  * `edges` is how the film enters and leaves the scene, as `layout` gives it: a pan moves the scene on its `#<id>-enter`.
  * `scan` builds the styleguide from nothing, so a scene entered by a pan (which brings its window along) refuses it.
+ * `device: 'phone'` shows the windows in a phone in the middle of the stage instead of the desktop window: each is a page lifted
+ * at 390 x 844 with `touch: true` (lift-phone.json), from a build of its own with a scope of its own in the film's `builds`
+ * (`phone: { scope: 'ngm', css: 'ui-phone.css' }`), which `wins` names ('phone/ph-btn'). Camera keys, cursor, clicks, highlights
+ * and the pans stay in stage px as on a desktop; a mark measured in the phone's window is offset by `PHONE` (look.mjs). A finger,
+ * a disc, takes the cursor's place, and a phone has no `scan`.
  * The film's ground is not the scene's: it is one layer under every scene (ground.mjs), which follows `cam` too.
  */
 export function app(spec, ctx) {
-    const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra, edges = STILL } = spec;
+    const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra, edges = STILL, device } = spec;
+    if (device !== undefined && device !== 'phone') throw new Error(`scene '${id}': unknown device '${device}' (phone)`);
+    const phone = device === 'phone';
+    if (scan && phone) throw new Error(`scene '${id}': scan builds the desktop window from nothing; a phone has none (drop scan)`);
     if (scan && edges.in === 'pan')
         throw new Error(`scene '${id}': scan builds the styleguide from nothing; a scene entered by a pan already brings its window (drop scan or enter it by cut)`);
     const { tl, s, own } = stage(edges, dur);
@@ -107,11 +118,11 @@ export function app(spec, ctx) {
         : '';
     const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <div class="cam" id="${id}-cam">
-${windows(id, wins, ctx)}
+${phone ? phoneHtml(id, windows(id, wins, ctx)) : windows(id, wins, ctx)}
 ${scanHtml}
 ${hiHtml}
 ${clicks.map((_, i) => `        <div class="rip" id="${id}-rip${i}" style="opacity:0"></div>`).join('\n')}
-${cursorHtml(id)}
+${cursorHtml(id, phone)}
       </div>
     </div></div>
     ${capHtml(id, cap)}`;
@@ -156,7 +167,7 @@ ${cursorHtml(id)}
     travel(tl, s, `#${id}-enter`, id, dur, edges);
     caption(tl, id, 0.3);
     if (extra) extra(tl, s.add);
-    return { html: composition({ id, dur, body, tl }), sfx: s.list };
+    return { html: composition({ id, dur, body, tl, ...(phone && { style: PHONE_CSS, base: BASE_PHONE }) }), sfx: s.list };
 }
 
 // ---------- code

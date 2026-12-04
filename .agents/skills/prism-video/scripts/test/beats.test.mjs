@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { app, code, sceneCtx, stage, tourCode, typing } from '../lib/beats.mjs';
 import { end } from '../lib/cards.mjs';
 import { kinetic, slash, split } from '../lib/interstitials.mjs';
-import { esc, n2 } from '../lib/look.mjs';
+import { BASE, esc, n2 } from '../lib/look.mjs';
 import { edges as waysOf } from '../lib/space.mjs';
 
 const ctx = { state: (ref, wid) => `<div class="ngv"><span id="${wid}-x">${ref}</span></div>` };
@@ -144,6 +144,111 @@ test('a camera drift ends with the scene, not a pan in later', () => {
     // the drift starts when the scene stands and runs for what is left of it
     assert.match(beat({ in: 'pan', out: 'none' }, drift).html, /"duration":4\.95,"ease":"none","immediateRender":false\}, 1\.05\);/);
     assert.match(beat({ in: 'none', out: 'none' }, drift).html, /"duration":6,"ease":"none","immediateRender":false\}, 0\);/);
+});
+
+// ---------- a beat on a phone
+// the first rule of `sel` in the composition's CSS, as its px values: '.win' -> { top: 48, width: 390, ... }
+const rulePx = (html, sel) => {
+    const body = new RegExp(`${sel.replaceAll('.', '\\.')}\\{([^}]*)\\}`).exec(html)?.[1];
+    assert.ok(body, `no rule ${sel}`);
+    return Object.fromEntries([...body.matchAll(/(?:^|;)\s*([a-z-]+):(-?[\d.]+)(?:px)?(?=;|$)/g)].map(([, name, n]) => [name, Number(n)]));
+};
+const onPhone = (more) => beat({ in: 'none', out: 'none' }, { wins: [['phone/ph-btn']], device: 'phone', ...more });
+// where the phone's window stands on the stage: the frame's corner, the screen inside it, the window inside that
+const phoneWindow = (html) => {
+    const dev = rulePx(html, '.dev');
+    const screen = rulePx(html, '.dev-screen');
+    const win = rulePx(html, '.win');
+    return { x: dev.left + screen.left + win.left, y: dev.top + screen.top + win.top, w: win.width, h: win.height, frame: dev };
+};
+// a scene's timeline script, which is what the camera, the cursor and the pans are made of
+const scriptOf = (html) => /const tl = gsap\.timeline[^\n]*\n([\s\S]*?)window\.__timelines/.exec(html)[1];
+
+test('a phone beat frames its window', () => {
+    const { html } = onPhone();
+    // the frame holds the window; the window is the lifted page at its size and stands nowhere near the desktop window's place
+    assert.match(html, /<div class="dev" id="a-dev"/);
+    assert.ok(html.indexOf('id="a-dev"') < html.indexOf('id="a-w0"'), 'the window is inside the frame');
+    assert.match(html, /<div id="a-w0" class="win" /);
+    const win = rulePx(html, '.win');
+    assert.deepEqual([win.width, win.height], [390, 844]);
+    assert.doesNotMatch(html, /top:90px;left:240px/);
+    assert.doesNotMatch(html, /width:1440px/);
+    // the lifted CSS still finds its fonts and logo on the window, and its transitions stay stopped
+    assert.match(html, /\.win\{--sans:'Inter Prism';--mono:'JBM Prism';--ngp-logo:url\('assets\/img\/symbol\.png'\);/);
+    assert.match(html, /\.win \*,\.win \*::before,\.win \*::after\{transition:none!important;animation:none!important\}/);
+    // a device carries the 22.7 phone's look: the island, the time, the battery
+    for (const part of ['dev-island', 'dev-time', 'dev-batt']) assert.match(html, new RegExp(`class="${part}"`));
+});
+
+test('a phone stands in the middle of the stage', () => {
+    const at = phoneWindow(onPhone().html);
+    // 22.7's body: 418 px wide with a 14 px bezel; the status bar's 48 px sit above the lifted page, which stays whole
+    assert.deepEqual([at.frame.width, at.frame.height], [418, 920]);
+    assert.deepEqual([at.frame.left + at.frame.width / 2, at.frame.top + at.frame.height / 2], [960, 540]);
+    assert.deepEqual(at, { x: 765, y: 142, w: 390, h: 844, frame: at.frame });
+});
+
+test('a desktop beat keeps its window and the arrow, a phone beat has neither', () => {
+    const desktop = beat({ in: 'none', out: 'none' }, { cur: [{ t: 0, x: 1, y: 2 }] }).html;
+    assert.ok(desktop.includes(BASE));
+    assert.match(BASE, /\.win\{[^}]*top:90px;left:240px;width:1440px;height:900px/);
+    assert.doesNotMatch(desktop, /class="dev"|dev-island|cur-t/);
+    assert.match(desktop, /<svg viewBox="0 0 24 24">/);
+    const phone = onPhone({ cur: [{ t: 0, x: 1, y: 2 }] }).html;
+    assert.ok(!phone.includes(BASE));
+    assert.doesNotMatch(phone, /<svg viewBox="0 0 24 24">/);
+});
+
+test('a finger taps where a pointer would click on a phone', () => {
+    const { html } = onPhone({ cur: [{ t: 0, x: 1, y: 2 }] });
+    // 22.7's touch point: a 58 px disc of the text colour, centred on where it touches, in the cursor's place
+    assert.match(html, /<div class="cur-p" id="a-curp"><div class="cur-t"><\/div><\/div>/);
+    const touch = rulePx(html, '.cur-t');
+    assert.deepEqual([touch.left, touch.top, touch.width, touch.height], [-29, -29, 58, 58]);
+});
+
+test('everything a beat does works the same on a phone, in stage px', () => {
+    const more = {
+        cam: [
+            { t: 0, cx: 960, cy: 540, z: 1 },
+            { t: 2, cx: 900, cy: 500, z: 1.6, drift: [4, 0, 0] }
+        ],
+        cur: [
+            { t: 0, x: 800, y: 300 },
+            { t: 1, x: 900, y: 400 }
+        ],
+        clicks: [{ t: 1.4, x: 900, y: 400 }],
+        his: [{ name: 'tog', box: { x: 780, y: 380, w: 60, h: 40 }, at: 1.2 }],
+        fades: [{ win: 1, at: 2 }],
+        wins: [['phone/a'], ['phone/b']],
+        light: [1, 2]
+    };
+    for (const edges of [{ in: 'pan', out: 'pan' }, { in: 'cut', out: 'none' }, undefined]) {
+        const desktop = beat(edges, more);
+        const phone = beat(edges, { ...more, device: 'phone' });
+        assert.equal(scriptOf(phone.html), scriptOf(desktop.html), JSON.stringify(edges));
+        assert.deepEqual(phone.sfx, desktop.sfx);
+    }
+    // the frame is closed again before the highlight, the ripples and the cursor, which stand in the camera's space beside it
+    const { html } = beat(undefined, { ...more, device: 'phone' });
+    const frame = html.slice(html.indexOf('<div class="dev"'), html.indexOf('<div class="hi"'));
+    assert.equal(frame.match(/<div\b/g).length, frame.match(/<\/div>/g).length);
+    assert.ok(html.indexOf('id="a-w1"') < html.indexOf('<div class="hi"') && html.indexOf('<div class="hi"') < html.indexOf('id="a-rip0"'));
+});
+
+test('a click on a phone lands inside the phone window', () => {
+    const at = phoneWindow(onPhone().html);
+    const aim = { x: at.x + at.w / 2, y: at.y + 120 };
+    const { html } = onPhone({ cur: [{ t: 0, ...aim }], clicks: [{ t: 1.4, ...aim }] });
+    const [, x, y] = /tl\.set\("#a-rip0", \{"x":(-?[\d.]+),"y":(-?[\d.]+)\}, 0\);/.exec(html).map(Number);
+    assert.ok(x > at.x && x < at.x + at.w && y > at.y && y < at.y + at.h, `(${x}, ${y}) is not in the window`);
+    assert.deepEqual([x, y], [aim.x, aim.y]);
+});
+
+test('a phone is the only device, and its window has no scan', () => {
+    assert.throws(() => onPhone({ device: 'tablet' }), /^Error: scene 'a': unknown device 'tablet' \(phone\)$/);
+    assert.throws(() => onPhone({ scan: true }), /^Error: scene 'a': scan builds the desktop window from nothing; a phone has none \(drop scan\)$/);
 });
 
 test('stage counts a scene from when it stands', () => {
