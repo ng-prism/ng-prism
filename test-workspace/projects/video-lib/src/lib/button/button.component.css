@@ -2,13 +2,18 @@
     display: inline-block;
 }
 
+/* The same box in every variant: a 1px border (transparent unless outlined) keeps them level. */
 .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 10px 20px;
     font-family: Inter, system-ui, sans-serif;
     font-size: 14px;
     font-weight: 500;
     line-height: 1;
     color: #fff;
+    white-space: nowrap;
     cursor: pointer;
     outline: none;
     background: #2563eb;
@@ -16,15 +21,8 @@
     border-radius: 8px;
     transition:
         background 120ms ease,
+        box-shadow 120ms ease,
         color 120ms ease;
-}
-
-.btn:hover {
-    background: #1d4ed8;
-}
-
-.btn:active {
-    background: #1e40af;
 }
 
 .btn:focus-visible {
@@ -32,20 +30,85 @@
     outline-offset: 2px;
 }
 
+/* filled */
+.btn--filled:hover {
+    background: #1d4ed8;
+}
+
+.btn--filled:active {
+    background: #1e40af;
+}
+
 /*
- * Deliberately too little contrast, for a product film's A11y beat to show the violation. The fill is solid (the
- * canvas colour) because axe reports contrast over the canvas's dot pattern only as "needs review".
+ * outlined and text sit on a transparent ground, so their text has to read on both grounds the styleguide shows a button on:
+ * the dark canvas (5.0:1, which the A11y panel audits and needs 4.5:1 for) and the Overview's light checkerboard (3.0 to
+ * 3.4:1, which nothing audits). #2563eb would be 4.3 to 4.8 on the checkerboard but only 3.5 on the canvas, and fails the
+ * panel. The tints are the filled blue at low alpha.
  */
-.btn--ghost {
-    color: #3b4a6b;
-    background: #0e1524;
-    border-color: #26324a;
+.btn--outlined {
+    color: #3b82f6;
+    background: transparent;
+    border-color: #2563eb;
 }
 
-.btn--ghost:hover {
-    background: #131d31;
+.btn--outlined:hover,
+.btn--text:hover {
+    background: rgb(37 99 235 / 12%);
 }
 
-.btn--ghost:active {
-    background: #17233b;
+.btn--outlined:active,
+.btn--text:active {
+    background: rgb(37 99 235 / 24%);
+}
+
+/* elevated: a white surface that lifts off the ground, so its shadow and its pressed tint have to show on a light ground too */
+.btn--elevated {
+    color: #2563eb;
+    background: #fff;
+    box-shadow:
+        0 1px 3px rgb(0 0 0 / 24%),
+        0 1px 2px rgb(0 0 0 / 16%);
+}
+
+.btn--elevated:hover {
+    background: #eff6ff;
+    box-shadow:
+        0 4px 8px rgb(0 0 0 / 26%),
+        0 2px 4px rgb(0 0 0 / 16%);
+}
+
+.btn--elevated:active {
+    background: #dbeafe;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+}
+
+/* text */
+.btn--text {
+    padding: 10px 12px;
+    color: #3b82f6;
+    background: transparent;
+}
+
+/* icon-only: a round button that shows the icon in place of the label */
+.btn--icon-only {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 16px;
+    border-radius: 50%;
+}
+
+.btn--icon-only:hover {
+    background: #1d4ed8;
+}
+
+.btn--icon-only:active {
+    background: #1e40af;
+}
+
+.btn__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
 }
