@@ -13,11 +13,11 @@
 //           blue glow the draft gives a tile without a score). `badge` may be left out (no pill)
 //   dive    the index of the tile the camera dives into and the window opens from: the one whose page the film goes on with
 //   window  the shot of the styleguide that tile's page is, which the window shows and lands on
-//   crop    required: where the dive tile's picture lies in that window, `{ x, y, w, h }` in px of the 1440x900 window and as
-//           wide as 456:285; the window opens from there and the camera ends framed on it, so a wrong one unfolds the window
-//           from the wrong spot. A film takes it from what it measured in the lift (`box` of a mark on the page's demo), as
-//           the tile's shot is taken of the same region. The draft's playground shows the Button at { x: 732, y: 272,
-//           w: 256, h: 160 }
+//   crop    required: where the dive tile's picture lies in that window, `{ x, y, w, h }` in px of the 1440x900 window (its own
+//           origin, not the stage's) and as wide as 456:285; the window opens from there and the camera ends framed on it, so a
+//           wrong one unfolds the window from the wrong spot. A film takes it from what it measured in the lift (`box` of a
+//           mark on the page's demo, which is in stage px: less the window's origin (240, 90)), and the dive tile's shot is
+//           taken of the same region. The draft's playground shows the Button at { x: 732, y: 272, w: 256, h: 160 }
 //   dur     long enough for the window to land (6.45 + 0.95 s after the scene stands, with a pan in or out taken off what dur
 //           has); what is left it holds
 // The timings are the draft's: the line runs 0.6 to 3.0 s, the dive 4.4 to 6.7 s, the window opens 6.45 to 7.4 s. The caption is

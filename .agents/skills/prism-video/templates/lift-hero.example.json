@@ -2,5 +2,5 @@
     "base": "http://127.0.0.1:4431/",
     "cssName": "ui-hero.css",
     "scale": 2,
-    "steps": [{ "goto": "?component=ButtonComponent" }, { "shot": "window" }, { "shot": "demo", "clip": ".prism-canvas-stage" }]
+    "steps": [{ "goto": "?component=ButtonComponent" }, { "shot": "window" }, { "shot": "canvas", "clip": ".prism-canvas-stage" }]
 }
