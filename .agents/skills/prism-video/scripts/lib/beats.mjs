@@ -45,8 +45,37 @@ export function stage(edges, dur) {
 // follows the same camera from the same poses.
 export const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), scale: n2(k.z * 10000) / 10000 });
 
+// Chrome sets text on whole device pixels while the camera's matrix only scales and moves. A camera that moves a fraction of a
+// pixel a frame (a slow push, a drift) then makes the text hop a pixel every few frames, which reads as flicker; it happens in the
+// render and in the studio alike. A matrix with a hair of rotation makes Chrome place the glyphs between the pixels, and the text
+// moves as smoothly as the camera does, at the price of some sharpness. So the camera has the tilt while it moves, and is level
+// where it rests, with crisp text. The tilt is in degrees: 0.003 moves the far corner of the stage by 0.1 px (0.2 px at a zoom of
+// 1.9), and Chrome reacts to a tenth of that.
+export const CAM_TILT = 0.003;
+
+// The stretches of a scene's own time in which the camera moves: from the end of a key's hold to the next key, and the drift to the
+// scene's end. Stretches that touch are one.
+function moving(cam, own) {
+    const spans = [];
+    for (let i = 1; i < cam.length; i++) {
+        const from = n2(cam[i - 1].t + (cam[i - 1].hold || 0));
+        if (cam[i].t > from) spans.push([from, n2(cam[i].t)]);
+    }
+    const last = cam[cam.length - 1];
+    if (last.drift) spans.push([n2(last.t + (last.hold || 0)), own]);
+    return spans.reduce((all, [from, to]) => {
+        if (all.length && all[all.length - 1][1] >= from) all[all.length - 1][1] = Math.max(all[all.length - 1][1], to);
+        else all.push([from, to]);
+        return all;
+    }, []);
+}
+
 function camera(tl, id, cam, own) {
     tl.raw(`gsap.set('#${id}-cam', { transformOrigin: '0 0' });`);
+    for (const [from, to] of moving(cam, own)) {
+        tl.set(`#${id}-cam`, { rotation: CAM_TILT }, from);
+        if (to < own) tl.set(`#${id}-cam`, { rotation: 0 }, to);
+    }
     tl.ft(`#${id}-cam`, CAM(cam[0]), { ...CAM(cam[0]), duration: 0.01 }, 0);
     tl.set(`#${id}-curz`, { scale: n2(1 / cam[0].z) }, 0);
     for (let i = 1; i < cam.length; i++) {

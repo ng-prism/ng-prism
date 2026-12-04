@@ -147,6 +147,59 @@ test('a camera drift ends with the scene, not a pan in later', () => {
     assert.match(beat({ in: 'none', out: 'none' }, drift).html, /"duration":6,"ease":"none","immediateRender":false\}, 0\);/);
 });
 
+// ---------- the camera's tilt
+// Chrome sets text on whole device pixels while the matrix only scales and moves, so a camera that moves a fraction of a pixel a
+// frame makes the text hop a pixel every few frames: that reads as flicker (the tour's services beat, 57 to 58.5 s). A hair of
+// rotation makes it place the glyphs between the pixels; the camera has it while it moves and is level where it rests, crisp.
+const tilts = (html) => [...scriptOf(html).matchAll(/tl\.set\("#a-cam", \{"rotation":([\d.-]+)\}, ([\d.]+)\);/g)].map((m) => [Number(m[2]), Number(m[1])]);
+const CAMERA = [
+    { t: 0, cx: 960, cy: 540, z: 1, hold: 0.6 },
+    { t: 1.9, cx: 700, cy: 400, z: 1.9, hold: 0.95 },
+    { t: 4, cx: 960, cy: 400, z: 1.4 }
+];
+
+test('the camera is tilted by a hair while it moves and level while it rests', () => {
+    const at = tilts(beat({ in: 'none', out: 'none' }, { cam: CAMERA }).html);
+    // tilted from the first push (after its 0.6 s hold) to where it lands, level through the second hold, tilted again for the pull back
+    assert.deepEqual(
+        at.map(([t]) => t),
+        [0.6, 1.9, 2.85, 4]
+    );
+    assert.deepEqual(
+        at.map(([, deg]) => deg !== 0),
+        [true, false, true, false]
+    );
+    // a hair: far below what the eye sees (0.01 degrees moves a corner of the stage by 0.3 px), still more than Chrome's threshold
+    for (const [, deg] of at.filter(([, d]) => d !== 0)) assert.ok(deg > 0 && deg <= 0.01, `${deg} degrees`);
+});
+
+test('a drift keeps the tilt on to the end of the scene, and moves joined to a move stay tilted', () => {
+    const drift = [...CAMERA.slice(0, 2), { ...CAMERA[2], drift: [3, 0, 0.005] }];
+    const at = tilts(beat({ in: 'none', out: 'none' }, { cam: drift }).html);
+    // the pull back runs into the drift without a level frame between them, and nothing turns the tilt off after it
+    assert.deepEqual(
+        at.map(([t, deg]) => [t, deg !== 0]),
+        [
+            [0.6, true],
+            [1.9, false],
+            [2.85, true]
+        ]
+    );
+    // a camera that only drifts is tilted from the start
+    assert.deepEqual(
+        tilts(beat({ in: 'none', out: 'none' }, { cam: [{ t: 0, cx: 960, cy: 540, z: 1, drift: [0, 0, 0.003] }] }).html).map(([t, deg]) => [t, deg !== 0]),
+        [[0, true]]
+    );
+});
+
+test('a camera at rest is never tilted, and the tilt is counted from when a scene entered by a pan stands', () => {
+    assert.deepEqual(tilts(beat({ in: 'none', out: 'none' }).html), []);
+    assert.deepEqual(
+        tilts(beat({ in: 'pan', out: 'none' }, { cam: CAMERA }).html).map(([t]) => t),
+        [1.65, 2.95, 3.9, 5.05]
+    );
+});
+
 // ---------- a beat on a phone
 const onPhone = (more) => beat({ in: 'none', out: 'none' }, { wins: [['phone/ph-btn']], device: 'phone', ...more });
 // a scene's timeline script, which is what the camera, the cursor and the pans are made of
