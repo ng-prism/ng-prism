@@ -40,6 +40,32 @@ test('pans overlap neighbours', () => {
     assert.equal(total, 21);
 });
 
+test('a scan scene is cut in by default, and an explicit pan still overlaps', () => {
+    const film = (from) => [
+        { id: 'a', kind: 'app', dur: 6 },
+        { id: 'b', kind: 'app', dur: 6, scan: true, ...(from && { from }) },
+        { id: 'c', kind: 'app', dur: 6 }
+    ];
+    // the scene before it ends where it starts; the scene after it is panned to
+    const cut = layout(film(), {});
+    assert.deepEqual(
+        cut.scenes.map((s) => s.start),
+        [0, 6, 10.95]
+    );
+    assert.deepEqual(
+        cut.scenes.map((s) => s.edges),
+        [
+            { in: 'none', out: 'cut' },
+            { in: 'cut', out: 'pan' },
+            { in: 'pan', out: 'none' }
+        ]
+    );
+    assert.deepEqual(
+        layout(film('pan'), {}).scenes.map((s) => s.start),
+        [0, 4.95, 9.9]
+    );
+});
+
 test('only pans overlap', () => {
     const { total, scenes } = layout(
         [

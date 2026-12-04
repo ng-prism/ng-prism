@@ -15,8 +15,19 @@ const parse = (css) => {
     return { x: Number(m[1]), y: Number(m[2]), s: Number(m[3]) };
 };
 const REST = { x: 0, y: 0, z: 1, pan: 0 };
-// where a glow's centre stands on the stage: its place plus the move (the zoom happens around the stage's centre)
-const centre = (g, cam, t) => g.x * 19.2 + parse(glowTransform(g, cam, t)).x;
+// The stretch of the stage's x a cloud really covers, [left, right]: CSS maps a point p to O + T + S(p - O) for translate(T)
+// scale(S) around the stage's centre O, so the cloud's centre shows at 960 + T + S(home - 960) and its radius at S·r.
+const shown = (g, cam, t) => {
+    const { x, s } = parse(glowTransform(g, cam, t));
+    const c = 960 + x + s * (g.x * 19.2 - 960);
+    return [c - s * g.r, c + s * g.r];
+};
+const centre = (g, cam, t) => {
+    const [left, right] = shown(g, cam, t);
+    return (left + right) / 2;
+};
+// a sliver of a px is rounding of the transform, not a cloud in view
+const SLIVER = 0.05;
 
 const KEY = { t: 0, cx: 960, cy: 540, z: 1 };
 // title, cut, a, pan, b, pan, end: pans at 10.55 and 15.5, each 1.05 s
@@ -56,6 +67,15 @@ test('a pan shifts the glows by their depth', () => {
     near(parse(glowTransform(g, { ...REST, y: 50 }, 3)).y - parse(glowTransform(g, REST, 3)).y, -20, 0.011);
 });
 
+test('the zoom takes the camera move along: the move is made in the plane that is scaled', () => {
+    const g = GLOWS.find((x) => x.k === 0.4);
+    // z 2 at depth 0.4 scales by 1.4, and the cloud's own move of -100·0.4 shows 1.4 times as long (and the same in y)
+    const at = (cam) => parse(glowTransform({ ...g, dx: 0, dy: 0 }, { ...REST, z: 2, ...cam }, 0));
+    near(at({ x: 100 }).x - at({}).x, -56, 0.011);
+    near(at({ y: 50 }).y - at({}).y, -28, 0.011);
+    near(at({ pan: 900 }).x - at({}).x, -126, 0.011);
+});
+
 test('a camera push scales the near glows more', () => {
     const scale = (k) => parse(glowTransform({ ...GLOWS[0], k }, { ...REST, z: 1.5 }, 0)).s;
     assert.equal(scale(0.6), 1.3);
@@ -93,18 +113,48 @@ test('a glow that leaves one side comes back on the other, off screen', () => {
     }
 });
 
-test('a glow in view does not jump', () => {
-    const g = { ...GLOWS[1], dx: 0, dy: 0 };
-    let last = centre(g, REST, 0);
-    // the camera pans on for 12 pans: between two samples a glow moves a few pixels, and only a wrap, off screen on both
-    // sides, a whole period
-    for (let pan = 20; pan <= 12 * PAN.gap; pan += 20) {
-        const c = centre(g, { ...REST, pan }, 0);
-        if (Math.abs(c - last) >= 10) {
-            assert.ok(last <= -g.r + 10 && c >= 1920 + g.r - 10, `${last} to ${c}`);
-            near(c - last, 1920 + 2 * g.r, 10);
+// The cloud's place in the plane that the zoom scales moves with the camera: -cam.x·k -cam.pan·k/4. These are the cameras
+// that put it `over` px past the left seam (-r) or past the right seam (1920 + r), z being the camera's zoom.
+const pastLeft = (g, z, over) => ({ ...REST, z, pan: (g.r + over + g.x * 19.2) / (g.k * 0.25) });
+const pastRight = (g, z, over) => ({ ...REST, z, x: (g.x * 19.2 - 1920 - g.r - over) / g.k });
+
+test('a cloud is out of sight on both sides of its wrap, at every zoom', () => {
+    for (const z of [1, 1.5, 2, 2.5]) {
+        for (const g of GLOWS) {
+            const still = { ...g, dx: 0, dy: 0 };
+            const what = `k ${g.k} at z ${z}`;
+            // leaving to the left: just before the seam its right edge is off the stage's left edge, just after it the
+            // cloud is back with its left edge off the stage's right edge
+            const [, leaves] = shown(still, pastLeft(g, z, -0.01), 0);
+            const [returns] = shown(still, pastLeft(g, z, 0.01), 0);
+            assert.ok(leaves <= SLIVER, `${what} leaves with its right edge at ${leaves}`);
+            assert.ok(returns >= 1920 - SLIVER, `${what} returns with its left edge at ${returns}`);
+            // and the other way round, pushed to the right
+            const [, enters] = shown(still, pastRight(g, z, 0.01), 0);
+            const [goes] = shown(still, pastRight(g, z, -0.01), 0);
+            assert.ok(enters <= SLIVER, `${what} comes back at the left with its right edge at ${enters}`);
+            assert.ok(goes >= 1920 - SLIVER, `${what} leaves to the right with its left edge at ${goes}`);
         }
-        last = c;
+    }
+});
+
+test('a glow in view does not jump, at any zoom', () => {
+    for (const z of [1, 1.5, 2, 2.5]) {
+        for (const g of GLOWS) {
+            const still = { ...g, dx: 0, dy: 0 };
+            let last = shown(still, { ...REST, z }, 0);
+            // the camera pans on for 12 pans: between two samples a cloud moves a few px, and only a wrap, from off the
+            // stage's left edge to off its right edge, a whole stretch of the plane. The samples are 10 px of pan apart,
+            // so the last one before a seam may stand a few px (at most 10 · 1/4 · k · S) inside it.
+            const step = 5;
+            for (let pan = 10; pan <= 12 * PAN.gap; pan += 10) {
+                const now = shown(still, { ...REST, z, pan }, 0);
+                if (Math.abs(now[0] - last[0]) > 100) {
+                    assert.ok(last[1] <= step && now[0] >= 1920 - step, `k ${g.k} at z ${z}: [${last}] to [${now}] at pan ${pan}`);
+                }
+                last = now;
+            }
+        }
     }
 });
 
@@ -262,8 +312,24 @@ test('a pan carries the camera from the leaving scene over to the arriving one',
     near(at(start + PAN.dur).z, 1);
 });
 
+// a long film's ground: eight beats with a moving camera each
+const LONG = [
+    { id: 'title', kind: 'title', dur: 5.6 },
+    ...Array.from({ length: 8 }, (_, i) => ({
+        id: `b${i}`,
+        kind: 'app',
+        dur: 9,
+        cam: [
+            { t: 0, cx: 960, cy: 540, z: 1, hold: 0.5 },
+            { t: 2, cx: 1250, cy: 400, z: 1.7, hold: 1 },
+            { t: 5, cx: 900, cy: 600, z: 2, drift: [-4, 1, 0.01] }
+        ]
+    })),
+    { id: 'end', kind: 'end', dur: 5.5 }
+];
+
 test('the knots move the clouds as the path does, to a pixel and a half', () => {
-    const scenes = [
+    const small = [
         {
             id: 'a',
             kind: 'app',
@@ -284,44 +350,34 @@ test('the knots move the clouds as the path does, to a pixel and a half', () => 
         },
         { id: 'end', kind: 'end', dur: 5.5 }
     ];
-    const { total, at } = pathOf(scenes);
-    const knots = sampleKnots(at, total);
-    for (let t = 0; t <= total; t += 1 / 61) {
-        const want = at(t);
-        const got = camFromKnots(knots, t);
-        near(got.z, want.z, 0.003);
-        // thirty samples a second miss a pan's steepest stretch by a few px; a cloud takes at most 0.7 of the camera's move
-        // and a quarter of the pan's
-        for (const g of GLOWS) {
-            const a = parse(glowTransform(g, want, t));
-            const b = parse(glowTransform(g, got, t));
-            near(b.x, a.x, 1.5);
-            near(b.y, a.y, 1.5);
-            near(b.s, a.s, 0.002);
+    // a long film too: there the pans have taken the clouds far from their places, and the zoom magnifies that
+    for (const scenes of [small, LONG]) {
+        const { total, at } = pathOf(scenes);
+        const knots = sampleKnots(at, total);
+        for (let t = 0; t <= total; t += 1 / 61) {
+            const want = at(t);
+            const got = camFromKnots(knots, t);
+            near(got.z, want.z, 0.003);
+            // sixty samples a second miss a steep stretch by a px or so, most of it the zoom's miss times the way a cloud
+            // has travelled from its place
+            for (const g of GLOWS) {
+                const a = parse(glowTransform(g, want, t));
+                const b = parse(glowTransform(g, got, t));
+                // a cloud that the exact path has just wrapped and the knots not yet (or the other way round) is off
+                // screen at both places: the wrap's whole stretch of the plane, zoomed, apart
+                const seam = Math.abs(Math.abs(b.x - a.x) - a.s * (1920 + 2 * g.r)) < 3;
+                if (!seam) near(b.x, a.x, 1.5);
+                near(b.y, a.y, 1.5);
+                near(b.s, a.s, 0.002);
+            }
         }
+        // a camera at rest costs no samples: only its moves do
+        assert.ok(knots.length < (total * 60) / 2, `${knots.length} knots`);
+        assert.deepEqual(camFromKnots(knots, -2), camFromKnots(knots, 0));
+        assert.deepEqual(camFromKnots(knots, total + 2), camFromKnots(knots, total));
     }
-    // a camera at rest costs no samples: only its moves do
-    assert.ok(knots.length < (total * 30) / 2, `${knots.length} knots`);
-    assert.deepEqual(camFromKnots(knots, -2), camFromKnots(knots, 0));
-    assert.deepEqual(camFromKnots(knots, total + 2), camFromKnots(knots, total));
     assert.equal(sampleKnots(() => REST, 10).length, 2);
 });
-
-// a long film's ground: eight beats with a moving camera each
-const LONG = [
-    { id: 'title', kind: 'title', dur: 5.6 },
-    ...Array.from({ length: 8 }, (_, i) => ({
-        id: `b${i}`,
-        kind: 'app',
-        dur: 9,
-        cam: [
-            { t: 0, cx: 960, cy: 540, z: 1, hold: 0.5 },
-            { t: 2, cx: 1250, cy: 400, z: 1.7, hold: 1 },
-            { t: 5, cx: 900, cy: 600, z: 2, drift: [-4, 1, 0.01] }
-        ]
-    })),
-    { id: 'end', kind: 'end', dur: 5.5 }
-];
 
 test('the ground is one composition, as long as the film', () => {
     const { total, at } = pathOf(LONG);

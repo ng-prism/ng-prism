@@ -4,6 +4,7 @@ import { app, code, sceneCtx, stage, tourCode } from '../lib/beats.mjs';
 import { end } from '../lib/cards.mjs';
 import { kinetic, slash, split } from '../lib/interstitials.mjs';
 import { esc } from '../lib/look.mjs';
+import { edges as waysOf } from '../lib/space.mjs';
 
 const ctx = { state: (ref, wid) => `<div class="ngv"><span id="${wid}-x">${ref}</span></div>` };
 const hasSfx = (sfx, want) => sfx.some((s) => s[0] === want[0] && s[1] === want[1] && s[2] === want[2]);
@@ -88,6 +89,13 @@ test('a scan builds the styleguide from nothing, so a scene entered by a pan can
     // cut in, handed over to, first or without edges it still scans
     for (const edges of [{ in: 'cut', out: 'pan' }, { in: 'handover', out: 'none' }, { in: 'none', out: 'pan' }, undefined])
         assert.match(scan(edges).html, /id="a-scan"/, JSON.stringify(edges));
+});
+
+test('a scan scene a film does not say how to enter is cut in, so it builds; an explicit pan is refused', () => {
+    const second = (extra) => waysOf([{ kind: 'app' }, { kind: 'app', scan: true, ...extra }])[1];
+    assert.equal(second().in, 'cut');
+    assert.match(beat(second(), { scan: true }).html, /id="a-scan"/);
+    assert.throws(() => beat(second({ from: 'pan' }), { scan: true }), /scene 'a': scan builds the styleguide from nothing; a scene entered by a pan/);
 });
 
 test('a pan in alone arrives from the right and leaves nothing behind', () => {

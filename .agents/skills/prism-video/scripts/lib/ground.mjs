@@ -27,19 +27,24 @@ export const GLOWS = [
 /**
  * The transform of cloud `g` for a camera `cam` ({ x, y: the camera's centre less (960, 540), z: its zoom, pan: the pans
  * so far, in px }) at film time `t`: it moves by its depth against the camera, a quarter as much against the pans, drifts
- * slowly, and grows with the zoom by its depth. The cloud's x wraps over 1920 + 2r: it leaves at one side and comes back
- * wholly outside the stage at the other, so the film's pans, which only add up, never carry it away for good. The zoom
- * happens around the stage's centre, which only pushes a cloud at the wrap's edge further out.
+ * slowly, and grows with the zoom by its depth.
+ *
+ * The cloud lives in a plane that the zoom S = 1 + (z - 1)·k scales around the stage's centre. In the plane it stands at
+ * `home` plus its move, and its x wraps over 1920 + 2r: it leaves at one side and comes back at the other, so the film's
+ * pans, which only add up, never carry it away for good. CSS maps a point p to O + T + S(p - O) for `translate(T)
+ * scale(S)` around O, so T is S times the plane's own move: the cloud is shown at 960 + S(at - 960) with radius S·r. At
+ * the seam (at = -r or 1920 + r) it is then wholly outside the stage for every S >= 1, whatever the zoom. Below 1 (a
+ * zoom out) a sliver of 960·(1 - S) px shows at the seam; no film zooms out below its resting frame.
  */
 export function glowTransform(g, cam, t) {
     const w = (2 * Math.PI * t) / 12 + g.ph;
     const home = g.x * 19.2;
     const period = 1920 + 2 * g.r;
+    const zoom = Math.round((1 + (cam.z - 1) * g.k) * 1e4) / 1e4;
     const moved = home - cam.x * g.k - cam.pan * g.k * 0.25 + g.dx * Math.sin(w);
     const at = ((((moved + g.r) % period) + period) % period) - g.r;
     const px = (n) => Math.round(n * 100) / 100;
-    const scale = Math.round((1 + (cam.z - 1) * g.k) * 1e4) / 1e4;
-    return `translate(${px(at - home)}px, ${px(-cam.y * g.k + g.dy * Math.cos(1.3 * w))}px) scale(${scale})`;
+    return `translate(${px(zoom * (at - home))}px, ${px(zoom * (-cam.y * g.k + g.dy * Math.cos(1.3 * w)))}px) scale(${zoom})`;
 }
 
 /** The camera at time t from knots [t, x, y, z, pan][], by straight lines between them; before the first and after the last it holds. */
@@ -144,14 +149,14 @@ export function cameraPath(placed, scenes, heroCams = {}) {
 const TOLERANCE = [0.05, 0.05, 0.0005, 0.1];
 
 /**
- * The camera path sampled 30 times a second, as [t, x, y, z, pan][] rounded for the page, with every sample left out that a
- * straight line between the knots around it reproduces: a camera at rest costs two knots, a pan or a push about thirty.
+ * The camera path sampled 60 times a second, as [t, x, y, z, pan][] rounded for the page, with every sample left out that a
+ * straight line between the knots around it reproduces: a camera at rest costs two knots, a pan or a push about sixty.
  */
 export function sampleKnots(path, total) {
-    const n = Math.max(1, Math.ceil(total * 30 - 1e-9));
+    const n = Math.max(1, Math.ceil(total * 60 - 1e-9));
     const round = (v, digits) => Math.round(v * 10 ** digits) / 10 ** digits;
     const all = Array.from({ length: n + 1 }, (_, i) => {
-        const t = Math.min(total, i / 30);
+        const t = Math.min(total, i / 60);
         const c = path(t);
         return [round(t, 4), round(c.x, 2), round(c.y, 2), round(c.z, 4), round(c.pan, 2)];
     });

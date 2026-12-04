@@ -29,11 +29,12 @@ export function panPose(e, dir) {
 
 /**
  * How each scene is entered and left: { in, out }[] with 'pan' | 'handover' | 'cut' | 'none'. A scene says how it is
- * entered with `from`; without it the scene after the title is cut in and every other one panned to. A scene's `out` is
- * the next one's `in`.
+ * entered with `from`; without it the scene after the title is cut in, and so is a scene with `scan` (the styleguide builds
+ * from nothing there, which a pan's window would already be), and every other one is panned to. A scene's `out` is the
+ * next one's `in`.
  */
 export function edges(scenes) {
-    const into = scenes.map((s, i) => (i === 0 ? 'none' : (s.from ?? (scenes[i - 1].kind === 'title' ? 'cut' : 'pan'))));
+    const into = scenes.map((s, i) => (i === 0 ? 'none' : (s.from ?? (scenes[i - 1].kind === 'title' || s.scan ? 'cut' : 'pan'))));
     return into.map((entry, i) => ({ in: entry, out: into[i + 1] ?? 'none' }));
 }
 

@@ -39,6 +39,22 @@ test('edges default to a cut after the title and pans between beats', () => {
     );
 });
 
+test('a scan builds the styleguide from nothing, so its scene is cut in by default', () => {
+    const e = edges([{ kind: 'title' }, { kind: 'app' }, { kind: 'app', scan: true }, { kind: 'app' }, { kind: 'end' }]);
+    assert.deepEqual(
+        e.map((x) => x.in),
+        ['none', 'cut', 'cut', 'pan', 'pan']
+    );
+    // what the scan scene is cut in from is cut out
+    assert.deepEqual(
+        e.map((x) => x.out),
+        ['cut', 'cut', 'pan', 'pan', 'none']
+    );
+    // a scene can still say otherwise
+    assert.equal(edges([{ kind: 'app' }, { kind: 'app', scan: true, from: 'pan' }])[1].in, 'pan');
+    assert.equal(edges([{ kind: 'app' }, { kind: 'app', scan: true, from: 'handover' }])[1].in, 'handover');
+});
+
 test('a scene may come by handover', () => {
     const e = edges([{ kind: 'title' }, { kind: 'app' }, { kind: 'app', from: 'handover' }, { kind: 'end' }]);
     assert.equal(e[2].in, 'handover');
