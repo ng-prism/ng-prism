@@ -20,6 +20,7 @@ export function paths(film) {
         voiceDir: join(work, 'voice'),
         voiceJson: join(work, 'voice.json'),
         project: join(work, 'project'),
+        sketch: join(work, 'sketch'),
         master: join(work, 'master-60.mp4'),
         web: `${out}.mp4`,
         youtube: `${out}-youtube.mp4`,

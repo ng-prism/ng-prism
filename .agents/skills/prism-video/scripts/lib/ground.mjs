@@ -176,12 +176,12 @@ export function sampleKnots(path, total) {
 }
 
 // The layer's page: five clouds, each a box of its own size (so no cloud is cut off at a box's edge, wherever it travels)
-// that the script moves from the film time.
-const cloud = (g, i) => {
+// that the script moves from the film time. `id` is the box's element id (the sketches lay one ground under each card).
+export const cloud = (g, id) => {
     const left = g.x * 19.2 - g.r;
     const top = g.y * 10.8 - g.r;
     // the zoom and the move happen around the stage's centre, as on the sketch's full-stage layers
-    return `    <div class="glow" id="ground-g${i}" style="left:${n2(left)}px;top:${n2(top)}px;width:${2 * g.r}px;height:${2 * g.r}px;transform-origin:${n2(960 - left)}px ${n2(540 - top)}px;background:radial-gradient(closest-side,rgb(${g.c} / ${n2(g.a * 100)}%),transparent)"></div>`;
+    return `    <div class="glow" id="${id}" style="left:${n2(left)}px;top:${n2(top)}px;width:${2 * g.r}px;height:${2 * g.r}px;transform-origin:${n2(960 - left)}px ${n2(540 - top)}px;background:radial-gradient(closest-side,rgb(${g.c} / ${n2(g.a * 100)}%),transparent)"></div>`;
 };
 
 /**
@@ -192,7 +192,7 @@ export function groundComposition({ total, path }) {
     const knots = sampleKnots(path, total);
     const style = `#root{background:#080d19}
 .glow{position:absolute}`;
-    const body = GLOWS.map(cloud).join('\n');
+    const body = GLOWS.map((g, i) => cloud(g, `ground-g${i}`)).join('\n');
     const script = new TL().raw(
         [
             `const GLOWS = ${JSON.stringify(GLOWS)};`,
