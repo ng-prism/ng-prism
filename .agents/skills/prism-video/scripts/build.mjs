@@ -2,9 +2,10 @@
 //   node build.mjs <film>
 // Reads .videos/reference/<film>/film.mjs, .videos/work/<film>/coords.json (measure.mjs) and voice.json (narrate.mjs),
 // measures the name's letters for the title and the end card, and writes .videos/work/<film>/project/: index.html (the
-// scenes back to back, voice, sound effects, music ducked under the voice), compositions/<scene>.html, and assets/ (GSAP,
-// fonts, logo, the lifted CSS, voice, music, sound effects). Everything the render needs is local; a lift that would
-// load something from the network stops the build.
+// ground, the scenes one after the other, voice, sound effects, music ducked under the voice), compositions/ground.html
+// (one layer under every scene, moved by the camera's path through the film), compositions/<scene>.html, and assets/
+// (GSAP, fonts, logo, the lifted CSS, voice, music, sound effects). Everything the render needs is local; a lift that
+// would load something from the network stops the build.
 /* global document -- page.evaluate runs in the browser */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +15,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, code, sceneCtx, tourCode } from './lib/beats.mjs';
 import { kinetic, slash, split } from './lib/interstitials.mjs';
 import { end, title } from './lib/cards.mjs';
+import { cameraPath, groundComposition } from './lib/ground.mjs';
 import { FONTS, n2 } from './lib/look.mjs';
 import { LEVELS, duck, layout } from './lib/mix.mjs';
 import { ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
@@ -84,6 +86,9 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
         for (const [file, at, vol, dur] of own) sfx.push([file, n2(placed[i].start + at), vol, dur]);
     });
 
+    // the ground under them all, moved by the camera's path through the film
+    write('compositions/ground.html', groundComposition({ total, path: cameraPath(placed, scenes) }).html);
+
     // assets
     copy(join(ROOT, 'node_modules/gsap/dist/gsap.min.js'), 'assets/gsap.min.js');
     for (const f of ['inter-var.woff2', 'jbmono-var.woff2']) copy(join(SKILL, 'assets/fonts', f), `assets/fonts/${f}`);
@@ -97,11 +102,14 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
     const music = film.music ? { ...film.music, at: film.music.at ?? MUSIC_AT } : null;
     if (music) copy(join(musicDir, music.file), `assets/music/${basename(music.file)}`);
 
-    // index: scenes back to back, then the audio
-    const hosts = placed.map(
-        (s, i) =>
-            `      <div id="${s.id}" data-composition-id="${s.id}" data-composition-src="compositions/${s.id}.html" data-start="${s.start}" data-duration="${n2(s.dur)}" data-track-index="${i + 1}" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:${i + 1}"></div>`
-    );
+    // index: the ground, then the scenes back to back, then the audio
+    const hosts = [
+        `      <div id="ground" data-composition-id="ground" data-composition-src="compositions/ground.html" data-start="0" data-duration="${total}" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:0"></div>`,
+        ...placed.map(
+            (s, i) =>
+                `      <div id="${s.id}" data-composition-id="${s.id}" data-composition-src="compositions/${s.id}.html" data-start="${s.start}" data-duration="${n2(s.dur)}" data-track-index="${i + 1}" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:${i + 1}"></div>`
+        )
+    ];
     const audio = [];
     if (music) {
         const auto = JSON.stringify({ version: 1, lanes: [{ target: 'volume', points: duck(lines, music.at, total) }] }).replace(/"/g, '&quot;');

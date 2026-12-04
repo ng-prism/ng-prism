@@ -27,7 +27,8 @@ test('title and end card are plain: the mark, the name, no beam and no shader', 
     for (const { html } of [t('22.8'), e('ng add @ng-prism/core')]) {
         assert.doesNotMatch(html, /<canvas|webgl|getContext/);
         assert.match(html, /<img id="(title|end)-img" src="assets\/img\/symbol\.png"/);
-        assert.match(html, /<div class="ground"><\/div>/);
+        // the film's ground is a layer of its own, under every scene
+        assert.doesNotMatch(html, /class="ground"/);
     }
 });
 

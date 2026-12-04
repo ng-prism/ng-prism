@@ -309,5 +309,5 @@ test('refuses duplicate and reserved scene ids', () => {
             ),
         /'a'.*twice/
     );
-    for (const id of ['logo', 'main', 'music']) assert.throws(() => layout([{ id, kind: 'app', dur: 5 }], {}), new RegExp(`'${id}'`));
+    for (const id of ['logo', 'main', 'music', 'ground']) assert.throws(() => layout([{ id, kind: 'app', dur: 5 }], {}), new RegExp(`'${id}'`));
 });

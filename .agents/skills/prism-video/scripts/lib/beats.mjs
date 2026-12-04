@@ -41,7 +41,9 @@ export function stage(edges, dur) {
 }
 
 // ---------- camera: each key holds, then moves to the next; a drift keeps it alive after the last one
-const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), scale: n2(k.z * 10000) / 10000 });
+// A key's pose of the `-cam` element (it moves the scene by x, y and scales it around its top left corner). ground.mjs
+// follows the same camera from the same poses.
+export const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), scale: n2(k.z * 10000) / 10000 });
 
 function camera(tl, id, cam, own) {
     tl.raw(`gsap.set('#${id}-cam', { transformOrigin: '0 0' });`);
@@ -86,9 +88,13 @@ const cursorHtml = (id) => `        <div class="cur" id="${id}-cur"><div class="
  *   cur?: { t, x, y }[], vis?: [in0, in1, out0?, out1?], clicks?: { t, x, y }[], his?: { name, box, at }[],
  *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void, edges?: { in, out } }
  * `edges` is how the film enters and leaves the scene, as `layout` gives it: a pan moves the scene on its `#<id>-enter`.
+ * `scan` builds the styleguide from nothing, so a scene entered by a pan (which brings its window along) refuses it.
+ * The film's ground is not the scene's: it is one layer under every scene (ground.mjs), which follows `cam` too.
  */
 export function app(spec, ctx) {
     const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra, edges = STILL } = spec;
+    if (scan && edges.in === 'pan')
+        throw new Error(`scene '${id}': scan builds the styleguide from nothing; a scene entered by a pan already brings its window (drop scan or enter it by cut)`);
     const { tl, s, own } = stage(edges, dur);
     const hiHtml = his
         .map(
@@ -99,8 +105,7 @@ export function app(spec, ctx) {
     const scanHtml = scan
         ? `        <div id="${id}-scan" style="position:absolute;left:228px;top:90px;width:1464px;height:4px;border-radius:2px;background:${GRAD};box-shadow:0 0 22px #00cfea,0 0 60px #244bff;opacity:0"></div>`
         : '';
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+    const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <div class="cam" id="${id}-cam">
 ${windows(id, wins, ctx)}
 ${scanHtml}
@@ -211,8 +216,7 @@ ${hidden}
 `;
     const lines = src.map((l, i) => `<span class="k-ln" id="${id}-l${i}"><span class="k-in" id="${id}-i${i}">${hl(l)}</span></span>`).join('');
     const cam = win?.cam ?? [{ t: 0, cx: 960, cy: 540, z: 1 }];
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+    const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <div class="cam" id="${id}-cam">
 ${
     win
@@ -299,8 +303,7 @@ export function tourCode(spec) {
 .t-card .k-code{overflow:visible}
 `;
     // the inner .persp keeps the card's own tilt in perspective inside the wrapper that travels
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+    const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <div class="t-glow" id="${id}-glow"></div>
       <div class="persp"><div class="t-card" id="${id}-card" data-layout-allow-overflow>
         <p class="k-file">${esc(file)}</p>

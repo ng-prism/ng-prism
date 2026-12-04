@@ -8,8 +8,8 @@ import { FROM, PAN, edges, standsAt } from './space.mjs';
 // run under the title's line, so only the whisper counts against the scene.
 export const LOGO = { at: 0.45, spoken: 1.4 };
 export const LEVELS = { intro: 0.5, bed: 0.3, under: 0.1, voice: 2.0 };
-// ids the film itself uses: the sonic logo's clip, the root composition, the music clip
-const RESERVED = new Set(['logo', 'main', 'music']);
+// ids the film itself uses: the sonic logo's clip, the root composition, the music clip, the ground under every scene
+const RESERVED = new Set(['logo', 'main', 'music', 'ground']);
 // what a scene must hold still on top of its pans, in seconds
 const HOLD = 0.4;
 const seconds = (x) => typeof x === 'number' && Number.isFinite(x);

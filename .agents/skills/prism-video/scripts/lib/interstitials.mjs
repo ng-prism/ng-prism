@@ -47,8 +47,7 @@ export function slash({ id, dur, chip, head, edges = STILL }) {
 .i-slash{position:absolute;left:0;top:-4px;width:100%;height:8px;border-radius:4px;background:${GRAD};box-shadow:0 0 18px #00cfea,0 0 46px #a20cf0;transform-origin:0 50%}
 `;
     const icon = `<svg viewBox="0 0 20 24"><path d="M2 1h11l5 5v17H2z" fill="none" stroke="#7c8aa5" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 1v5h5" fill="none" stroke="#7c8aa5" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
       <div class="i-chiprow">
         <div class="i-chip i-a" id="${id}-a" data-layout-allow-overlap>${icon}${esc(chip)}</div>
         <div class="i-chip i-b" id="${id}-b" data-layout-allow-overlap>${icon}${esc(chip)}</div>
@@ -128,8 +127,7 @@ export function split({ id, dur, outs, cap, label = 'Save', edges = STILL }) {
 .s-out .s-btn{position:absolute;left:-50px;top:-36px}
 .s-lbl{position:absolute;left:140px;top:-26px;font-size:40px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
       <div class="s-rays">${rays}</div>
       <div class="s-in" id="${id}-in"><div class="s-trail"></div>${btn(outs[0][1])}</div>
       <div class="s-mark" id="${id}-mark"><img src="assets/img/symbol.png" alt=""></div>
@@ -174,8 +172,7 @@ export function kinetic({ id, dur, text, edges = STILL }) {
     const style = `${HEAD_CSS(470)}
 .i-line{position:absolute;left:${960 - 360}px;top:${470 + 168}px;width:720px;height:3px;background:${GRAD};box-shadow:0 0 18px #00cfea,0 0 40px #244bff}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
       <p class="i-head" id="${id}-head">${words(text)}</p>
       <div class="i-line" id="${id}-line"></div>
     </div></div>`;

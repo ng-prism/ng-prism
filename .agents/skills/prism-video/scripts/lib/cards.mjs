@@ -80,8 +80,7 @@ export function title({ id, dur, line, word }) {
 .t-line-txt .w{display:inline-block;white-space:pre}
 .t-ver{font-family:'JBM Prism',monospace;font-size:56px;letter-spacing:.06em;top:${CY + 166}px}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="fill l-all" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="fill l-all" id="${id}-all" data-layout-allow-overflow>
         ${L.html}
         <div class="t-rule" id="${id}-rule"></div>
         <p class="t-line-txt${version ? ' t-ver' : ''}" id="${id}-line">${words(line)}</p>
@@ -125,8 +124,7 @@ export function end({ id, dur, command, word, edges = STILL }) {
 .e-caret{display:inline-block;width:3px;height:48px;margin-left:4px;vertical-align:-8px;background:#f1f5f9;box-shadow:0 0 10px #00cfea}
 .e-url{position:absolute;left:0;right:0;top:${CY + 300}px;margin:0;text-align:center;font-family:'JBM Prism',monospace;font-size:30px;color:#8a98b3}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill l-all" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill l-all" id="${id}-all" data-layout-allow-overflow>
         ${L.html}
         <div class="e-cmdrow"><p class="e-cmd" id="${id}-cmd">${cmdChars}<span class="e-caret" id="${id}-caret"></span></p></div>
         <p class="e-url" id="${id}-url">github.com/ng-prism/ng-prism</p>

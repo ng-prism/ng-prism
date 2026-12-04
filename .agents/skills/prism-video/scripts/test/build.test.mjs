@@ -72,7 +72,8 @@ test('no music without music', () => {
 
 test('hosts are laid out', () => {
     const starts = [...fixture().index.matchAll(/data-composition-src="compositions\/[^"]+" data-start="([\d.]+)"/g)].map((m) => Number(m[1]));
-    assert.deepEqual(starts, [0, 5.6, 10.55]);
+    // the ground, then the scenes: the end card's pan in lets it start before the beat is over
+    assert.deepEqual(starts, [0, 0, 5.6, 10.55]);
 });
 
 test('writes only under out', () => {
@@ -102,6 +103,21 @@ test('a voice line starts when its scene stands', () => {
     assert.match(index, /id="vo-end"[^>]*data-start="11\.9"/);
     // the beat is cut in after the title: its line is 0.5 s after it starts
     assert.match(index, /id="vo-beat"[^>]*data-start="6\.1"/);
+});
+
+test('no scene paints its own ground', () => {
+    const { out, index } = fixture();
+    const compositions = readdirSync(join(out, 'compositions'));
+    assert.deepEqual(compositions.sort(), ['beat.html', 'end.html', 'ground.html', 'title.html']);
+    for (const f of compositions.filter((f) => f !== 'ground.html')) assert.doesNotMatch(readFileSync(join(out, 'compositions', f), 'utf8'), /class="ground"/, f);
+    // one ground, the first host, under every scene, as long as the film (5.6 + 6 + 5.5, less the pan into the end card)
+    const hosts = [...index.matchAll(/<div id="([^"]+)" data-composition-id="[^"]+" data-composition-src="compositions\/[^"]+"[^>]*>/g)];
+    assert.equal(hosts[0][1], 'ground');
+    assert.match(hosts[0][0], /data-start="0"/);
+    assert.match(hosts[0][0], /data-duration="16\.05"/);
+    assert.match(hosts[0][0], /style="z-index:0"/);
+    for (const [i, h] of hosts.slice(1).entries()) assert.match(h[0], new RegExp(`z-index:${i + 1}"`));
+    assert.match(readFileSync(join(out, 'compositions/ground.html'), 'utf8'), /class="glow"/);
 });
 
 test('stops when a build has no lifted CSS', () => {

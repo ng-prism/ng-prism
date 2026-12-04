@@ -79,6 +79,17 @@ test('a handover or a cut lays no pan', () => {
     }
 });
 
+test('a scan builds the styleguide from nothing, so a scene entered by a pan cannot scan', () => {
+    const scan = (edges) => beat(edges, { scan: true });
+    assert.throws(
+        () => scan({ in: 'pan', out: 'none' }),
+        /^Error: scene 'a': scan builds the styleguide from nothing; a scene entered by a pan already brings its window \(drop scan or enter it by cut\)$/
+    );
+    // cut in, handed over to, first or without edges it still scans
+    for (const edges of [{ in: 'cut', out: 'pan' }, { in: 'handover', out: 'none' }, { in: 'none', out: 'pan' }, undefined])
+        assert.match(scan(edges).html, /id="a-scan"/, JSON.stringify(edges));
+});
+
 test('a pan in alone arrives from the right and leaves nothing behind', () => {
     const { html, sfx } = beat({ in: 'pan', out: 'cut' });
     const enter = tweens(html, '#a-enter');
@@ -386,4 +397,19 @@ test('the end card travels in', () => {
         tweens(end(spec).html, '#e-all').filter((l) => l.includes('rotationY')),
         []
     );
+});
+
+test('no beat or interstitial paints its own ground: the film has one layer for it', () => {
+    const edges = { in: 'pan', out: 'pan' };
+    const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
+    const made = {
+        app: beat(edges).html,
+        code: card({ src: ['a'], edges, win: { states: ['video/a', 'video/b'] } }).html,
+        tourCode: tour(edges).html,
+        slash: slash({ id: 's1', dur: 3, chip: 'button.stories.ts', head: 'No **story files.**', edges }).html,
+        split: split({ id: 's2', dur: 3, outs: [['Primary', 'background:#2563eb']], cap: 'One. **Every state.**', edges }).html,
+        kinetic: kinetic({ id: 's3', dur: 3, text: 'Fast. **Really fast.**', edges }).html,
+        end: end({ id: 'e', dur: 5.5, command: 'ng add x', word, edges }).html
+    };
+    for (const [kind, html] of Object.entries(made)) assert.doesNotMatch(html, /class="ground"|\.ground\{/, kind);
 });

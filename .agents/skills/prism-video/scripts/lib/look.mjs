@@ -12,12 +12,15 @@ export const SPECTRUM = ['#00cfea', '#078bfa', '#244bff', '#6b1ff7', '#a20cf0'];
 export const FONTS = `@font-face{font-family:'Inter Prism';font-weight:100 900;font-display:block;src:url('assets/fonts/inter-var.woff2') format('woff2')}
 @font-face{font-family:'JBM Prism';font-weight:100 800;font-display:block;src:url('assets/fonts/jbmono-var.woff2') format('woff2')}`;
 
-export const BASE = `
-#root{position:absolute;inset:0;overflow:hidden;font-family:'Inter Prism',sans-serif;color:#f1f5f9}
-.ground{position:absolute;inset:0;background:
+// The flat ground of the first films, three fixed clouds: for the sketch pages, which have no film around them. No scene
+// carries it: a film's ground is one layer of its own under every scene (lib/ground.mjs).
+export const FLAT_GROUND = `.ground{position:absolute;inset:0;background:
  radial-gradient(circle 672px at 14% 46%,rgb(0 207 234 / 20%),transparent),
  radial-gradient(circle 710px at 40% 60%,rgb(36 75 255 / 20%),transparent),
- radial-gradient(circle 960px at 82% 40%,rgb(162 12 240 / 20%),transparent),#080d19}
+ radial-gradient(circle 960px at 82% 40%,rgb(162 12 240 / 20%),transparent),#080d19}`;
+
+export const BASE = `
+#root{position:absolute;inset:0;overflow:hidden;font-family:'Inter Prism',sans-serif;color:#f1f5f9}
 .fill{position:absolute;inset:0}
 .persp{position:absolute;inset:0;perspective:2200px}
 .cam{position:absolute;left:0;top:0;width:1920px;height:1080px}
