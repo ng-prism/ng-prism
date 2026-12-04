@@ -1,14 +1,20 @@
 // A worked example: the ng-prism tour (.videos/reference/tour/film.mjs). A new film starts from a copy of this file in
 // .videos/reference/<film>/film.mjs; SKILL.md, step 6, lists every kind of scene and its fields.
+// Every time in a scene (caption, camera keys, cursor, clicks, typing, a voice line's `at`) is seconds after the scene has
+// arrived: a camera pan takes 1.05 s of its `dur` at each end it has, so a scene has `dur` less its pans for its own content.
 
-// test-workspace/projects/video-lib/src/lib/button/button.component.ts, the @Showcase block and the class, verbatim
+// test-workspace/projects/video-lib/src/lib/button/button.component.ts, the @Showcase block and the class, verbatim: 27 lines
+// of up to 98 columns, which the `scan` card shows (106 columns); a `code` or `tourCode` card has ~71 and would run them out
 const BUTTON = [
     '@Showcase({',
     "    title: 'Button',",
     "    category: 'Inputs',",
     '    variants: [',
-    "        { name: 'Primary', inputs: { label: 'Save' } },",
-    "        { name: 'Ghost', inputs: { label: 'Save', variant: 'ghost' } }",
+    "        { name: 'Filled', inputs: { label: 'Save' } },",
+    "        { name: 'Outlined', inputs: { label: 'Save', variant: 'outlined' } },",
+    "        { name: 'Elevated', inputs: { label: 'Save', variant: 'elevated' } },",
+    "        { name: 'Text', inputs: { label: 'Save', variant: 'text' } },",
+    "        { name: 'Icon Only', inputs: { variant: 'icon-only', icon: '★', label: 'Favorite' } }",
     '    ],',
     '    states: [',
     "        { name: 'Hover', pseudo: { hover: '.btn' } },",
@@ -23,7 +29,8 @@ const BUTTON = [
     '})',
     'export class ButtonComponent {',
     "    readonly label = input('Button');",
-    "    readonly variant = input<'primary' | 'ghost'>('primary');",
+    "    readonly variant = input<'filled' | 'outlined' | 'elevated' | 'text' | 'icon-only'>('filled');",
+    "    readonly icon = input('');",
     '    readonly clicked = output<void>();',
     '}'
 ];
@@ -51,11 +58,10 @@ export default {
     marks: {
         'video/btn': {
             btn: '[data-v=canvas-btn]',
-            sb: '[data-v=sb-button]',
             label: '[data-v=label]',
-            ghost: '[data-v=ctl-ghost]',
+            outlined: '[data-v=ctl-outlined]',
             tools: '[data-v=tools]',
-            tabs: '.prism-tab[aria-label=Ghost]'
+            tabs: '.prism-tab[aria-label=Outlined]'
         },
         'video/ctl-clicked': { events: '[aria-controls=panel-events]' },
         'video/st-tools': { hover: '[data-v=chip-hover]', focus: '[data-v=chip-focus]', pressed: '[data-v=chip-pressed]', pop: '[data-popover-open]' },
@@ -64,36 +70,21 @@ export default {
         'video/a11y-after': { card: 'prism-metric-card', badge: '.viol-list .prism-list-row__badge prism-badge' },
         'test/api-before': { seg: '[data-v=api-seg]' }
     },
-    // "Circuit Synthwave" by Doctor_Dreamchip (Freesound 460357, CC0); 15.485 s is a beat that lands on the title's impact
+    // "Circuit Synthwave" by Doctor_Dreamchip (Freesound 460357, CC0); 15.485 s is a beat that lands as the title's first shard starts to fly
     music: { file: 'circuit-synthwave.mp3', from: 15.485 },
 
     scenes({ box, mid }) {
         const P = (r, dx, dy, t) => ({ t, ...mid(r, dx, dy) });
 
-        // reveal: the styleguide builds under a scan line, then the camera frames sidebar and button
-        const reveal = (() => {
-            const b = box('btn.btn'),
-                s = box('btn.sb');
-            const left = s.x,
-                right = b.x + b.w + 120,
-                z = 1920 / (right - left);
-            return {
-                cam: [
-                    { t: 0, cx: 960, cy: 540, z: 1, hold: 1.1 },
-                    { t: 2.6, cx: (left + right) / 2, cy: b.y + b.h / 2 - 60, z, drift: [3, 1, 0.008] }
-                ]
-            };
-        })();
-
-        // controls: type into a control, the button follows; switch to ghost; a click shows in Events
+        // controls: type into a control, the button follows; switch to outlined; a click shows in Events
         const controls = (() => {
             const inp = box('btn.label'),
-                pill = box('btn.ghost'),
+                pill = box('btn.outlined'),
                 b = box('btn.btn'),
                 ev = box('ctl-clicked.events');
             const z = 1.35,
                 cy = b.y + b.h / 2 + (540 - 200) / z;
-            const T = { focus: 1.9, type: 2.15, ghost: 4.4, press: 5.9, mark: 6.3 };
+            const T = { focus: 1.9, type: 2.15, outlined: 4.4, press: 5.9, mark: 6.3 };
             const keyT = [...LABEL].map((_, k) => T.type + k / 8);
             const done = keyT[keyT.length - 1] + 1 / 8 + 0.15;
             return {
@@ -113,12 +104,12 @@ export default {
                 ],
                 clicks: [
                     { t: T.focus, ...mid(inp, 30) },
-                    { t: T.ghost, ...mid(pill) },
+                    { t: T.outlined, ...mid(pill) },
                     { t: T.press, ...mid(b) }
                 ],
                 fades: [
                     { win: 1, at: done - 0.04 },
-                    { win: 2, at: T.ghost },
+                    { win: 2, at: T.outlined },
                     { win: 3, at: T.press }
                 ],
                 his: [{ name: 'hi', box: { x: ev.x - 4, y: ev.y + 2, w: ev.w + 8, h: ev.h - 4 }, at: T.mark }],
@@ -187,7 +178,7 @@ export default {
             };
         })();
 
-        // a11y: the faint Ghost variant, the A11y tab, its real contrast violation
+        // a11y: the A11y tab and its real contrast violation
         const a11y = (() => {
             const tab = box('a11y-before.tab'),
                 card = box('a11y-after.card'),
@@ -208,38 +199,39 @@ export default {
         // api: a click on API opens the page generated from the Form Field's JSDoc
         const seg = box('api-before.seg');
 
+        // A scene's `dur` counts its pans: 1.05 s in, unless it is cut or handed in, and 1.05 s out, unless the next one is. The layout
+        // refuses a scene that is too short for them (at least 0.4 s of its own on top) and names the way out.
         return [
             { id: 'title', kind: 'title', dur: 5.6, vo: { at: 2.9, text: 'Your components, in full spectrum.' } },
+            // the scene after the title is cut in (it flies into the mark); this one pans out, to the card
+            { id: 'nostory', kind: 'slash', dur: 3.4, chip: 'button.stories.ts', head: 'No **story files.**' },
+            // a hero scene (three.js): the file types itself, a sheet of light turns it into the styleguide it makes, and the card
+            // lands in the app window. `window` is a shot of that page (lift-hero.example.json); `dur` has to hold the pan in and
+            // the whole animation (4.9 s, plus what the typing adds: 11.1 s here), which the build says when it does not
             {
                 id: 'annotate',
-                kind: 'tourCode',
-                dur: 10,
-                vo: { at: 0.8, text: 'Instead of writing stories, you describe a component where it lives: one Showcase decorator, with its variants and its states.' },
+                kind: 'scan',
+                dur: 12.5,
+                vo: {
+                    at: 0.8,
+                    text: 'Instead of writing stories, you describe a component where it lives. N G prism scans your library and builds the styleguide from it.'
+                },
                 file: 'button.component.ts',
                 src: BUTTON,
-                typed: 13,
-                t0: 1.4,
-                seconds: 4.5,
+                typed: 16,
+                t0: 1,
+                seconds: 6,
+                window: 'video/window',
                 cap: 'Annotate **the component itself.**'
-            },
-            { id: 'nostory', kind: 'slash', dur: 1.9, chip: 'button.stories.ts', head: 'No **story files.**' },
-            {
-                id: 'reveal',
-                kind: 'app',
-                dur: 5.6,
-                vo: { at: 0.45, text: 'N G prism scans your library and builds the styleguide from it.' },
-                wins: [['video/btn']],
-                cap: "That's **the styleguide.**",
-                ...reveal,
-                light: [0.9, 3.2],
-                scan: true
             },
             {
                 id: 'controls',
                 kind: 'app',
-                dur: 8.6,
+                // the card has landed on the window, the same picture as this beat's first state: no pan, no jump
+                from: 'handover',
+                dur: 9.2,
                 vo: { at: 0.4, text: 'Every input gets a control. Change it, and the component follows live. Outputs show up as events.' },
-                wins: [['video/btn', typedButton], ['video/ctl-label'], ['video/ctl-ghost'], ['video/ctl-clicked']],
+                wins: [['video/btn', typedButton], ['video/ctl-label'], ['video/ctl-outlined'], ['video/ctl-clicked']],
                 cap: 'Change inputs. **See it live.**',
                 vis: [0.9, 1.2, 7.0, 7.3],
                 ...controls
@@ -247,10 +239,10 @@ export default {
             {
                 id: 'split',
                 kind: 'split',
-                dur: 2.7,
+                dur: 4.5,
                 outs: [
-                    ['Primary', 'background:#2563eb;color:#fff'],
-                    ['Ghost', 'background:#0e1524;color:#3b4a6b;border-color:#26324a'],
+                    ['Filled', 'background:#2563eb;color:#fff'],
+                    ['Outlined', 'background:transparent;color:#3b82f6;border-color:#2563eb'],
                     ['Hover', 'background:#1d4ed8;color:#fff'],
                     ['Focus visible', 'background:#2563eb;color:#fff;outline:4px solid #60a5fa;outline-offset:5px'],
                     ['Pressed', 'background:#1e40af;color:#fff']
@@ -260,7 +252,7 @@ export default {
             {
                 id: 'states',
                 kind: 'app',
-                dur: 8.6,
+                dur: 10,
                 vo: { at: 0.4, text: 'Switch hover, focus and pressed states on the canvas, and check the box model down to the pixel.' },
                 wins: [
                     ['video/btn'],
@@ -277,7 +269,7 @@ export default {
             {
                 id: 'a11y',
                 kind: 'app',
-                dur: 7,
+                dur: 7.6,
                 vo: { at: 0.4, text: 'Every variant gets an accessibility check, so a contrast problem shows up before your users find it.' },
                 wins: [['video/a11y-before'], ['video/a11y-after']],
                 cap: 'Every variant gets **an a11y check.**',
@@ -287,7 +279,7 @@ export default {
             {
                 id: 'api',
                 kind: 'app',
-                dur: 8,
+                dur: 9.2,
                 vo: { at: 0.35, text: 'Your J S Doc becomes the API page: description, usage and examples, without a separate docs file.' },
                 wins: [['test/api-before'], ['test/api-after']],
                 cap: 'API pages, **straight from your JSDoc.**',
