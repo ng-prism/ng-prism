@@ -3,19 +3,27 @@
 // The config names the served styleguide (`base`), the CSS file to write (`cssName`) and the steps: `goto` a query,
 // `click` a selector, `clickText` a button's name, `fill` a selector with `text`, `press` a key, `hover` a selector,
 // `waitFor` a selector, `eval` code, `capture` a state (with `marks`, which put data-v hooks on elements for the camera
-// and the cursor; a mark with `text` needs the element's whole text to match). Writes <state>.html, real-<state>.png and <cssName> into <out-dir>.
+// and the cursor; a mark with `text` needs the element's whole text to match), `shot` a picture ({ "shot": "<name>", "clip"?:
+// "<selector>" }: the element, or the viewport, as shot-<name>.png, lifting no DOM: the material of a hero scene).
+// `scale` (default 1) is the pixel ratio of the browser: a shot at 2 is twice the size of its element.
+// Writes <state>.html, real-<state>.png, shot-<name>.png and <cssName> into <out-dir>.
 // One out dir per styleguide build: the _ngcontent ids differ between builds.
 /* global document, getComputedStyle, innerWidth, innerHeight, location, matchMedia, CSS, CSSStyleRule, CSSMediaRule, CSSSupportsRule, CSSLayerBlockRule, CSSKeyframesRule, CSSFontFaceRule, CSSImportRule, FileReader, NodeFilter -- page.evaluate runs in the browser */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseScale, parseShot } from './lib/hero/shots.mjs';
+import { wrapLifted } from './lib/lift-wrap.mjs';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const require = createRequire(resolve(ROOT, 'package.json'));
 const { chromium } = require('playwright');
 
 const [configPath, outDir] = process.argv.slice(2);
 const config = JSON.parse(readFileSync(configPath, 'utf8'));
+// a wrong shot step or scale stops before a browser starts
+const SCALE = parseScale(config);
+config.steps.filter((s) => s.shot !== undefined).forEach(parseShot);
 mkdirSync(outDir, { recursive: true });
 
 const browser = await chromium.launch();
@@ -23,7 +31,7 @@ const browser = await chromium.launch();
 // (pointer: coarse) and the touch-sized controls apply.
 const VW = config.viewport?.width ?? 1440,
     VH = config.viewport?.height ?? 900;
-const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1, ...(config.touch ? { hasTouch: true, isMobile: true } : {}) });
+const ctx = await browser.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE, ...(config.touch ? { hasTouch: true, isMobile: true } : {}) });
 const page = await ctx.newPage();
 page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
 page.on('console', (m) => {
@@ -289,9 +297,17 @@ async function capture(name, marks) {
         }
 
         const de = document.documentElement;
-        const wrap = `<div class="ngp" data-prism-theme="${de.dataset.prismTheme || ''}" data-theme="${de.dataset.theme || ''}" style="${(de.getAttribute('style') || '').replace(/"/g, "'")}"><div class="ngp-body ${document.body.className}">${clone.innerHTML}</div></div>`;
-        return { css, html: wrap, removed, urlMap, missing: Object.keys(markIds).filter((k) => k.startsWith('missing:')) };
+        // what <html> and <body> carry; lib/lift-wrap.mjs puts the wrapper together (a Node module cannot be imported in here)
+        const root = {
+            prismTheme: de.dataset.prismTheme || '',
+            theme: de.dataset.theme || '',
+            mobile: de.hasAttribute('data-prism-mobile'),
+            style: de.getAttribute('style') || '',
+            bodyClass: document.body.className
+        };
+        return { css, inner: clone.innerHTML, root, removed, urlMap, missing: Object.keys(markIds).filter((k) => k.startsWith('missing:')) };
     }, marks);
+    res.html = wrapLifted(res.root, res.inner);
     for (let t of res.css) {
         for (const [u, d] of Object.entries(res.urlMap)) if (d) t = t.split(u).join(d);
         if (!cssSeen.has(t)) {
@@ -301,6 +317,15 @@ async function capture(name, marks) {
     }
     writeFileSync(`${outDir}/${name}.raw.html`, res.html);
     report.push(`${name}: html ${(res.html.length / 1024).toFixed(0)} KB, pruned ${res.removed}, missing marks ${res.missing.join(',') || '-'}`);
+}
+
+// A picture of the page as it stands, at the lift's scale: no DOM, no CSS. `clip` is the element to shoot, else the viewport.
+async function shot(s) {
+    const { clip, file } = parseShot(s);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(s.wait ?? 300);
+    await (clip ? page.locator(clip).first() : page).screenshot({ path: `${outDir}/${file}` });
+    report.push(`${file}: ${clip ?? 'viewport'}`);
 }
 
 async function step(s) {
@@ -340,6 +365,7 @@ async function step(s) {
         await page.waitForTimeout(s.wait ?? 500);
     }
     if (s.capture) await capture(s.capture, s.marks);
+    if (s.shot !== undefined) await shot(s);
 }
 for (const s of config.steps) await step(s);
 await browser.close();

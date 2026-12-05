@@ -14,7 +14,7 @@ You add one decorator to your component. ng-prism picks it up at build time and 
 
 [Live demo](https://ng-prism.github.io/ng-prism/demo/?component=ButtonComponent) · [Documentation](https://ng-prism.github.io/ng-prism/)
 
-<p align="center"><a href="https://ng-prism.github.io/ng-prism/"><b>Watch the one-minute tour</b></a></p>
+<p align="center"><a href="https://ng-prism.github.io/ng-prism/"><b>Watch the tour</b></a></p>
 
 ## Same button, two approaches
 
@@ -109,6 +109,8 @@ In the UI you get generated controls with an editor for each input type, plus an
 You can also showcase directives on a configurable host element and write your own demo pages for complex components. A variant can show a component with the parts it works with, such as a form field with its input: `template`, `host: { template }` and `imports` compile that markup as an Angular template, and the Overview, states and Controls stay as they are. A component that only works inside another, such as an option in a select, names its parent with `partOf` and shows on the parent's page instead of a page of its own. The URL always reflects the current component, variant, state and view, so you can share links to them. The UI is themed through CSS custom properties, and plugins add panels, header widgets and controls of their own.
 
 There are [official plugins](https://ng-prism.github.io/ng-prism/#/plugins/overview) for JSDoc, Figma, performance, box model, coverage and visual regression.
+
+A library can also publish a catalog of its components for AI coding agents, generated from the same scan. In the apps that use it, the MCP server `@ng-prism/mcp` lets Claude Code, Copilot, Cursor, Codex or any other MCP client look the components up and check templates against them, without AI of its own. See [Agent Catalog](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog).
 
 ## Quick Start
 

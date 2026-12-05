@@ -1,0 +1,4 @@
+{
+    "dest": "../dist/my-lib",
+    "lib": { "entryFile": "public-api.ts" }
+}

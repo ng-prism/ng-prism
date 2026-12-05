@@ -23,6 +23,7 @@ describe('component API extractor', () => {
     let tabs: ComponentApi;
     let field: ComponentApi;
     let legacy: ComponentApi;
+    let tagged: ComponentApi;
 
     beforeAll(() => {
         const result = resolveEntryPointExports(
@@ -55,6 +56,7 @@ describe('component API extractor', () => {
         tabs = extract('FixtureTabsComponent');
         field = extract('FixtureNumberFieldDirective');
         legacy = extract('FixtureLegacyListComponent');
+        tagged = extract('FixtureTaggedComponent');
     });
 
     function typeOf(api: ComponentApi, name: string): ApiTypeDoc {
@@ -100,6 +102,28 @@ describe('component API extractor', () => {
     it('reads description and tags of the class, links kept', () => {
         expect(tabs.description).toBe('Tabs for the fixture, see {@link FixtureTab}.');
         expect(tabs.tags).toEqual({ since: '2.0.0', version: '2.1.0', see: ['FixtureTab'] });
+    });
+
+    describe('member tags', () => {
+        it('collects the doc tags of inputs and outputs by member name, inherited ones and decorators included', () => {
+            expect(tagged.memberTags).toEqual({
+                color: { deprecated: 'Use tone.' },
+                closed: { since: '22.4' },
+                legacyMode: { deprecated: true },
+                preview: { experimental: true }
+            });
+        });
+
+        it('has no entry for an input or output without tags, documented or not', () => {
+            expect(tagged.memberTags).not.toHaveProperty('tone');
+            expect(tagged.memberTags).not.toHaveProperty('shown');
+            expect(tagged.memberTags).not.toHaveProperty('opened');
+        });
+
+        it('is an empty object when no input or output has tags', () => {
+            expect(tabs.memberTags).toEqual({});
+            expect(field.memberTags).toEqual({});
+        });
     });
 
     describe('with decorators', () => {

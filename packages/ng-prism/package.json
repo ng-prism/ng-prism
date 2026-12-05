@@ -43,6 +43,16 @@
             "import": "./dist/plugin/index.js",
             "default": "./dist/plugin/index.js"
         },
+        "./catalog": {
+            "types": "./dist/catalog/index.d.ts",
+            "import": "./dist/catalog/index.js",
+            "default": "./dist/catalog/index.js"
+        },
+        "./app-scan": {
+            "types": "./dist/app-scan/index.d.ts",
+            "import": "./dist/app-scan/index.js",
+            "default": "./dist/app-scan/index.js"
+        },
         "./transformer": {
             "types": "./dist/transformer/index.d.ts",
             "import": "./dist/transformer/index.js",
@@ -71,6 +81,7 @@
         "builders.json",
         "src/builder/serve/schema.json",
         "src/builder/build/schema.json",
+        "src/builder/catalog/schema.json",
         "!**/*.tsbuildinfo"
     ],
     "peerDependencies": {
@@ -82,7 +93,8 @@
         "@angular-devkit/schematics": ">=20.0.0",
         "typescript": ">=5.5.0",
         "highlight.js": ">=11.0.0",
-        "ngx-highlightjs": ">=14.0.0"
+        "ngx-highlightjs": ">=14.0.0",
+        "sass": ">=1.70.0"
     },
     "peerDependenciesMeta": {
         "@angular-devkit/architect": {
@@ -90,6 +102,9 @@
         },
         "@angular-devkit/schematics": {
             "optional": false
+        },
+        "sass": {
+            "optional": true
         }
     },
     "dependencies": {

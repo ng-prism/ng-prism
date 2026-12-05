@@ -1,0 +1,4215 @@
+{
+  "formatVersion": 1,
+  "generator": {
+    "name": "@ng-prism/core",
+    "version": "0.0.0-fixture"
+  },
+  "library": {
+    "name": "test-lib",
+    "version": "0.0.1"
+  },
+  "entryPoints": [
+    {
+      "importPath": "test-lib",
+      "primary": true,
+      "exports": [
+        "ButtonComponent",
+        "ToggleComponent",
+        "BadgeComponent",
+        "AvatarComponent",
+        "ChipComponent",
+        "ProgressBarComponent",
+        "AlertComponent",
+        "CardComponent",
+        "TabsComponent",
+        "SliderComponent",
+        "TextareaComponent",
+        "TooltipComponent",
+        "SpinnerComponent",
+        "SnackbarComponent",
+        "TooltipDirective",
+        "CopyToClipboardDirective",
+        "DividerComponent",
+        "DateFieldComponent",
+        "FormFieldComponent",
+        "InputDirective",
+        "RadioGroupComponent",
+        "RadioComponent",
+        "ListComponent",
+        "ListGroupComponent",
+        "ListItemComponent",
+        "ListItemMetaDirective",
+        "NotificationService",
+        "TimeAgoPipe"
+      ]
+    }
+  ],
+  "guides": [
+    {
+      "id": "conventions",
+      "title": "Conventions of test-lib",
+      "file": "guides/conventions.md"
+    }
+  ],
+  "rules": [
+    {
+      "id": "standalone-imports",
+      "text": "Standalone classes, such as `ButtonComponent`, `ToggleComponent`, `BadgeComponent`, `AvatarComponent` and `ChipComponent`, go into the `imports` of the component or NgModule that uses them, never into `declarations`.",
+      "source": "derived"
+    },
+    {
+      "id": "bind-booleans",
+      "text": "Bind a boolean input with a property binding such as `[disabled]=\"true\"`: without a `booleanAttribute` transform, a bare attribute passes an empty string, not `true`. This applies to inputs such as `lib-button [disabled]`, `lib-button [fullWidth]`, `lib-button [readonly]`, `sg-toggle [checked]` and `sg-toggle [disabled]`.",
+      "source": "derived"
+    },
+    {
+      "id": "model-two-way",
+      "text": "Bind a `model()` input two-way, as in `[(checked)]=\"value\"`, or listen to its changes with `(checkedChange)`. This applies to inputs such as `sg-toggle [(checked)]`, `sg-alert [(visible)]`, `sg-tabs [(activeTabId)]`, `sg-slider [(value)]` and `sg-textarea [(value)]`.",
+      "source": "derived"
+    },
+    {
+      "id": "parts",
+      "text": "Some components are parts of another and are placed inside their parent element, such as `lib-list-group` inside `lib-list`, `lib-list-item` inside `lib-list` and `[libListItemMeta]` inside `lib-list`.",
+      "source": "derived"
+    }
+  ],
+  "components": [
+    {
+      "className": "ButtonComponent",
+      "kind": "component",
+      "selector": "lib-button",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Button",
+      "description": "Flexible button with five visual variants.\n\nFlexible button component with five visual variants.\n\n## Variants\n\n- `filled`: primary actions, highest emphasis\n- `outlined`: secondary actions\n- `elevated`: floating actions on neutral surfaces\n- `text`: low-emphasis actions, e.g. dialog buttons\n- `icon-only`: compact actions, label replaced by an icon\n\nSupports `label` text, `icon-only` mode, and the `disabled`/`readonly` states.\nSee {@link ButtonVariantType} for the full type union.",
+      "status": "stable",
+      "category": "Inputs",
+      "tags": [
+        "form",
+        "action",
+        "button"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "ButtonVariantType"
+        ],
+        "example": [
+          "```html\n<lib-button label=\"Save\" variant=\"filled\" />\n```",
+          "```html\n<lib-button variant=\"icon-only\" icon=\"★\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Disables the button: prevents interaction and reduces opacity.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "fullWidth",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Stretches the button to fill the container width.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "readonly",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Puts the button into a *readonly* visual state without disabling it at the DOM level.",
+          "typeRef": {
+            "text": "boolean"
+          },
+          "docTags": {
+            "since": "1.1.0"
+          }
+        },
+        {
+          "name": "icon",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "★",
+          "required": false,
+          "doc": "Icon character displayed in `icon-only` variant.\nAny Unicode character or symbol can be used.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "Button",
+          "required": false,
+          "doc": "Label text displayed inside the button. Not rendered in `icon-only` variant.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "variant",
+          "type": "union",
+          "rawType": "ButtonVariantType",
+          "values": [
+            "filled",
+            "outlined",
+            "elevated",
+            "text",
+            "icon-only"
+          ],
+          "defaultValue": "filled",
+          "required": false,
+          "doc": "Visual style **variant** of the button.\nUse `icon-only` to render `icon` instead of `label`.",
+          "typeRef": {
+            "text": "ButtonVariantType",
+            "links": [
+              "ButtonVariantType@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clicked",
+          "doc": "Emits when the button is clicked. Not emitted when `disabled`.",
+          "payload": {
+            "text": "void"
+          }
+        }
+      ],
+      "methods": [],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Filled",
+          "template": "<lib-button label=\"Filled\" variant=\"filled\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Outlined",
+          "template": "<lib-button label=\"Outlined\" variant=\"outlined\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Elevated",
+          "template": "<lib-button label=\"Elevated\" variant=\"elevated\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Text",
+          "template": "<lib-button label=\"Text\" variant=\"text\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Icon Only",
+          "template": "<lib-button icon=\"★\" variant=\"icon-only\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled",
+          "template": "<lib-button [disabled]=\"true\" label=\"Disabled\" variant=\"filled\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Readonly",
+          "template": "<lib-button [readonly]=\"true\" label=\"Readonly\" variant=\"filled\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "On dark",
+          "template": "<lib-button label=\"On dark\" variant=\"elevated\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Full width",
+          "template": "<lib-button [fullWidth]=\"true\" label=\"Full width\" variant=\"filled\" />",
+          "imports": [
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "ToggleComponent",
+      "kind": "component",
+      "selector": "sg-toggle",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Toggle",
+      "description": "Binary toggle switch with optional label and disabled state.\n\nSwitch for a setting that takes effect right away.\n\nUse it where flipping the switch applies the change on the spot, like turning notifications on.\nIn a form that is submitted later, a checkbox is the clearer choice.\n\nThe track is a `<button role=\"switch\">` with `aria-checked`, so it is reachable with the keyboard and announces its state.\n`checked` is a model: bind it with `[(checked)]`, or listen to `changed`.\n\nIn forced colors mode the browser replaces the fills of the track and the thumb with its own palette, so the track\ngets an outline in `Highlight` and the thumb the text colour, which stand out in any palette.",
+      "status": "stable",
+      "category": "Inputs",
+      "tags": [
+        "form",
+        "toggle",
+        "switch",
+        "input"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "example": [
+          "```html\n<sg-toggle label=\"Notifications\" [(checked)]=\"notify\" />\n```",
+          "```html\n<sg-toggle label=\"Dark mode\" [checked]=\"dark()\" (changed)=\"setDark($event)\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "checked",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Whether the switch is on. Two-way bindable with `[(checked)]`.",
+          "model": true,
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Disables the switch and dims it. `toggle()` does nothing while it is set.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text next to the switch. Left out when empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "changed",
+          "doc": "Emits the new state when the switch is flipped, by a click or by `toggle()`.",
+          "payload": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "checkedChange",
+          "payload": {
+            "text": "boolean"
+          },
+          "modelOf": "checked"
+        }
+      ],
+      "methods": [
+        {
+          "name": "toggle",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Flips the switch as a click would and emits `changed`. Ignored while `disabled`."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Default Off",
+          "template": "<sg-toggle [checked]=\"false\" label=\"Notifications\" />",
+          "imports": [
+            {
+              "name": "ToggleComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Default On",
+          "template": "<sg-toggle [checked]=\"true\" label=\"Dark Mode\" />",
+          "imports": [
+            {
+              "name": "ToggleComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled Off",
+          "template": "<sg-toggle [checked]=\"false\" [disabled]=\"true\" label=\"Locked\" />",
+          "imports": [
+            {
+              "name": "ToggleComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled On",
+          "template": "<sg-toggle [checked]=\"true\" [disabled]=\"true\" label=\"Locked On\" />",
+          "imports": [
+            {
+              "name": "ToggleComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "No Label",
+          "template": "<sg-toggle [checked]=\"false\" />",
+          "imports": [
+            {
+              "name": "ToggleComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "BadgeComponent",
+      "kind": "component",
+      "selector": "sg-badge",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Badge",
+      "description": "Status indicator badge with multiple semantic variants.\n\nSmall pill that labels a status or a count.\n\n## Variants\n\n- `default`: neutral labels such as \"New\" or a plain count\n- `success`, `warning`, `error`: the outcome of a check, e.g. \"3 passed\"\n- `info`: hints such as \"Beta\"\n\nKeep the text to a word, two at most, or a number. A longer message belongs in an `AlertComponent`.",
+      "status": "stable",
+      "category": "Data Display",
+      "tags": [
+        "display",
+        "badge",
+        "status",
+        "indicator"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "AlertComponent"
+        ],
+        "example": [
+          "```html\n<sg-badge text=\"Beta\" variant=\"info\" />\n```",
+          "```html\n<h3>Inbox <sg-badge [text]=\"unread().toString()\" /></h3>\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "text",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "Text inside the badge. A count works too, passed as a string.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "variant",
+          "type": "union",
+          "rawType": "BadgeVariantType",
+          "values": [
+            "default",
+            "success",
+            "warning",
+            "error",
+            "info"
+          ],
+          "defaultValue": "default",
+          "required": false,
+          "doc": "Semantic colour of the badge, see {@link BadgeVariantType}.",
+          "typeRef": {
+            "text": "BadgeVariantType",
+            "links": [
+              "BadgeVariantType@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<sg-badge text=\"New\" variant=\"default\" />",
+          "imports": [
+            {
+              "name": "BadgeComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Success",
+          "template": "<sg-badge text=\"3 passed\" variant=\"success\" />",
+          "imports": [
+            {
+              "name": "BadgeComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Warning",
+          "template": "<sg-badge text=\"Pending\" variant=\"warning\" />",
+          "imports": [
+            {
+              "name": "BadgeComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Error",
+          "template": "<sg-badge text=\"5 errors\" variant=\"error\" />",
+          "imports": [
+            {
+              "name": "BadgeComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Info",
+          "template": "<sg-badge text=\"Beta\" variant=\"info\" />",
+          "imports": [
+            {
+              "name": "BadgeComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Numeric",
+          "template": "<sg-badge text=\"42\" variant=\"default\" />",
+          "imports": [
+            {
+              "name": "BadgeComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "AvatarComponent",
+      "kind": "component",
+      "selector": "sg-avatar",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Avatar",
+      "description": "User avatar with image source, initials fallback, and size variants.\n\nRound picture of a person, with two fallbacks for when there is no photo.\n\n## What it shows\n\n1. The image from `src`, cropped to a circle\n2. Without `src`: the initials of `name`, the first letters of its first two words\n3. Without either: a neutral person icon\n\n`name` is also the image's `alt` text, so set it even when you pass a photo.",
+      "status": "stable",
+      "category": "Data Display",
+      "tags": [
+        "display",
+        "avatar",
+        "user",
+        "profile"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "AvatarSizeType"
+        ],
+        "example": [
+          "```html\n<sg-avatar name=\"Jane Smith\" size=\"lg\" />\n```",
+          "```html\n<sg-avatar src=\"/assets/users/42.jpg\" name=\"Jane Smith\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Full name of the person: the source of the initials and the image's `alt` text.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "size",
+          "type": "union",
+          "rawType": "AvatarSizeType",
+          "values": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "defaultValue": "md",
+          "required": false,
+          "doc": "Diameter of the avatar, see {@link AvatarSizeType}.",
+          "typeRef": {
+            "text": "AvatarSizeType",
+            "links": [
+              "AvatarSizeType@test-lib"
+            ]
+          }
+        },
+        {
+          "name": "src",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "URL of the photo. When empty, the avatar falls back to the initials or the placeholder icon.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [
+        {
+          "name": "getInitials",
+          "params": [],
+          "returnType": {
+            "text": "string"
+          },
+          "tags": {},
+          "description": "Returns the initials shown for `name`: at most two letters, empty without a name."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Initials Small",
+          "template": "<sg-avatar name=\"John Doe\" size=\"sm\" />",
+          "imports": [
+            {
+              "name": "AvatarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Initials Medium",
+          "template": "<sg-avatar name=\"Jane Smith\" size=\"md\" />",
+          "imports": [
+            {
+              "name": "AvatarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Initials Large",
+          "template": "<sg-avatar name=\"Alex P.\" size=\"lg\" />",
+          "imports": [
+            {
+              "name": "AvatarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Placeholder",
+          "template": "<sg-avatar size=\"md\" />",
+          "imports": [
+            {
+              "name": "AvatarComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "ChipComponent",
+      "kind": "component",
+      "selector": "sg-chip",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Chip",
+      "description": "Compact element for tags and filters with optional removable state.\n\nCompact label for tags and filters, optionally selected or removable.\n\n## States\n\n- **Selected**: highlighted, e.g. an active filter\n- **Removable**: shows a remove button that emits `removed` with the chip's label\n- **Disabled**: dimmed, and the remove button is hidden\n\nThe chip does not remove itself. Listen to `removed` and drop the entry from your list.",
+      "status": "beta",
+      "category": "Data Display",
+      "tags": [
+        "display",
+        "chip",
+        "tag",
+        "filter"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "BadgeComponent"
+        ],
+        "example": [
+          "```html\n<sg-chip label=\"Angular\" [selected]=\"true\" />\n```",
+          "```html\n<sg-chip [label]=\"tag\" [removable]=\"true\" (removed)=\"removeTag($event)\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Dims the chip and hides its remove button. `remove()` does nothing while it is set.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "removable",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Shows a remove button. Hidden while the chip is `disabled`.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "selected",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Highlights the chip, e.g. as an active filter.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "Text of the chip, and the value `removed` emits.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "removed",
+          "doc": "Emits the chip's `label` when the remove button is clicked or `remove()` is called.",
+          "payload": {
+            "text": "string"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "remove",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Emits `removed` as if the remove button was clicked. Does nothing while the chip is `disabled`."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<sg-chip label=\"Angular\" />",
+          "imports": [
+            {
+              "name": "ChipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Removable",
+          "template": "<sg-chip [removable]=\"true\" label=\"TypeScript\" />",
+          "imports": [
+            {
+              "name": "ChipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Selected",
+          "template": "<sg-chip [selected]=\"true\" label=\"Active\" />",
+          "imports": [
+            {
+              "name": "ChipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Selected Removable",
+          "template": "<sg-chip [removable]=\"true\" [selected]=\"true\" label=\"Filter\" />",
+          "imports": [
+            {
+              "name": "ChipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled",
+          "template": "<sg-chip [disabled]=\"true\" label=\"Locked\" />",
+          "imports": [
+            {
+              "name": "ChipComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "ProgressBarComponent",
+      "kind": "component",
+      "selector": "sg-progress-bar",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Progress Bar",
+      "description": "Horizontal progress indicator with semantic color variants and optional label.\n\nHorizontal bar that shows how far a task has come.\n\n## Two modes\n\n- **Determinate**: `value` from 0 to 100 sets the fill, values outside that range are clamped\n- **Indeterminate**: for work of unknown length, a segment runs along the track\n\nWith a `label`, a header line above the bar shows the label and, while determinate, the percentage.\nThe track carries `role=\"progressbar\"`; `aria-valuenow` is left out while indeterminate.",
+      "status": "beta",
+      "category": "Feedback",
+      "tags": [
+        "feedback",
+        "progress",
+        "loading",
+        "indicator"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "SpinnerComponent"
+        ],
+        "example": [
+          "```html\n<sg-progress-bar [value]=\"uploaded()\" label=\"Uploading\" />\n```",
+          "```html\n<sg-progress-bar [indeterminate]=\"true\" label=\"Preparing export\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "indeterminate",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Shows a running segment instead of a fill, for work of unknown length.",
+          "typeRef": {
+            "text": "boolean"
+          },
+          "docTags": {
+            "since": "1.2.0"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text above the bar. Without it the header line, percentage included, is left out.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 0,
+          "required": false,
+          "doc": "Progress in percent, clamped to 0 to 100. Ignored while `indeterminate`.",
+          "typeRef": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "variant",
+          "type": "union",
+          "rawType": "ProgressBarVariantType",
+          "values": [
+            "default",
+            "success",
+            "warning",
+            "error"
+          ],
+          "defaultValue": "default",
+          "required": false,
+          "doc": "Colour of the fill: `success` once the task is done, `warning` and `error` for thresholds such as disk usage.",
+          "typeRef": {
+            "text": "ProgressBarVariantType",
+            "links": [
+              "ProgressBarVariantType@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [
+        {
+          "name": "getClampedValue",
+          "params": [],
+          "returnType": {
+            "text": "number"
+          },
+          "tags": {
+            "deprecated": "Since 1.3.0, removed in 2.0.0. The bar clamps on its own; clamp `value` yourself where you need the number."
+          },
+          "description": "Returns `value` clamped to 0 to 100."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "25%",
+          "template": "<sg-progress-bar label=\"Uploading...\" [value]=\"25\" />",
+          "imports": [
+            {
+              "name": "ProgressBarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "50%",
+          "template": "<sg-progress-bar label=\"Processing\" [value]=\"50\" />",
+          "imports": [
+            {
+              "name": "ProgressBarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "100% Success",
+          "template": "<sg-progress-bar label=\"Complete\" [value]=\"100\" variant=\"success\" />",
+          "imports": [
+            {
+              "name": "ProgressBarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Warning",
+          "template": "<sg-progress-bar label=\"Disk usage\" [value]=\"75\" variant=\"warning\" />",
+          "imports": [
+            {
+              "name": "ProgressBarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Error",
+          "template": "<sg-progress-bar label=\"Critical\" [value]=\"90\" variant=\"error\" />",
+          "imports": [
+            {
+              "name": "ProgressBarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Indeterminate",
+          "template": "<sg-progress-bar [indeterminate]=\"true\" label=\"Loading...\" />",
+          "imports": [
+            {
+              "name": "ProgressBarComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "AlertComponent",
+      "kind": "component",
+      "selector": "sg-alert",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Alert",
+      "description": "Contextual alert banner with severity variants and optional dismiss button.\n\nInline alert banner for a message about the content around it.\n\n## Severities\n\n- `info`: neutral news, e.g. a new version is available\n- `success`: confirms that an action worked\n- `warning`: something needs attention before it becomes a problem\n- `error`: an action failed or data could not be loaded\n\nThe host carries `role=\"alert\"`, so screen readers announce the message as soon as the alert appears.\nWith `dismissible` the alert gets a close button that sets `visible` to `false` and emits `dismissed`.",
+      "status": "stable",
+      "category": "Feedback",
+      "tags": [
+        "feedback",
+        "alert",
+        "notification",
+        "message"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "AlertSeverityType"
+        ],
+        "example": [
+          "```html\n<sg-alert severity=\"success\" message=\"Changes saved.\" />\n```",
+          "```html\n<sg-alert\n  severity=\"warning\"\n  title=\"Attention\"\n  message=\"Your session expires in 5 minutes.\"\n  [dismissible]=\"true\"\n  (dismissed)=\"snooze()\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "dismissible",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Adds a close button that hides the alert and emits `dismissed`.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "visible",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": true,
+          "required": false,
+          "doc": "Whether the alert is shown. Two-way bindable with `[(visible)]`, so a dismissed alert can be brought back.",
+          "model": true,
+          "typeRef": {
+            "text": "boolean"
+          },
+          "docTags": {
+            "since": "1.2.0"
+          }
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "The message itself, as plain text.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "severity",
+          "type": "union",
+          "rawType": "AlertSeverityType",
+          "values": [
+            "success",
+            "warning",
+            "error",
+            "info"
+          ],
+          "defaultValue": "info",
+          "required": false,
+          "doc": "Severity of the message, see {@link AlertSeverityType}. Sets the background and the accent border.",
+          "typeRef": {
+            "text": "AlertSeverityType",
+            "links": [
+              "AlertSeverityType@test-lib"
+            ]
+          }
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Optional heading, shown in **bold** above the message. Left out when empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "dismissed",
+          "doc": "Emits after the user closed the alert. Not emitted when `visible` is set from outside.",
+          "payload": {
+            "text": "void"
+          }
+        },
+        {
+          "name": "visibleChange",
+          "payload": {
+            "text": "boolean"
+          },
+          "modelOf": "visible"
+        }
+      ],
+      "methods": [
+        {
+          "name": "dismiss",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Hides the alert and emits `dismissed`, as the close button does."
+        },
+        {
+          "name": "show",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Shows the alert again after it was dismissed. Does not emit."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Info",
+          "template": "<sg-alert message=\"A new version is available.\" severity=\"info\" />",
+          "imports": [
+            {
+              "name": "AlertComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Success",
+          "template": "<sg-alert message=\"Changes saved successfully.\" severity=\"success\" />",
+          "imports": [
+            {
+              "name": "AlertComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Warning",
+          "template": "<sg-alert message=\"Your session expires in 5 minutes.\" severity=\"warning\" />",
+          "imports": [
+            {
+              "name": "AlertComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Error",
+          "template": "<sg-alert message=\"Failed to load data. Please retry.\" severity=\"error\" />",
+          "imports": [
+            {
+              "name": "AlertComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Dismissible",
+          "template": "<sg-alert [dismissible]=\"true\" message=\"Click X to dismiss.\" severity=\"info\" />",
+          "imports": [
+            {
+              "name": "AlertComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Title",
+          "template": "<sg-alert\n  message=\"Please review your changes.\"\n  severity=\"warning\"\n  title=\"Attention\" />",
+          "imports": [
+            {
+              "name": "AlertComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "CardComponent",
+      "kind": "component",
+      "selector": "sg-card",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Card",
+      "description": "Content card with optional title, subtitle, image placeholder, and interactive state.\n\nSurface that groups a title, a short text and an optional image.\n\n## Modes\n\n- **Elevated** (default): a soft shadow lifts the card off the page\n- **Outlined**: `[elevated]=\"false\"` swaps the shadow for a border\n- **Clickable**: `clickable` adds a hover style, a pointer cursor and the `clicked` output\n\nA clickable card listens for clicks on its host element. It is not a button, so keyboard users\nstill need a real link or button inside it.\n\n## Dark scheme\n\nThe card follows a dark scheme in the three ways libraries usually do, one per part:\n\n- **Surface:** the library token `--tl-card-bg` from `styles/tokens.css`, which switches on `:root` under\n  `@media (prefers-color-scheme: dark)`\n- **Text and border:** `light-dark()`, which follows the card's computed `color-scheme`: the OS preference, or a\n  `color-scheme` set on the card itself\n- **Image placeholder:** a theme class, `:host-context(.tl-dark)`, that an app sets on the card or an ancestor\n\nThe shadow of an elevated card deepens in a `prefers-color-scheme` query nested in its rule.",
+      "status": "stable",
+      "category": "Layout",
+      "tags": [
+        "layout",
+        "card",
+        "container",
+        "surface"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "example": [
+          "```html\n<sg-card title=\"Quarterly report\" subtitle=\"Updated 2 hours ago\" />\n```",
+          "```html\n<sg-card\n  title=\"Open project\"\n  subtitle=\"Last edited by Jane\"\n  [clickable]=\"true\"\n  (clicked)=\"open()\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "clickable",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Makes the whole card react to clicks: hover style, pointer cursor and the `clicked` output.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "elevated",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": true,
+          "required": false,
+          "doc": "Lifts the card with a shadow. `false` draws a border instead.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "showImage",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Adds an image area above the text, filled with a placeholder graphic.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "subtitle",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Short text below the title. Left out when empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Heading of the card. Left out when empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "clicked",
+          "doc": "Emits when a `clickable` card is clicked. Never emits otherwise.",
+          "payload": {
+            "text": "void"
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "onClick",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Handles a click on the host and emits `clicked` while the card is `clickable`."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Basic",
+          "template": "<sg-card subtitle=\"A brief description of the content.\" title=\"Card Title\" />",
+          "imports": [
+            {
+              "name": "CardComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Image",
+          "template": "<sg-card [showImage]=\"true\" subtitle=\"Image card variant.\" title=\"Featured\" />",
+          "imports": [
+            {
+              "name": "CardComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Clickable",
+          "template": "<sg-card [clickable]=\"true\" subtitle=\"Click me.\" title=\"Interactive Card\" />",
+          "imports": [
+            {
+              "name": "CardComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Elevated",
+          "template": "<sg-card [elevated]=\"true\" subtitle=\"With shadow.\" title=\"Elevated Card\" />",
+          "imports": [
+            {
+              "name": "CardComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Outlined",
+          "template": "<sg-card [elevated]=\"false\" subtitle=\"Border only.\" title=\"Outlined\" />",
+          "imports": [
+            {
+              "name": "CardComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "TabsComponent",
+      "kind": "component",
+      "selector": "sg-tabs",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Tabs",
+      "description": "Horizontal tab navigation with active state tracking and disabled tabs.\n\nHorizontal tab bar that switches between sections of a view.\n\nThe bar only tracks which tab is active. Render the content for `activeTabId` yourself, below it.\n`activeTabId` is a model, so `[(activeTabId)]` keeps your state in sync, and `tabChanged` emits the same id on every switch.\n\nThe tabs carry `role=\"tab\"` and `aria-selected` inside a `role=\"tablist\"`. Disabled tabs stay visible but cannot be selected.",
+      "status": "wip",
+      "category": "Navigation",
+      "tags": [
+        "navigation",
+        "tabs",
+        "tabbar"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "TabItem"
+        ],
+        "example": [
+          "```html\n<sg-tabs [tabs]=\"tabs\" [(activeTabId)]=\"active\" />\n```",
+          "```ts\nreadonly tabs: TabItem[] = [\n  { id: 'overview', label: 'Overview' },\n  { id: 'billing', label: 'Billing', disabled: true },\n];\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "activeTabId",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Id of the active tab. Two-way bindable with `[(activeTabId)]`.",
+          "model": true,
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "tabs",
+          "type": "array",
+          "rawType": "TabItem[]",
+          "required": true,
+          "doc": "The tabs, in order, see {@link TabItem}.",
+          "typeRef": {
+            "text": "TabItem[]",
+            "links": [
+              "TabItem@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tabChanged",
+          "doc": "Emits the id of a tab when it is activated. Never emitted for a disabled tab.",
+          "payload": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "activeTabIdChange",
+          "payload": {
+            "text": "string"
+          },
+          "modelOf": "activeTabId"
+        }
+      ],
+      "methods": [
+        {
+          "name": "selectTab",
+          "params": [
+            {
+              "name": "tabId",
+              "type": {
+                "text": "string"
+              },
+              "optional": false,
+              "description": "The `id` of the tab to activate"
+            }
+          ],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Activates a tab as a click would: sets `activeTabId` and emits `tabChanged`. Ignored for a disabled tab."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<sg-tabs activeTabId=\"overview\" [tabs]=\"yourData\" />",
+          "imports": [
+            {
+              "name": "TabsComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Disabled",
+          "template": "<sg-tabs activeTabId=\"general\" [tabs]=\"yourData\" />",
+          "imports": [
+            {
+              "name": "TabsComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Many Tabs",
+          "template": "<sg-tabs activeTabId=\"a\" [tabs]=\"yourData\" />",
+          "imports": [
+            {
+              "name": "TabsComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "SliderComponent",
+      "kind": "component",
+      "selector": "sg-slider",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Slider",
+      "description": "Range slider with min/max bounds, step control, and optional value label.\n\nRange slider for picking a number between `min` and `max`.\n\nIt is built on a native `<input type=\"range\">`, so the arrow keys, Home and End work out of the box.\n`value` is a model: bind it with `[(value)]`, or listen to `valueChanged`.\n\n## Showing the value\n\n- `label` adds a header line above the track; with `showValue` the current value sits at its right\n- `showValue` without a `label` puts the value below the track",
+      "status": "wip",
+      "category": "Inputs",
+      "tags": [
+        "form",
+        "slider",
+        "range",
+        "input"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "example": [
+          "```html\n<sg-slider label=\"Volume\" [(value)]=\"volume\" [showValue]=\"true\" />\n```",
+          "```html\n<sg-slider [min]=\"1\" [max]=\"5\" [step]=\"1\" [value]=\"rating()\" (valueChanged)=\"rate($event)\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Disables the slider and dims it.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "showValue",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Shows the current value: in the header next to `label`, or below the track without one.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text in a header line above the track.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "max",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 100,
+          "required": false,
+          "doc": "Highest value the slider allows.",
+          "typeRef": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "min",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 0,
+          "required": false,
+          "doc": "Lowest value the slider allows.",
+          "typeRef": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "step",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 1,
+          "required": false,
+          "doc": "Distance between two values the slider can stop at.",
+          "typeRef": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "value",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 50,
+          "required": false,
+          "doc": "Current value. Two-way bindable with `[(value)]`.",
+          "model": true,
+          "typeRef": {
+            "text": "number"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "valueChanged",
+          "doc": "Emits the new value on user input and on `reset()`. Not emitted when `value` is set from outside.",
+          "payload": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "valueChange",
+          "payload": {
+            "text": "number"
+          },
+          "modelOf": "value"
+        }
+      ],
+      "methods": [
+        {
+          "name": "onInput",
+          "params": [
+            {
+              "name": "event",
+              "type": {
+                "text": "Event"
+              },
+              "optional": false,
+              "description": "The native input event"
+            }
+          ],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Handles the native `input` event of the range element: sets `value` and emits `valueChanged`."
+        },
+        {
+          "name": "reset",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Moves the slider to the midpoint between `min` and `max`, rounded, and emits `valueChanged`."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<sg-slider [max]=\"100\" [min]=\"0\" [value]=\"50\" />",
+          "imports": [
+            {
+              "name": "SliderComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Step",
+          "template": "<sg-slider [showValue]=\"true\" [max]=\"100\" [min]=\"0\" [step]=\"10\" [value]=\"20\" />",
+          "imports": [
+            {
+              "name": "SliderComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Small Range",
+          "template": "<sg-slider [showValue]=\"true\" [max]=\"5\" [min]=\"1\" [step]=\"1\" [value]=\"3\" />",
+          "imports": [
+            {
+              "name": "SliderComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled",
+          "template": "<sg-slider\n  [disabled]=\"true\"\n  [showValue]=\"true\"\n  [max]=\"100\"\n  [min]=\"0\"\n  [value]=\"60\" />",
+          "imports": [
+            {
+              "name": "SliderComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Custom Label",
+          "template": "<sg-slider\n  [showValue]=\"true\"\n  label=\"Volume\"\n  [max]=\"100\"\n  [min]=\"0\"\n  [value]=\"75\" />",
+          "imports": [
+            {
+              "name": "SliderComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "TextareaComponent",
+      "kind": "component",
+      "selector": "sg-textarea",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Textarea",
+      "description": "Multi-line text input with optional character counter, placeholder, and validation.\n\nMulti-line text field with an optional character counter and an error message.\n\n## Footer\n\n- `showCounter` counts the characters, against `maxLength` when one is set, and highlights the count at the limit\n- `error` shows a message below the field and gives the field a red border\n\n`value` is a model: bind it with `[(value)]`, or listen to `valueChanged`.\n`maxLength` is passed on to the native field, so the browser stops the input at the limit.",
+      "status": "wip",
+      "category": "Inputs",
+      "tags": [
+        "form",
+        "textarea",
+        "text",
+        "input"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "example": [
+          "```html\n<sg-textarea placeholder=\"Your message\" [(value)]=\"message\" />\n```",
+          "```html\n<sg-textarea\n  [maxLength]=\"200\"\n  [showCounter]=\"true\"\n  [error]=\"tooShort() ? 'Please write at least 20 characters.' : ''\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Disables the field and dims it.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "showCounter",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Shows the character count below the field, as `count / maxLength` when there is a limit.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Error message below the field. Any text also switches the field to its error style.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "maxLength",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 0,
+          "required": false,
+          "doc": "Most characters the field takes, passed on as `maxlength`. `0` means no limit.",
+          "typeRef": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "placeholder",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Hint shown while the field is empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "rows",
+          "type": "number",
+          "rawType": "number",
+          "defaultValue": 4,
+          "required": false,
+          "doc": "Visible height of the field, in lines of text.",
+          "typeRef": {
+            "text": "number"
+          }
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Current text. Two-way bindable with `[(value)]`.",
+          "model": true,
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "blurred",
+          "doc": "Emits when the field loses focus, e.g. to validate it then.",
+          "payload": {
+            "text": "void"
+          },
+          "docTags": {
+            "since": "1.1.0"
+          }
+        },
+        {
+          "name": "valueChanged",
+          "doc": "Emits the new text on every input and on `clear()`.",
+          "payload": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "valueChange",
+          "payload": {
+            "text": "string"
+          },
+          "modelOf": "value"
+        }
+      ],
+      "methods": [
+        {
+          "name": "onInput",
+          "params": [
+            {
+              "name": "event",
+              "type": {
+                "text": "Event"
+              },
+              "optional": false,
+              "description": "The native input event"
+            }
+          ],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Handles the native `input` event of the field: sets `value` and emits `valueChanged`."
+        },
+        {
+          "name": "clear",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Empties the field and emits `valueChanged` with `''`."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<sg-textarea placeholder=\"Enter your message...\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Value",
+          "template": "<sg-textarea\n  placeholder=\"Type here\"\n  value=\"Hello, this is a pre-filled textarea.\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Counter",
+          "template": "<sg-textarea\n  [showCounter]=\"true\"\n  [maxLength]=\"200\"\n  placeholder=\"Max 200 characters\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Error State",
+          "template": "<sg-textarea\n  error=\"This field is required.\"\n  placeholder=\"Required field\"\n  value=\"\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled",
+          "template": "<sg-textarea [disabled]=\"true\" value=\"Read only content\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Small",
+          "template": "<sg-textarea placeholder=\"Short input\" [rows]=\"2\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Typing",
+          "template": "<sg-textarea [showCounter]=\"true\" [maxLength]=\"200\" value=\"Hello\" />",
+          "imports": [
+            {
+              "name": "TextareaComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "TooltipComponent",
+      "kind": "component",
+      "selector": "sg-tooltip",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Tooltip",
+      "description": "Hover-triggered tooltip with configurable position and text.\n\nInline help text with a tooltip that appears while the pointer is over it.\n\nThe component brings its own trigger, the text in `triggerLabel`. To put a tooltip on an element\nyou already have, such as a button, use `TooltipDirective` instead.\n\n## Positions\n\n`top` (default), `bottom`, `left` and `right`, each with an arrow that points at the trigger.",
+      "status": "wip",
+      "category": "Overlay",
+      "tags": [
+        "overlay",
+        "tooltip",
+        "hint",
+        "popover"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "TooltipDirective"
+        ],
+        "example": [
+          "```html\n<sg-tooltip triggerLabel=\"What is this?\" text=\"Shown on every invoice.\" position=\"right\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "position",
+          "type": "union",
+          "rawType": "TooltipPositionType",
+          "values": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ],
+          "defaultValue": "top",
+          "required": false,
+          "doc": "Side of the trigger the tooltip appears on, see {@link TooltipPositionType}.",
+          "typeRef": {
+            "text": "TooltipPositionType",
+            "links": [
+              "TooltipPositionType@test-lib"
+            ]
+          }
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "Text of the tooltip.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "triggerLabel",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text of the trigger the tooltip belongs to.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [
+        {
+          "name": "show",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Shows the tooltip without a hover, e.g. to point out a feature once."
+        },
+        {
+          "name": "hide",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Hides the tooltip again."
+        }
+      ],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Top",
+          "template": "<sg-tooltip position=\"top\" text=\"Helpful hint\" triggerLabel=\"Hover me\" />",
+          "imports": [
+            {
+              "name": "TooltipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Bottom",
+          "template": "<sg-tooltip position=\"bottom\" text=\"More info below\" triggerLabel=\"Hover me\" />",
+          "imports": [
+            {
+              "name": "TooltipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Left",
+          "template": "<sg-tooltip position=\"left\" text=\"Side note\" triggerLabel=\"Hover me\" />",
+          "imports": [
+            {
+              "name": "TooltipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Right",
+          "template": "<sg-tooltip position=\"right\" text=\"Extra context\" triggerLabel=\"Hover me\" />",
+          "imports": [
+            {
+              "name": "TooltipComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Long Text",
+          "template": "<sg-tooltip\n  position=\"top\"\n  text=\"This is a longer tooltip message that wraps to multiple lines for detailed explanations.\"\n  triggerLabel=\"Details\" />",
+          "imports": [
+            {
+              "name": "TooltipComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "SpinnerComponent",
+      "kind": "component",
+      "selector": "sg-spinner",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Spinner",
+      "description": "Animated circular spinner for loading states in various sizes.\n\nCircular loading indicator for a wait of unknown length.\n\n## Sizes\n\n- `sm` (16px): inline, next to text or inside a button\n- `md` (24px): inside cards and panels\n- `lg` (36px): for a whole section or page\n\nThe host carries `role=\"status\"`. A `label` is shown next to the spinner and gives screen readers something to announce.\n\nUnder `prefers-reduced-motion: reduce` the spinner turns three times slower instead of stopping: it still shows that\nsomething is loading, with less movement.",
+      "status": "wip",
+      "category": "Feedback",
+      "tags": [
+        "feedback",
+        "spinner",
+        "loading",
+        "indicator"
+      ],
+      "docTags": {
+        "since": "1.0.0",
+        "see": [
+          "ProgressBarComponent"
+        ],
+        "example": [
+          "```html\n<sg-spinner size=\"sm\" />\n```",
+          "```html\n<sg-spinner size=\"lg\" label=\"Loading projects\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "color",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "#6366f1",
+          "required": false,
+          "doc": "Colour of the arc, any CSS colour. The track is drawn in the same colour at 20% opacity.",
+          "typeRef": {
+            "text": "string"
+          },
+          "docTags": {
+            "since": "1.1.0"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text next to the spinner. Left out when empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "size",
+          "type": "union",
+          "rawType": "SpinnerSizeType",
+          "values": [
+            "sm",
+            "md",
+            "lg"
+          ],
+          "defaultValue": "md",
+          "required": false,
+          "doc": "Diameter of the spinner, see {@link SpinnerSizeType}.",
+          "typeRef": {
+            "text": "SpinnerSizeType",
+            "links": [
+              "SpinnerSizeType@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Small",
+          "template": "<sg-spinner size=\"sm\" />",
+          "imports": [
+            {
+              "name": "SpinnerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Medium",
+          "template": "<sg-spinner size=\"md\" />",
+          "imports": [
+            {
+              "name": "SpinnerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Large",
+          "template": "<sg-spinner size=\"lg\" />",
+          "imports": [
+            {
+              "name": "SpinnerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With Label",
+          "template": "<sg-spinner label=\"Loading...\" size=\"md\" />",
+          "imports": [
+            {
+              "name": "SpinnerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Custom Color",
+          "template": "<sg-spinner color=\"#ef4444\" size=\"md\" />",
+          "imports": [
+            {
+              "name": "SpinnerComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "SnackbarComponent",
+      "kind": "component",
+      "selector": "sg-snackbar",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Snackbar",
+      "description": "Confirmation in a CDK overlay at the bottom of the viewport. It asks `matchMedia` whether the user prefers reduced motion and only slides in when not.\n\nShort confirmation at the bottom of the viewport, above everything else on the page.\n\nThe snackbar renders through `@angular/cdk/overlay`: it sits in the overlay container at the end of `body`, not\nwhere `<sg-snackbar>` is placed. The element itself is the button that opens and closes it.\n\nWhen it opens, it asks `matchMedia('(prefers-reduced-motion: reduce)')`. It slides in unless that matches, and it\nshows the answer in its second line. A change of the preference while it is open updates that line.\n\nIn forced colors mode, which drops its fill and its shadow, a border in `CanvasText` keeps its edge.",
+      "status": "beta",
+      "category": "Overlay",
+      "tags": [
+        "overlay",
+        "snackbar",
+        "toast",
+        "feedback",
+        "motion"
+      ],
+      "docTags": {
+        "since": "1.10.0",
+        "example": [
+          "```html\n<sg-snackbar message=\"Draft saved\" [(open)]=\"saved\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "open",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Whether the snackbar is shown. Two-way bindable with `[(open)]`; the trigger button flips it.",
+          "model": true,
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text of the snackbar.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "openChange",
+          "payload": {
+            "text": "boolean"
+          },
+          "modelOf": "open"
+        }
+      ],
+      "methods": [],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Open",
+          "template": "<sg-snackbar [open]=\"true\" message=\"Draft saved\" />",
+          "imports": [
+            {
+              "name": "SnackbarComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Closed",
+          "template": "<sg-snackbar [open]=\"false\" message=\"Draft saved\" />",
+          "imports": [
+            {
+              "name": "SnackbarComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "TooltipDirective",
+      "kind": "directive",
+      "selector": "[libTooltip]",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Tooltip Directive",
+      "description": "Attribute directive that adds a hover tooltip to any host element.\n\nAdds a tooltip to any element, shown while the pointer is over it or, on a focusable host, while it has focus.\n\nThe directive appends the tooltip to its host and places it with inline styles, so it needs no\noverlay container and no stylesheet. For that it sets `position: relative` on the host.\nThe tooltip carries `role=\"tooltip\"`.\n\nFor help text that brings its own trigger, use `TooltipComponent`.",
+      "category": "Overlay",
+      "tags": [
+        "overlay",
+        "tooltip",
+        "directive",
+        "attribute"
+      ],
+      "docTags": {
+        "since": "1.1.0",
+        "see": [
+          "TooltipComponent"
+        ],
+        "example": [
+          "```html\n<lib-button label=\"Save\" libTooltip=\"Saves a draft, nothing is published yet\" />\n```",
+          "```html\n<span libTooltip=\"Last synced 2 minutes ago\" tooltipPosition=\"bottom\">Synced</span>\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "libTooltip",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "Text of the tooltip, set through the directive's own attribute.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "tooltipPosition",
+          "type": "union",
+          "rawType": "TooltipDirectivePositionType",
+          "values": [
+            "top",
+            "bottom",
+            "left",
+            "right"
+          ],
+          "defaultValue": "top",
+          "required": false,
+          "doc": "Side of the host the tooltip appears on, see {@link TooltipDirectivePositionType}.",
+          "typeRef": {
+            "text": "TooltipDirectivePositionType",
+            "links": [
+              "TooltipDirectivePositionType@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [
+        {
+          "name": "show",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Shows the tooltip. Called on `mouseenter` and `focus` of the host."
+        },
+        {
+          "name": "hide",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Removes the tooltip. Called on `mouseleave` and `blur` of the host."
+        }
+      ],
+      "examples": [
+        {
+          "name": "Top",
+          "template": "<lib-button\n  label=\"Hover me\"\n  variant=\"filled\"\n  libTooltip=\"Helpful hint\"\n  tooltipPosition=\"top\" />",
+          "imports": [
+            {
+              "name": "TooltipDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Bottom",
+          "template": "<lib-button\n  label=\"Hover me\"\n  variant=\"filled\"\n  libTooltip=\"More info below\"\n  tooltipPosition=\"bottom\" />",
+          "imports": [
+            {
+              "name": "TooltipDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Left",
+          "template": "<lib-button\n  label=\"Hover me\"\n  variant=\"filled\"\n  libTooltip=\"Side note\"\n  tooltipPosition=\"left\" />",
+          "imports": [
+            {
+              "name": "TooltipDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Right",
+          "template": "<lib-button\n  label=\"Hover me\"\n  variant=\"filled\"\n  libTooltip=\"Extra context\"\n  tooltipPosition=\"right\" />",
+          "imports": [
+            {
+              "name": "TooltipDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Long Text",
+          "template": "<lib-button\n  label=\"Hover me\"\n  variant=\"filled\"\n  libTooltip=\"This is a longer tooltip message that wraps to multiple lines for detailed explanations.\"\n  tooltipPosition=\"top\" />",
+          "imports": [
+            {
+              "name": "TooltipDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ButtonComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "CopyToClipboardDirective",
+      "kind": "directive",
+      "selector": "[libCopyToClipboard]",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Copy to Clipboard",
+      "description": "Attribute directive that copies a text when its host is clicked and reports the result through its outputs.\n\nCopies a text to the clipboard when its host is clicked, through the asynchronous Clipboard API.\n\nThe page must be served over HTTPS or from `localhost`, and the click counts as the user gesture the\nbrowser asks for.",
+      "category": "Inputs",
+      "tags": [
+        "clipboard",
+        "copy",
+        "directive",
+        "attribute"
+      ],
+      "docTags": {
+        "since": "1.8.0",
+        "example": [
+          "```html\n<button type=\"button\" libCopyToClipboard=\"npm i"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "libCopyToClipboard",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "The text to copy, set through the directive's own attribute.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "copied",
+          "doc": "Emits the copied text once the clipboard holds it.",
+          "payload": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "copyFailed",
+          "doc": "Emits the text and the reason when the browser refuses to write to the clipboard, see {@link CopyFailure}.",
+          "payload": {
+            "text": "CopyFailure",
+            "links": [
+              "CopyFailure@test-lib"
+            ]
+          }
+        }
+      ],
+      "methods": [
+        {
+          "name": "copy",
+          "params": [],
+          "returnType": {
+            "text": "Promise<void>"
+          },
+          "tags": {},
+          "description": "Writes the text to the clipboard. Called on `click` of the host."
+        }
+      ],
+      "examples": [
+        {
+          "name": "Install command",
+          "template": "<button type=\"button\" libCopyToClipboard=\"npm i @ng-prism/core\">Copy</button>",
+          "imports": [
+            {
+              "name": "CopyToClipboardDirective",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Link",
+          "template": "<button type=\"button\" libCopyToClipboard=\"https://ng-prism.github.io/ng-prism/\">\n  Copy link\n</button>",
+          "imports": [
+            {
+              "name": "CopyToClipboardDirective",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "DividerComponent",
+      "kind": "component",
+      "selector": "lib-divider",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Divider",
+      "description": "Horizontal or vertical divider line with variant and weight options.\n\nDivider line that visually separates content.\n\nUse `orientation` to switch between a horizontal rule (default) and a\nvertical separator. `variant` controls the visual treatment, `bold`\nthickens the line.\n\nThe host carries `role=\"separator\"` with `aria-orientation` reflecting\nthe current `orientation` input.",
+      "status": "stable",
+      "category": "Layout",
+      "tags": [
+        "divider",
+        "separator",
+        "hr",
+        "layout"
+      ],
+      "docTags": {
+        "example": [
+          "```html\n<lib-divider />\n<lib-divider orientation=\"vertical\" />\n<lib-divider variant=\"dark\" />\n```"
+        ],
+        "since": "1.0.0"
+      },
+      "inputs": [
+        {
+          "name": "bold",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Renders a thicker, bolder line.",
+          "typeRef": {
+            "text": "boolean"
+          }
+        },
+        {
+          "name": "orientation",
+          "type": "union",
+          "rawType": "DividerOrientationType",
+          "values": [
+            "horizontal",
+            "vertical"
+          ],
+          "defaultValue": "horizontal",
+          "required": false,
+          "doc": "Orientation of the divider.",
+          "typeRef": {
+            "text": "DividerOrientationType",
+            "links": [
+              "DividerOrientationType@test-lib"
+            ]
+          }
+        },
+        {
+          "name": "variant",
+          "type": "union",
+          "rawType": "DividerVariantType",
+          "values": [
+            "default",
+            "dark"
+          ],
+          "defaultValue": "default",
+          "required": false,
+          "doc": "Visual variant: `'default'` or `'dark'` (more prominent).",
+          "typeRef": {
+            "text": "DividerVariantType",
+            "links": [
+              "DividerVariantType@test-lib"
+            ]
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [],
+      "contentSlots": [],
+      "examples": [
+        {
+          "name": "Horizontal",
+          "template": "<lib-divider orientation=\"horizontal\" />",
+          "imports": [
+            {
+              "name": "DividerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Horizontal Dark",
+          "template": "<lib-divider orientation=\"horizontal\" variant=\"dark\" />",
+          "imports": [
+            {
+              "name": "DividerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Horizontal Bold",
+          "template": "<lib-divider [bold]=\"true\" orientation=\"horizontal\" />",
+          "imports": [
+            {
+              "name": "DividerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Vertical",
+          "template": "<lib-divider orientation=\"vertical\" />",
+          "imports": [
+            {
+              "name": "DividerComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Vertical Bold",
+          "template": "<lib-divider [bold]=\"true\" orientation=\"vertical\" />",
+          "imports": [
+            {
+              "name": "DividerComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "DateFieldComponent",
+      "kind": "component",
+      "selector": "sg-date-field",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Date Field",
+      "description": "A day on a native date input, with min and max. The variants set their days as Dates in the local form, new Date(2026, 3, 28).\n\nField for a single day, on a native `<input type=\"date\">`.\n\n`value` is a model at local midnight of the day: bind it with `[(value)]`, or listen to `dateChange`, which emits only\nwhen the user picks a day or empties the field. `min` and `max` limit the days the field offers. Content goes below\nthe field as a hint.\n\nWrite the days as `new Date(2026, 3, 28)`, local midnight. `new Date('2026-04-28')` is midnight in UTC, which west of\nUTC is still the 27th.",
+      "category": "Forms",
+      "tags": [
+        "form",
+        "date",
+        "input"
+      ],
+      "docTags": {
+        "since": "1.9.0",
+        "example": [
+          "```html\n<sg-date-field label=\"Start\" [(value)]=\"start\" [min]=\"firstDay\" />\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "value",
+          "type": "date",
+          "rawType": "Date | null",
+          "defaultValue": null,
+          "required": false,
+          "doc": "The day, at local midnight, or `null` for none. Two-way bindable with `[(value)]`.",
+          "model": true,
+          "typeRef": {
+            "text": "Date | null"
+          }
+        },
+        {
+          "name": "min",
+          "type": "date",
+          "rawType": "Date | null",
+          "defaultValue": null,
+          "required": false,
+          "doc": "The earliest day the field offers.",
+          "typeRef": {
+            "text": "Date | null"
+          }
+        },
+        {
+          "name": "max",
+          "type": "date",
+          "rawType": "Date | null",
+          "defaultValue": null,
+          "required": false,
+          "doc": "The latest day the field offers.",
+          "typeRef": {
+            "text": "Date | null"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text above the field.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "dateChange",
+          "doc": "Emits the day the user picked, or `null` when they emptied the field.",
+          "payload": {
+            "text": "Date | null"
+          }
+        },
+        {
+          "name": "valueChange",
+          "payload": {
+            "text": "Date | null"
+          },
+          "modelOf": "value"
+        }
+      ],
+      "methods": [],
+      "contentSlots": [
+        "*"
+      ],
+      "examples": [
+        {
+          "name": "Empty",
+          "template": "<sg-date-field label=\"Start\" />",
+          "imports": [
+            {
+              "name": "DateFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With value",
+          "template": "<sg-date-field [value]=\"yourData\" label=\"Start\" />",
+          "imports": [
+            {
+              "name": "DateFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Min and max",
+          "template": "<sg-date-field\n  [value]=\"yourData\"\n  [min]=\"yourData\"\n  [max]=\"yourData\"\n  label=\"Start\" />",
+          "imports": [
+            {
+              "name": "DateFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With hint",
+          "template": "<sg-date-field [value]=\"yourData\" label=\"Start\"><span>Any day in April</span></sg-date-field>",
+          "imports": [
+            {
+              "name": "DateFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "FormFieldComponent",
+      "kind": "component",
+      "selector": "lib-form-field",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Form Field",
+      "description": "Label, hint or error, prefix and suffix slots around a native control with `libInput`, composed as a real Angular template.\n\nFrame around a native form control: a label above it, a hint or an error below it and a box that holds the control\nbetween an optional prefix and suffix.\n\nThe control is a native `<input>` or `<textarea>` with `libInput`. The field finds it as content, points its label at\nthe control's id and marks the label while the control is required. The control in turn reads the field and takes\nthe hint or the error as its description. An element with `libPrefix`, such as a `lib-icon`, goes before the control,\none with `libSuffix`, such as a small button, after it. A click on the box focuses the control, except a click on a\nbutton, a link or another control inside the box.\n\nThe field is in its error state while `invalid` is set or the control shows as invalid by itself, which `libInput`\ndoes once it was left with an invalid value. The `error` text then replaces the hint; without one the error shows by\ncolour alone.\n\nThe styles of `libInput` live here, so a control looks right only inside a field.",
+      "category": "Forms",
+      "tags": [
+        "form",
+        "field",
+        "label",
+        "input"
+      ],
+      "docTags": {
+        "since": "1.6.0",
+        "see": [
+          "InputDirective"
+        ],
+        "example": [
+          "```html\n<lib-form-field label=\"E-Mail\" hint=\"We only use it for replies\" error=\"Enter a valid e-mail address\">\n  <input libInput type=\"email\" required />\n</lib-form-field>\n```",
+          "```html\n<lib-form-field label=\"Search\">\n  <lib-icon libPrefix name=\"search\" />\n  <input libInput />\n</lib-form-field>\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "invalid",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Shows the error state right away, on top of the control's own, e.g. for an error only a server knows about.",
+          "transform": "boolean",
+          "typeRef": {
+            "text": "any"
+          }
+        },
+        {
+          "name": "error",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Message in place of the hint while the field is in its error state. Without it the error shows by colour alone.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "hint",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Help text below the control, which the control takes as its description. Left out when empty and while the error shows.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Text of the label above the control. No label is rendered while it is empty.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [],
+      "contentSlots": [
+        "[libPrefix]",
+        "*",
+        "[libSuffix]"
+      ],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<lib-form-field label=\"E-Mail\"><input libInput type=\"email\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Required",
+          "template": "<lib-form-field label=\"E-Mail\"><input libInput type=\"email\" required /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Disabled",
+          "template": "<lib-form-field label=\"E-Mail\"><input libInput disabled /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With icon",
+          "template": "<lib-form-field label=\"Search\"><lib-icon libPrefix name=\"search\" /><input libInput /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Note",
+          "template": "<lib-form-field label=\"Note\"><textarea libInput cdkTextareaAutosize></textarea></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With hint",
+          "template": "<lib-form-field hint=\"We only use it for replies\" label=\"E-Mail\"><input libInput type=\"email\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Error",
+          "template": "<lib-form-field [invalid]=\"true\" error=\"Enter a valid e-mail address\" hint=\"We only use it for replies\" label=\"E-Mail\"><input libInput type=\"email\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Suffix button",
+          "template": "<lib-form-field label=\"Password\"><input libInput #password type=\"password\" /><button libSuffix type=\"button\" aria-label=\"Show password\" [attr.aria-pressed]=\"password.type === 'text'\" (click)=\"password.type = password.type === 'password' ? 'text' : 'password'\"><lib-icon name=\"eye\" /></button></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Full width",
+          "template": "<lib-form-field style=\"width: 100%\" label=\"E-Mail\"><input libInput type=\"email\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "CdkTextareaAutosize",
+              "from": "@angular/cdk/text-field"
+            },
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "IconComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "InputDirective",
+      "kind": "directive",
+      "selector": "input[libInput], textarea[libInput]",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Input",
+      "description": "Directive on a native input inside `lib-form-field`, shown in its frame through a host template.\n\nMakes a native `<input>` or `<textarea>` the control of the `lib-form-field` around it.\n\nThe directive gives its element an id and the class `lib-input`, whose styles come with the field. It reports\n`required` and `disabled` to the field and sets them, like `readonly`, on the element. The field's label names the\nelement through its `for`, and the field's hint or error describes it (`aria-describedby`).\n\nThe element shows as invalid once it was left with a value the browser rejects, e.g. empty while required or not an\ne-mail address in `type=\"email\"`. The field then shows its error state, and the element gets `aria-invalid`.",
+      "category": "Forms",
+      "tags": [
+        "form",
+        "input",
+        "directive"
+      ],
+      "docTags": {
+        "since": "1.6.0",
+        "see": [
+          "FormFieldComponent"
+        ],
+        "example": [
+          "```html\n<lib-form-field label=\"Name\" error=\"Enter your name\">\n  <input libInput required />\n</lib-form-field>\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "disabled",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Disables the element and dims the field.",
+          "transform": "boolean",
+          "typeRef": {
+            "text": "any"
+          }
+        },
+        {
+          "name": "readonly",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Shows the value without letting it be changed.",
+          "transform": "boolean",
+          "typeRef": {
+            "text": "any"
+          }
+        },
+        {
+          "name": "required",
+          "type": "boolean",
+          "rawType": "boolean",
+          "defaultValue": false,
+          "required": false,
+          "doc": "Requires a value: the field marks its label.",
+          "transform": "boolean",
+          "typeRef": {
+            "text": "any"
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [
+        {
+          "name": "onContainerClick",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Focuses the element after a click on the field's box around it, unless it is disabled or focused already."
+        }
+      ],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<lib-form-field label=\"Name\"><input libInput type=\"text\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Required",
+          "template": "<lib-form-field label=\"Name\"><input libInput type=\"text\" [required]=\"true\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "With hint",
+          "template": "<lib-form-field label=\"Name\" hint=\"As on your ID\"><input libInput /></lib-form-field>",
+          "imports": [
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Error",
+          "template": "<lib-form-field label=\"E-Mail\" hint=\"We only use it for replies\" error=\"Enter a valid e-mail address\" invalid><input libInput type=\"email\" /></lib-form-field>",
+          "imports": [
+            {
+              "name": "InputDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "FormFieldComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "RadioGroupComponent",
+      "kind": "component",
+      "selector": "lib-radio-group",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Radio Group",
+      "description": "Group of `lib-radio` children that it finds as content, with arrow-key navigation.\n\nA group of `lib-radio` options, one of which can be selected.\n\nThe group gives its radios a shared name and holds the selected value. The arrow keys move the focus to the next or\nprevious radio, wrapping around at the ends, and select it, as in a native radio group.\n\n`value` is a model: bind it with `[(value)]`, or listen to `valueChange`.",
+      "category": "Forms",
+      "tags": [
+        "form",
+        "radio",
+        "choice"
+      ],
+      "docTags": {
+        "since": "1.6.0",
+        "see": [
+          "RadioComponent"
+        ],
+        "example": [
+          "```html\n<lib-radio-group name=\"size\" [(value)]=\"size\">\n  <lib-radio value=\"s\">Small</lib-radio>\n  <lib-radio value=\"m\">Medium</lib-radio>\n  <lib-radio value=\"l\">Large</lib-radio>\n</lib-radio-group>\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Name the radios of the group share, as on native radios.",
+          "typeRef": {
+            "text": "string"
+          }
+        },
+        {
+          "name": "value",
+          "type": "string",
+          "rawType": "string",
+          "defaultValue": "",
+          "required": false,
+          "doc": "Value of the selected radio, empty while none is selected. Two-way bindable with `[(value)]`.",
+          "model": true,
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "valueChange",
+          "payload": {
+            "text": "string"
+          },
+          "modelOf": "value"
+        }
+      ],
+      "methods": [
+        {
+          "name": "select",
+          "params": [
+            {
+              "name": "value",
+              "type": {
+                "text": "string"
+              },
+              "optional": false
+            }
+          ],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Selects the radio with this value."
+        }
+      ],
+      "contentSlots": [
+        "*"
+      ],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<lib-radio-group name=\"size\"><lib-radio value=\"s\">Small</lib-radio><lib-radio value=\"m\">Medium</lib-radio><lib-radio value=\"l\">Large</lib-radio></lib-radio-group>",
+          "imports": [
+            {
+              "name": "RadioGroupComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "RadioComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Preselected",
+          "template": "<lib-radio-group name=\"delivery\" value=\"express\"><lib-radio value=\"standard\">Standard</lib-radio><lib-radio value=\"express\">Express</lib-radio><lib-radio value=\"overnight\">Overnight</lib-radio></lib-radio-group>",
+          "imports": [
+            {
+              "name": "RadioGroupComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "RadioComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "RadioComponent",
+      "kind": "component",
+      "selector": "lib-radio",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "Radio",
+      "description": "One option of a `lib-radio-group`, shown among the other options of its group. It is checked while its `value` is the value of the group.\n\nOne option of a `lib-radio-group`: a native radio with its content as the label.\n\nThe radio takes its name and its checked state from the group it sits in and selects its `value` there when it is\npicked. Outside a group it is a plain radio without a name.",
+      "category": "Forms",
+      "tags": [
+        "form",
+        "radio",
+        "choice"
+      ],
+      "docTags": {
+        "since": "1.6.0",
+        "see": [
+          "RadioGroupComponent"
+        ],
+        "example": [
+          "```html\n<lib-radio-group name=\"size\" [(value)]=\"size\">\n  <lib-radio value=\"s\">Small</lib-radio>\n  <lib-radio value=\"m\">Medium</lib-radio>\n</lib-radio-group>\n```"
+        ]
+      },
+      "inputs": [
+        {
+          "name": "value",
+          "type": "string",
+          "rawType": "string",
+          "required": true,
+          "doc": "Value the group takes when this radio is selected.",
+          "typeRef": {
+            "text": "string"
+          }
+        }
+      ],
+      "outputs": [],
+      "methods": [
+        {
+          "name": "focus",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Moves the focus to the native radio."
+        },
+        {
+          "name": "hasFocus",
+          "params": [],
+          "returnType": {
+            "text": "boolean"
+          },
+          "tags": {},
+          "description": "Whether the native radio has the focus."
+        }
+      ],
+      "contentSlots": [
+        "*"
+      ],
+      "examples": [
+        {
+          "name": "Checked",
+          "template": "<lib-radio-group name=\"size\" value=\"m\"><lib-radio value=\"s\">Small</lib-radio><lib-radio value=\"m\">Medium</lib-radio><lib-radio value=\"l\">Large</lib-radio></lib-radio-group>",
+          "imports": [
+            {
+              "name": "RadioComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "RadioGroupComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Unchecked",
+          "template": "<lib-radio-group name=\"size\" value=\"m\"><lib-radio value=\"s\">Small</lib-radio><lib-radio value=\"xl\">Extra large</lib-radio><lib-radio value=\"l\">Large</lib-radio></lib-radio-group>",
+          "imports": [
+            {
+              "name": "RadioComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "RadioGroupComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "className": "ListComponent",
+      "kind": "component",
+      "selector": "lib-list",
+      "importPath": "test-lib",
+      "standalone": true,
+      "title": "List",
+      "description": "A plain list that lays out its `lib-list-item` children, optionally in collapsible `lib-list-group`s. Item, group and the meta text of an item are parts of the list and documented on its page.\n\nA plain list of `lib-list-item` entries, which `lib-list-group`s can gather under a label.\n\nThe list renders a `ul` with `role=\"list\"` and projects its items and groups into it. They bring their own styling\nand their own state, the list only lays them out one under the other.",
+      "category": "Data Display",
+      "tags": [
+        "list",
+        "display"
+      ],
+      "docTags": {
+        "since": "1.7.0",
+        "see": [
+          "ListItemComponent",
+          "ListGroupComponent",
+          "ListItemMetaDirective"
+        ],
+        "example": [
+          "```html\n<lib-list>\n  <lib-list-item>Inbox <span libListItemMeta>12</span></lib-list-item>\n  <lib-list-item (activate)=\"open()\">Drafts</lib-list-item>\n  <lib-list-item disabled>Archive</lib-list-item>\n</lib-list>\n```",
+          "```html\n<lib-list>\n  <lib-list-group label=\"Mail\">\n    <lib-list-item>Inbox</lib-list-item>\n  </lib-list-group>\n  <lib-list-group label=\"Archive\" [expanded]=\"false\">\n    <lib-list-item>2025</lib-list-item>\n  </lib-list-group>\n</lib-list>\n```"
+        ]
+      },
+      "inputs": [],
+      "outputs": [],
+      "methods": [],
+      "contentSlots": [
+        "*"
+      ],
+      "parts": [
+        {
+          "className": "ListGroupComponent",
+          "kind": "component",
+          "selector": "lib-list-group",
+          "importPath": "test-lib",
+          "standalone": true,
+          "title": "List Group",
+          "description": "A labelled group of items in a lib-list that collapses to its label.\n\nA labelled group of `lib-list-item` entries inside a `lib-list`.\n\nThe label is a button that collapses the group to its label and expands it again. `expanded` is a model: bind it\nwith `[(expanded)]`, or listen to `expandedChange`. The label carries `aria-expanded`, and the items of the group\nsit in a list of their own.",
+          "status": "beta",
+          "tags": [
+            "list",
+            "group",
+            "collapsible"
+          ],
+          "docTags": {
+            "since": "1.7.0",
+            "see": [
+              "ListComponent"
+            ],
+            "example": [
+              "```html\n<lib-list>\n  <lib-list-group label=\"Mail\" [(expanded)]=\"mailOpen\">\n    <lib-list-item>Inbox</lib-list-item>\n  </lib-list-group>\n</lib-list>\n```"
+            ]
+          },
+          "inputs": [
+            {
+              "name": "expanded",
+              "type": "boolean",
+              "rawType": "boolean",
+              "defaultValue": true,
+              "required": false,
+              "doc": "Whether the items of the group are shown. Two-way bindable with `[(expanded)]`; the label toggles it.",
+              "model": true,
+              "typeRef": {
+                "text": "any"
+              }
+            },
+            {
+              "name": "label",
+              "type": "string",
+              "rawType": "string",
+              "required": true,
+              "doc": "Text of the label, which also names the group's items for assistive technology.",
+              "typeRef": {
+                "text": "string"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "name": "expandedChange",
+              "payload": {
+                "text": "any"
+              },
+              "modelOf": "expanded"
+            }
+          ],
+          "methods": [],
+          "contentSlots": [
+            "*"
+          ],
+          "partOf": "lib-list",
+          "examples": []
+        },
+        {
+          "className": "ListItemComponent",
+          "kind": "component",
+          "selector": "lib-list-item",
+          "importPath": "test-lib",
+          "standalone": true,
+          "title": "List Item",
+          "description": "One entry of a lib-list.\n\nOne entry of a `lib-list`.\n\nThe item holds a native button: it emits `activate` on a click, or on Enter or Space once it has focus, unless it is\n`disabled`. A disabled item is dimmed, and its button is disabled, so it ignores clicks and is out of the tab order.\nThe button lays out the content in a row, so a `span` with `libListItemMeta` ends up at its far end.",
+          "tags": [
+            "list",
+            "item"
+          ],
+          "docTags": {
+            "since": "1.7.0",
+            "see": [
+              "ListComponent",
+              "ListItemMetaDirective"
+            ],
+            "example": [
+              "```html\n<lib-list>\n  <lib-list-item (activate)=\"open()\">Drafts <span libListItemMeta>3</span></lib-list-item>\n  <lib-list-item disabled>Archive</lib-list-item>\n</lib-list>\n```"
+            ]
+          },
+          "inputs": [
+            {
+              "name": "disabled",
+              "type": "boolean",
+              "rawType": "boolean",
+              "defaultValue": false,
+              "required": false,
+              "doc": "Whether the item is dimmed and its button disabled, so that it ignores clicks and keyboard focus.",
+              "transform": "boolean",
+              "typeRef": {
+                "text": "any"
+              }
+            }
+          ],
+          "outputs": [
+            {
+              "name": "activate",
+              "doc": "Emits when the item is clicked, or activated with Enter or Space, while it is not disabled.",
+              "payload": {
+                "text": "void"
+              }
+            }
+          ],
+          "methods": [],
+          "contentSlots": [
+            "*"
+          ],
+          "partOf": "lib-list",
+          "examples": []
+        },
+        {
+          "className": "ListItemMetaDirective",
+          "kind": "directive",
+          "selector": "[libListItemMeta]",
+          "importPath": "test-lib",
+          "standalone": true,
+          "title": "List Item Meta",
+          "description": "Secondary text at the end of a list item, such as a count or a date.\n\nSecondary text at the end of a `lib-list-item`, such as a count or a date.\n\nPut it on a `span` inside the item: the item lays out its content in a row, and the meta text moves to the far end\nof it, smaller and grey. The styles come with `lib-list-item`.",
+          "tags": [
+            "list",
+            "meta",
+            "directive"
+          ],
+          "docTags": {
+            "since": "1.7.0",
+            "see": [
+              "ListItemComponent"
+            ],
+            "example": [
+              "```html\n<lib-list-item>Inbox <span libListItemMeta>12</span></lib-list-item>\n```"
+            ]
+          },
+          "inputs": [],
+          "outputs": [],
+          "methods": [],
+          "partOf": "lib-list",
+          "examples": []
+        }
+      ],
+      "examples": [
+        {
+          "name": "Default",
+          "template": "<lib-list><lib-list-item>Inbox <span libListItemMeta>12</span></lib-list-item><lib-list-item>Drafts <span libListItemMeta>3</span></lib-list-item><lib-list-item disabled>Archive</lib-list-item></lib-list>",
+          "imports": [
+            {
+              "name": "ListComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "ListItemComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "ListItemMetaDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ListGroupComponent",
+              "from": "test-lib"
+            }
+          ]
+        },
+        {
+          "name": "Groups",
+          "template": "<lib-list><lib-list-group label=\"Mail\"><lib-list-item>Inbox <span libListItemMeta>12</span></lib-list-item><lib-list-item>Sent</lib-list-item></lib-list-group><lib-list-group label=\"Archive\" [expanded]=\"false\"><lib-list-item>2025</lib-list-item><lib-list-item>2024</lib-list-item></lib-list-group></lib-list>",
+          "imports": [
+            {
+              "name": "ListComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "ListItemComponent",
+              "from": "test-lib"
+            },
+            {
+              "name": "ListItemMetaDirective",
+              "from": "test-lib"
+            },
+            {
+              "name": "ListGroupComponent",
+              "from": "test-lib"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "services": [
+    {
+      "className": "NotificationService",
+      "importPath": "test-lib",
+      "title": "Notification Service",
+      "description": "Shows short messages in an overlay at the edge of the viewport, stacked newest first.\n\n- A notification closes after the configured duration (5000 ms by default), see `provideNotifications()`.\n- `show()` returns a {@link NotificationRef}, so the caller can close that one notification early.\n- `dismissAll()` closes every open notification at once.",
+      "status": "beta",
+      "provision": "auto",
+      "api": {
+        "tags": {
+          "since": "1.4.0",
+          "example": [
+            "```ts\nprivate readonly notifications = inject(NotificationService);\n\nsave(): void {\n    this.notifications.show({ message: 'Saved' });\n}\n```"
+          ]
+        },
+        "properties": [
+          {
+            "name": "count",
+            "type": {
+              "text": "any"
+            },
+            "readonly": true,
+            "tags": {},
+            "description": "How many notifications are open right now."
+          }
+        ],
+        "methods": [
+          {
+            "name": "show",
+            "params": [
+              {
+                "name": "options",
+                "type": {
+                  "text": "NotificationOptions",
+                  "links": [
+                    "NotificationOptions@test-lib"
+                  ]
+                },
+                "optional": false,
+                "description": "What the notification shows and how long it stays."
+              }
+            ],
+            "returnType": {
+              "text": "NotificationRef",
+              "links": [
+                "NotificationRef@test-lib"
+              ]
+            },
+            "tags": {},
+            "description": "Opens a notification. It closes by itself after its duration."
+          },
+          {
+            "name": "show",
+            "params": [
+              {
+                "name": "message",
+                "type": {
+                  "text": "string"
+                },
+                "optional": false,
+                "description": "Text of the notification."
+              }
+            ],
+            "returnType": {
+              "text": "NotificationRef",
+              "links": [
+                "NotificationRef@test-lib"
+              ]
+            },
+            "tags": {},
+            "description": "Opens a notification with only a message, for the app-wide duration."
+          },
+          {
+            "name": "dismissAll",
+            "params": [],
+            "returnType": {
+              "text": "void"
+            },
+            "tags": {},
+            "description": "Closes every open notification."
+          }
+        ],
+        "setup": [
+          {
+            "name": "provideNotifications",
+            "kind": "function",
+            "importPath": "test-lib",
+            "tags": {
+              "since": "1.4.0",
+              "example": [
+                "```ts\nproviders: [provideNotifications({ position: 'top-right', duration: 8000 })]\n```"
+              ]
+            },
+            "params": [
+              {
+                "name": "config",
+                "type": {
+                  "text": "NotificationConfig",
+                  "links": [
+                    "NotificationConfig@test-lib"
+                  ]
+                },
+                "optional": true,
+                "defaultValue": "{}",
+                "description": "The defaults to override."
+              }
+            ],
+            "returnType": {
+              "text": "EnvironmentProviders"
+            },
+            "description": "Sets the app-wide defaults of `NotificationService`: where notifications stack and how long they stay.\nOptional: without it they stack at the bottom right and close after 5000 ms.",
+            "config": [
+              {
+                "name": "position",
+                "type": {
+                  "text": "NotificationPosition",
+                  "links": [
+                    "NotificationPosition@test-lib"
+                  ]
+                },
+                "readonly": false,
+                "tags": {
+                  "default": "'bottom-right'"
+                },
+                "optional": true,
+                "description": "Where the notifications stack."
+              },
+              {
+                "name": "duration",
+                "type": {
+                  "text": "number"
+                },
+                "readonly": false,
+                "tags": {
+                  "default": "5000"
+                },
+                "optional": true,
+                "description": "Default time in milliseconds until a notification closes by itself."
+              }
+            ]
+          }
+        ],
+        "types": [],
+        "description": "Shows short messages in an overlay at the edge of the viewport, stacked newest first.\n\n- A notification closes after the configured duration (5000 ms by default), see `provideNotifications()`.\n- `show()` returns a {@link NotificationRef}, so the caller can close that one notification early.\n- `dismissAll()` closes every open notification at once."
+      }
+    }
+  ],
+  "pipes": [
+    {
+      "className": "TimeAgoPipe",
+      "importPath": "test-lib",
+      "title": "Time Ago",
+      "description": "Writes a point in time relative to now: `3 hours ago`, or `in 2 days` for a time ahead.\n\n- The value is a `Date`, a timestamp in milliseconds or a string `Date` can parse.\n- A time less than a minute away reads `now`.\n- The pipe is pure: it does not update while the page stays open.",
+      "pipeName": "timeAgo",
+      "pure": true,
+      "api": {
+        "tags": {
+          "since": "1.5.0",
+          "example": [
+            "```html\n<span>{{ comment.createdAt | timeAgo }}</span>\n<span>{{ comment.createdAt | timeAgo: { style: 'short' } }}</span>\n```"
+          ]
+        },
+        "transform": [
+          {
+            "name": "transform",
+            "params": [
+              {
+                "name": "value",
+                "type": {
+                  "text": "Date | number | string"
+                },
+                "optional": false,
+                "description": "The point in time: a `Date`, a timestamp in milliseconds or a date string."
+              }
+            ],
+            "returnType": {
+              "text": "string"
+            },
+            "tags": {},
+            "description": "Writes the time relative to now, in the app-wide style."
+          },
+          {
+            "name": "transform",
+            "params": [
+              {
+                "name": "value",
+                "type": {
+                  "text": "Date | number | string"
+                },
+                "optional": false,
+                "description": "The point in time: a `Date`, a timestamp in milliseconds or a date string."
+              },
+              {
+                "name": "options",
+                "type": {
+                  "text": "Partial<TimeAgoOptions>",
+                  "links": [
+                    "TimeAgoOptions@test-lib"
+                  ]
+                },
+                "optional": false,
+                "description": "Overrides the app-wide options for this call."
+              }
+            ],
+            "returnType": {
+              "text": "string"
+            },
+            "tags": {},
+            "description": "Writes the time relative to now, in the style given for this call."
+          }
+        ],
+        "setup": [
+          {
+            "name": "provideTimeAgo",
+            "kind": "function",
+            "importPath": "test-lib",
+            "tags": {
+              "since": "1.5.0",
+              "example": [
+                "```ts\nproviders: [provideTimeAgo({ style: 'short' })]\n```"
+              ]
+            },
+            "params": [
+              {
+                "name": "options",
+                "type": {
+                  "text": "Partial<TimeAgoOptions>",
+                  "links": [
+                    "TimeAgoOptions@test-lib"
+                  ]
+                },
+                "optional": true,
+                "defaultValue": "{}",
+                "description": "The defaults to override."
+              }
+            ],
+            "returnType": {
+              "text": "EnvironmentProviders"
+            },
+            "description": "Sets the app-wide defaults of `TimeAgoPipe`: how the relative time is written.\nOptional: without it the pipe writes the long form, `3 hours ago`.",
+            "config": [
+              {
+                "name": "style",
+                "type": {
+                  "text": "TimeAgoStyle",
+                  "links": [
+                    "TimeAgoStyle@test-lib"
+                  ]
+                },
+                "readonly": false,
+                "tags": {
+                  "default": "'long'"
+                },
+                "optional": true,
+                "description": "How the relative time is written."
+              }
+            ]
+          }
+        ],
+        "types": [],
+        "description": "Writes a point in time relative to now: `3 hours ago`, or `in 2 days` for a time ahead.\n\n- The value is a `Date`, a timestamp in milliseconds or a string `Date` can parse.\n- A time less than a minute away reads `now`.\n- The pipe is pure: it does not update while the page stays open."
+      }
+    }
+  ],
+  "types": [
+    {
+      "id": "ButtonVariantType@test-lib",
+      "name": "ButtonVariantType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "union": [
+        "'filled'",
+        "'outlined'",
+        "'elevated'",
+        "'text'",
+        "'icon-only'"
+      ],
+      "reachedFrom": "type of variant"
+    },
+    {
+      "id": "BadgeVariantType@test-lib",
+      "name": "BadgeVariantType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Semantic colour of a badge. `default` is neutral, the others carry a status.",
+      "union": [
+        "'default'",
+        "'success'",
+        "'warning'",
+        "'error'",
+        "'info'"
+      ],
+      "reachedFrom": "type of variant"
+    },
+    {
+      "id": "AvatarSizeType@test-lib",
+      "name": "AvatarSizeType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Diameter of an avatar: `sm` 28px, `md` 36px, `lg` 48px.",
+      "union": [
+        "'sm'",
+        "'md'",
+        "'lg'"
+      ],
+      "reachedFrom": "type of size"
+    },
+    {
+      "id": "ProgressBarVariantType@test-lib",
+      "name": "ProgressBarVariantType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Semantic colour of a progress bar's fill.",
+      "union": [
+        "'default'",
+        "'success'",
+        "'warning'",
+        "'error'"
+      ],
+      "reachedFrom": "type of variant"
+    },
+    {
+      "id": "AlertSeverityType@test-lib",
+      "name": "AlertSeverityType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Severity of an alert. Sets its colours and how urgent it reads.",
+      "union": [
+        "'info'",
+        "'success'",
+        "'warning'",
+        "'error'"
+      ],
+      "reachedFrom": "type of severity"
+    },
+    {
+      "id": "TabItem@test-lib",
+      "name": "TabItem",
+      "kind": "interface",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "One tab of a `TabsComponent`.",
+      "properties": [
+        {
+          "name": "id",
+          "type": {
+            "text": "string"
+          },
+          "readonly": false,
+          "tags": {},
+          "description": "Unique id, the value `activeTabId` holds and `tabChanged` emits."
+        },
+        {
+          "name": "label",
+          "type": {
+            "text": "string"
+          },
+          "readonly": false,
+          "tags": {},
+          "description": "Text on the tab."
+        },
+        {
+          "name": "disabled",
+          "type": {
+            "text": "boolean"
+          },
+          "readonly": false,
+          "tags": {},
+          "optional": true,
+          "description": "Shows the tab but keeps it from being selected."
+        }
+      ],
+      "reachedFrom": "type of tabs"
+    },
+    {
+      "id": "TooltipPositionType@test-lib",
+      "name": "TooltipPositionType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Side of the trigger a tooltip appears on.",
+      "union": [
+        "'top'",
+        "'bottom'",
+        "'left'",
+        "'right'"
+      ],
+      "reachedFrom": "type of position"
+    },
+    {
+      "id": "SpinnerSizeType@test-lib",
+      "name": "SpinnerSizeType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Diameter of a spinner: `sm` 16px, `md` 24px, `lg` 36px.",
+      "union": [
+        "'sm'",
+        "'md'",
+        "'lg'"
+      ],
+      "reachedFrom": "type of size"
+    },
+    {
+      "id": "TooltipDirectivePositionType@test-lib",
+      "name": "TooltipDirectivePositionType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Side of the host element a `libTooltip` appears on.",
+      "union": [
+        "'top'",
+        "'bottom'",
+        "'left'",
+        "'right'"
+      ],
+      "reachedFrom": "type of tooltipPosition"
+    },
+    {
+      "id": "CopyFailure@test-lib",
+      "name": "CopyFailure",
+      "kind": "interface",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Why a `libCopyToClipboard` could not write its text, emitted by `copyFailed`.",
+      "properties": [
+        {
+          "name": "text",
+          "type": {
+            "text": "string"
+          },
+          "readonly": false,
+          "tags": {},
+          "description": "The text that was not copied."
+        },
+        {
+          "name": "reason",
+          "type": {
+            "text": "string"
+          },
+          "readonly": false,
+          "tags": {},
+          "description": "The message of the error the Clipboard API rejected with."
+        }
+      ],
+      "reachedFrom": "payload of copyFailed"
+    },
+    {
+      "id": "DividerOrientationType@test-lib",
+      "name": "DividerOrientationType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Direction of a divider: a horizontal rule or a vertical separator.",
+      "union": [
+        "'horizontal'",
+        "'vertical'"
+      ],
+      "reachedFrom": "type of orientation"
+    },
+    {
+      "id": "DividerVariantType@test-lib",
+      "name": "DividerVariantType",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Visual weight of a divider's colour: `dark` is more prominent than `default`.",
+      "union": [
+        "'default'",
+        "'dark'"
+      ],
+      "reachedFrom": "type of variant"
+    },
+    {
+      "id": "NotificationOptions@test-lib",
+      "name": "NotificationOptions",
+      "kind": "interface",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "What a single notification shows and how long it stays.",
+      "properties": [
+        {
+          "name": "message",
+          "type": {
+            "text": "string"
+          },
+          "readonly": false,
+          "tags": {},
+          "description": "Text of the notification. Plain text, HTML is not rendered."
+        },
+        {
+          "name": "title",
+          "type": {
+            "text": "string"
+          },
+          "readonly": false,
+          "tags": {},
+          "optional": true,
+          "description": "Optional heading above the message."
+        },
+        {
+          "name": "duration",
+          "type": {
+            "text": "number"
+          },
+          "readonly": false,
+          "tags": {
+            "default": "5000"
+          },
+          "optional": true,
+          "description": "Milliseconds until the notification closes by itself. Overrides the app-wide duration."
+        }
+      ],
+      "reachedFrom": "parameter of show()"
+    },
+    {
+      "id": "NotificationRef@test-lib",
+      "name": "NotificationRef",
+      "kind": "class",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Handle to one open notification, returned by `NotificationService.show()`.",
+      "properties": [
+        {
+          "name": "id",
+          "type": {
+            "text": "number"
+          },
+          "readonly": true,
+          "tags": {}
+        }
+      ],
+      "methods": [
+        {
+          "name": "dismiss",
+          "params": [],
+          "returnType": {
+            "text": "void"
+          },
+          "tags": {},
+          "description": "Closes the notification. Does nothing once it is closed."
+        }
+      ],
+      "reachedFrom": "returned by show()"
+    },
+    {
+      "id": "NotificationConfig@test-lib",
+      "name": "NotificationConfig",
+      "kind": "interface",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "App-wide defaults, set once with `provideNotifications()`.",
+      "properties": [
+        {
+          "name": "position",
+          "type": {
+            "text": "NotificationPosition",
+            "links": [
+              "NotificationPosition@test-lib"
+            ]
+          },
+          "readonly": false,
+          "tags": {
+            "default": "'bottom-right'"
+          },
+          "optional": true,
+          "description": "Where the notifications stack."
+        },
+        {
+          "name": "duration",
+          "type": {
+            "text": "number"
+          },
+          "readonly": false,
+          "tags": {
+            "default": "5000"
+          },
+          "optional": true,
+          "description": "Default time in milliseconds until a notification closes by itself."
+        }
+      ],
+      "reachedFrom": "parameter of provideNotifications()"
+    },
+    {
+      "id": "NotificationPosition@test-lib",
+      "name": "NotificationPosition",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "Where on the screen notifications stack.",
+      "union": [
+        "'top-left'",
+        "'top-right'",
+        "'bottom-left'",
+        "'bottom-right'"
+      ],
+      "reachedFrom": "via config.position"
+    },
+    {
+      "id": "TimeAgoOptions@test-lib",
+      "name": "TimeAgoOptions",
+      "kind": "interface",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "What `TimeAgoPipe` can be configured with, app-wide or for one call.",
+      "properties": [
+        {
+          "name": "style",
+          "type": {
+            "text": "TimeAgoStyle",
+            "links": [
+              "TimeAgoStyle@test-lib"
+            ]
+          },
+          "readonly": false,
+          "tags": {
+            "default": "'long'"
+          },
+          "optional": true,
+          "description": "How the relative time is written."
+        }
+      ],
+      "reachedFrom": "parameter of transform()"
+    },
+    {
+      "id": "TimeAgoStyle@test-lib",
+      "name": "TimeAgoStyle",
+      "kind": "type",
+      "importPath": "test-lib",
+      "tags": {},
+      "description": "How the relative time is written: `3 hours ago` (long) or `3 hr. ago` (short).",
+      "union": [
+        "'long'",
+        "'short'"
+      ],
+      "reachedFrom": "via options.style"
+    }
+  ]
+}

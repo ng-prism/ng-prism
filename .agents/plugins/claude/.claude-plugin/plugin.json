@@ -1,6 +1,6 @@
 {
     "name": "ng-prism",
-    "description": "Teach Claude Code to use ng-prism in an Angular library: write and verify @Showcase configs, set up and configure ng-prism, and write ng-prism plugins.",
+    "description": "Teach Claude Code to use ng-prism. In an Angular library: write and verify @Showcase configs, set up and configure ng-prism, and write ng-prism plugins. In an app: look up the components, services and pipes of its libraries and check templates against them through the bundled MCP server.",
     "version": "22.8.0",
     "author": {
         "name": "ng-prism"
