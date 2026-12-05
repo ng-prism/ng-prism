@@ -1,11 +1,6 @@
 import ts from 'typescript';
 import { findDecorator } from './ast-utils.js';
-
-/** The types Angular gives a signal input, which is all a `declare class` written by hand shows of one. */
-const INPUT_SIGNAL_TYPES = new Set(['InputSignal', 'InputSignalWithTransform', 'ModelSignal']);
-
-/** The static fields the Angular compiler writes a class's directive definition into. */
-const DEFINITION_FIELDS = new Set(['ɵdir', 'ɵcmp']);
+import { getPropertyNameText, INPUT_SIGNAL_TYPES, readDefinition } from './compiled-definition.js';
 
 export interface HierarchyClass {
     classDecl: ts.ClassDeclaration;
@@ -69,6 +64,22 @@ export function getClassHierarchy(classDecl: ts.ClassDeclaration, checker: ts.Ty
     return { classes, unreadable };
 }
 
+/**
+ * Whether Angular may take inputs or outputs from a base class that the scan does not list: the chain ends at an
+ * `extends` the scan cannot follow, a mixin (`extends withX(Base)`) or a base class that does not resolve; or a base
+ * class that only exists as a declaration, such as the `.d.ts` of a package, declares inputs (the ones named by
+ * {@link ClassHierarchy.unreadable}) or outputs, which only its `ɵdir` shows. A declaration-only base class with empty
+ * maps, or without a definition at all, gives Angular nothing to inherit, and the scan nothing to miss.
+ */
+export function inheritsUnlistedBindings(classDecl: ts.ClassDeclaration, checker: ts.TypeChecker): boolean {
+    const chain = getClassChain(classDecl, checker);
+    const last = chain[chain.length - 1];
+
+    if (last.heritageClauses?.some((clause) => clause.token === ts.SyntaxKind.ExtendsKeyword) && !getBaseClass(last, checker)) return true;
+
+    return chain.some((current) => isDeclarationOnly(current) && (getDeclaredInputs(current, checker).length > 0 || (readDefinition(current)?.outputs.length ?? 0) > 0));
+}
+
 function isAngularClass(classDecl: ts.ClassDeclaration): boolean {
     return !!(findDecorator(classDecl, 'Directive') ?? findDecorator(classDecl, 'Component'));
 }
@@ -109,15 +120,9 @@ function isDeclarationOnly(classDecl: ts.ClassDeclaration): boolean {
  * typed as signal inputs are all there is to go by.
  */
 function getDeclaredInputs(classDecl: ts.ClassDeclaration, checker: ts.TypeChecker): string[] {
-    const definition = classDecl.members.find(
-        (member): member is ts.PropertyDeclaration => ts.isPropertyDeclaration(member) && DEFINITION_FIELDS.has(getPropertyNameText(member.name) ?? '')
-    );
+    const definition = readDefinition(classDecl);
 
-    if (definition) {
-        const inputMap = definition.type && ts.isTypeReferenceNode(definition.type) ? definition.type.typeArguments?.[3] : undefined;
-
-        return inputMap && ts.isTypeLiteralNode(inputMap) ? inputMap.members.flatMap((entry) => getPublicInputName(entry) ?? []) : [];
-    }
+    if (definition) return definition.inputs.map(({ publicName }) => publicName);
 
     if (classDecl.getSourceFile().isDeclarationFile) return [];
 
@@ -127,20 +132,4 @@ function getDeclaredInputs(classDecl: ts.ClassDeclaration, checker: ts.TypeCheck
         // Through the checker, so an import type or an alias of InputSignal counts too.
         return name && INPUT_SIGNAL_TYPES.has(checker.getTypeAtLocation(member).symbol?.name ?? '') ? [name] : [];
     });
-}
-
-/** `{ alias: 'x'; required: … }` since Angular 16, a plain `'x'` before; a `null` alias means the property name. */
-function getPublicInputName(entry: ts.TypeElement): string | undefined {
-    if (!ts.isPropertySignature(entry)) return undefined;
-
-    const alias = entry.type && ts.isTypeLiteralNode(entry.type) ? entry.type.members.find((m) => getPropertyNameText(m.name) === 'alias') : undefined;
-    const aliasType = alias && ts.isPropertySignature(alias) ? alias.type : entry.type;
-
-    if (aliasType && ts.isLiteralTypeNode(aliasType) && ts.isStringLiteral(aliasType.literal)) return aliasType.literal.text;
-
-    return getPropertyNameText(entry.name);
-}
-
-function getPropertyNameText(name: ts.PropertyName | undefined): string | undefined {
-    return name && (ts.isIdentifier(name) || ts.isStringLiteral(name)) ? name.text : undefined;
 }

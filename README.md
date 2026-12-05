@@ -110,6 +110,8 @@ You can also showcase directives on a configurable host element and write your o
 
 There are [official plugins](https://ng-prism.github.io/ng-prism/#/plugins/overview) for JSDoc, Figma, performance, box model, coverage and visual regression.
 
+A library can also publish a catalog of its components for AI coding agents, generated from the same scan. In the apps that use it, the MCP server `@ng-prism/mcp` lets Claude Code, Copilot, Cursor, Codex or any other MCP client look the components up and check templates against them, without AI of its own. See [Agent Catalog](https://ng-prism.github.io/ng-prism/#/guide/agent-catalog).
+
 ## Quick Start
 
 ```bash

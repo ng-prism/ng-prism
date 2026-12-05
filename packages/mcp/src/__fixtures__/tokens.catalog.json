@@ -1,0 +1,54 @@
+{
+  "formatVersion": 1,
+  "generator": {
+    "name": "@ng-prism/core",
+    "version": "0.0.0-fixture"
+  },
+  "library": {
+    "name": "fixture-lib",
+    "version": "1.0.0"
+  },
+  "entryPoints": [],
+  "guides": [],
+  "tokens": [
+    {
+      "name": "$fx-space-small",
+      "value": "16px",
+      "kind": "size",
+      "usage": "tokens.$fx-space-small",
+      "use": "@use 'fixture-lib/assets/tokens';",
+      "description": "The gap between two related controls.",
+      "file": "assets/_tokens.scss"
+    },
+    {
+      "name": "$fx-space-gap",
+      "value": "16px",
+      "kind": "size",
+      "usage": "tokens.$fx-space-gap",
+      "use": "@use 'fixture-lib/assets/tokens';",
+      "file": "assets/_tokens.scss"
+    },
+    {
+      "name": "$fx-space-large",
+      "value": "32px",
+      "kind": "size",
+      "usage": "tokens.$fx-space-large",
+      "use": "@use 'fixture-lib/assets/tokens';",
+      "file": "assets/_tokens.scss"
+    },
+    {
+      "name": "$fx-color-brand",
+      "value": "#0055ff",
+      "kind": "color",
+      "usage": "tokens.$fx-color-brand",
+      "use": "@use 'fixture-lib/assets/tokens';",
+      "description": "The color of primary actions.",
+      "file": "assets/_tokens.scss"
+    }
+  ],
+  "rules": [],
+  "components": [],
+  "services": [],
+  "pipes": [],
+  "types": []
+}

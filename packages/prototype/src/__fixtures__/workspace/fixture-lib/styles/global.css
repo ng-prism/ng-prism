@@ -1,0 +1,10 @@
+/* The global stylesheet of the fixture library. fixture-icons.woff2 (tiny) and hero.png (over 256 KiB) next to it are
+   written by createFixtureWorkspace() in src/__test-utils__/fixture-workspace.ts, so that no binary is committed. */
+@font-face {
+    font-family: 'Fixture Icons';
+    src: url('./fixture-icons.woff2') format('woff2');
+}
+
+.fx-hero {
+    background-image: url('./hero.png');
+}

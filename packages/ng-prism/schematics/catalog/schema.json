@@ -1,0 +1,15 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "ng-prism catalog Schematic",
+    "description": "Set up the catalog of a library's components for AI coding agents (experimental)",
+    "type": "object",
+    "properties": {
+        "project": {
+            "type": "string",
+            "description": "The library project to publish a catalog for",
+            "x-prompt": "Which library project should get a catalog?"
+        }
+    },
+    "required": ["project"],
+    "additionalProperties": false
+}

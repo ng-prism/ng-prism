@@ -114,6 +114,13 @@ describe('createScanner', () => {
         }
     });
 
+    it('lists the names every entry point exports', () => {
+        const result = createScanner({ entryPoints }).scan();
+
+        expect(result.exportNames['fixture']).toEqual(expect.arrayContaining(['ButtonComponent', 'HighlightDirective']));
+        expect(result.exportNames['fixture']).not.toContain('NoSuchExport');
+    });
+
     it('should not read unchanged source files again on the next scan', () => {
         const scanner = createScanner({ entryPoints });
 
@@ -200,6 +207,18 @@ describe('createScanner', () => {
             expect(result.services.map((s) => s.className)).not.toContain('SetupOnComponent');
         });
 
+        it('lists the exports of each entry point under its own import path, functions and constants included', () => {
+            const { exportNames } = createScanner({
+                entryPoints: [
+                    { entryFile: apiEntry, importPath: 'lib/toast' },
+                    { entryFile: barrelEntry, importPath: 'lib', primary: true }
+                ]
+            }).scan();
+
+            expect(exportNames['lib/toast']).toEqual(expect.arrayContaining(['provideToast', 'TOAST_LABELS', 'ToastService']));
+            expect(exportNames['lib']).toEqual(['ToastService']);
+        });
+
         it('returns no services for a library without any', () => {
             expect(createScanner({ entryPoints }).scan().services).toEqual([]);
         });
@@ -281,6 +300,13 @@ describe('createScanner', () => {
 
         expect(scanner.scan().components.every((c) => c.api !== undefined)).toBe(true);
         expect(scanner.scan({ componentApi: false }).components.every((c) => c.api === undefined)).toBe(true);
+    });
+
+    it('reads the fields only the catalog uses when told to, and only then', () => {
+        const scanner = createScanner({ entryPoints });
+
+        expect(scanner.scan().components.every((c) => c.api?.contentSlots === undefined)).toBe(true);
+        expect(scanner.scan({ catalogApi: true }).components.some((c) => c.api?.contentSlots !== undefined)).toBe(true);
     });
 
     describe('compositions', () => {

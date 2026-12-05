@@ -20,6 +20,14 @@ export class StaticDate extends Date {
 }
 
 /**
+ * The `new Date(…)` expression of a {@link StaticDate}, with the arguments as the source wrote them: numbers as numbers,
+ * strings in JSON quotes. It names no instant, so the same source gives the same text in every time zone.
+ */
+export function staticDateSource(date: StaticDate): string {
+    return `new Date(${date.args.map((arg) => JSON.stringify(arg)).join(', ')})`;
+}
+
+/**
  * Whether `symbol` is the global `Date` of the JavaScript runtime rather than a class or type of the project that has
  * the name: it is declared in a declaration file of global scope, such as TypeScript's own libraries. Without a
  * checker, or for a name that resolves to nothing, there is nothing else it could be.

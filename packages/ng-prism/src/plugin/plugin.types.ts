@@ -1,4 +1,5 @@
 import type { Provider, Type } from '@angular/core';
+import type { CatalogInput, CatalogOutput, CatalogSetup } from '../catalog/index.js';
 import type { ShowcaseImport } from '../decorator/showcase.types.js';
 import type { CanvasBg } from '../shared/canvas-bg.type.js';
 import type { ForcedPseudoStates } from '../shared/pseudo-state.type.js';
@@ -303,6 +304,63 @@ export interface ComponentApi {
     outputTypes: Record<string, ApiTypeRef>;
     /** One entry per `model()` input: the change output Angular adds for it. `input` is the member name. */
     modelChanges: { input: string; event: string; type: ApiTypeRef }[];
+    /**
+     * The doc tags of each input and output by member name, from the declaration Angular takes it from, an inherited
+     * one included. Only inputs and outputs with at least one tag have an entry. Since 22.10.0.
+     */
+    memberTags: Record<string, ApiDocTags>;
+    /**
+     * The `select` of each `<ng-content>` in the template, in template order, `'*'` for the default slot (the
+     * convention of Angular's `ngContentSelectors`). Empty for a component that projects nothing. Not set for a
+     * directive, nor when the scan cannot read the template: a `template` that is no string literal, or a `templateUrl`
+     * file that is missing. Read only by the `catalog` builder, like `forms` and `inputsIncomplete`. Since 22.10.0.
+     */
+    contentSlots?: string[];
+    /**
+     * How the class takes part in forms. `valueAccessor`: it provides `NG_VALUE_ACCESSOR` or implements
+     * `ControlValueAccessor`, so `formControlName` and `ngModel` work on it. `signalForms`: it implements
+     * `FormValueControl` or `FormCheckboxControl`. `unreadable`: a value accessor may be provided in a way the scan
+     * cannot read, such as `providers` from a constant, a provider factory, `hostDirectives`, a base class without
+     * source, or an injected `NgControl` that the class registers itself with, so that a missing `valueAccessor` is no
+     * proof of its absence. Not set when none of them holds. Since 22.10.0.
+     *
+     * Known limit: the tokens and interfaces are recognised by name, so an `NG_VALUE_ACCESSOR` imported under another
+     * name or behind an alias constant is not detected, and neither `valueAccessor` nor `unreadable` is set for it.
+     */
+    forms?: { valueAccessor?: true; signalForms?: true; unreadable?: true };
+    /**
+     * The class may have inputs or outputs the scan does not read, e.g. from the decorator's `inputs` or `outputs`
+     * metadata: the `@Component` or `@Directive` of the class or of a base class has an `inputs` or `outputs` property,
+     * or metadata that is no object literal the scan can read (a constant, a call, a spread or a computed key), or a
+     * class of the hierarchy declares an `@Input()` or `@Output()` on a get or set accessor, a base class without
+     * source (the `.d.ts` of a package, a `declare class`) declares inputs or outputs, the class extends a mixin or a
+     * base class that does not resolve, or `hostDirectives` cannot be read in full (see `hostDirectives`). A base class
+     * without source that declares none does not count. Not set otherwise. Since 22.10.0.
+     */
+    inputsIncomplete?: true;
+    /**
+     * The inputs and outputs the class exposes through `hostDirectives`, as Angular applies them: those of its own
+     * `@Component` or `@Directive` and of each decorated base class, and those its host directives expose of their own
+     * host directives in turn. Each is listed under the host directive's public name, with `alias` set when the class
+     * exposes it under another one and `hostDirective` to the host directive's class, and with type, values, default,
+     * doc, transform and `required` from the host directive's declaration, with source or in a declaration file. The
+     * default is as the scan read it: the `catalog` builder writes it as for the class's own inputs. Only the name,
+     * `type: 'unknown'` and `required: false` for a host directive whose class the scan cannot find, which sets
+     * `inputsIncomplete`, as does a `hostDirectives` that is no array literal, a spread or a constant in it, and a host
+     * directive from a declaration file with host directives of its own. An input of a host directive whose class the
+     * scan finds, but whose exposed name is not among the inputs it reads of it, such as one from the decorator's
+     * `inputs` metadata, is listed the same way, `type: 'unknown'` and all, but without `inputsIncomplete`: the input
+     * is listed, only its type is not known. Not set when the class exposes none. Read only
+     * by the `catalog` builder, which lists them after the class's own inputs and outputs and drops one whose public
+     * name the class itself declares: `ScannedComponent.inputs` and `outputs`, which the controls are built from, leave
+     * them out. Since 22.10.0.
+     */
+    hostDirectives?: { inputs: CatalogInput[]; outputs: CatalogOutput[] };
+    /**
+     * The names of the class's `exportAs`, `'a, b'` as `['a', 'b']`, from its own `@Component` or `@Directive`: Angular
+     * does not inherit it. Not set without one. Read only by the `catalog` builder. Since 22.10.0.
+     */
+    exportAs?: string[];
     /** Public methods with JSDoc of their own or inherited, signatures from the code. */
     methods: ApiMethod[];
     types: ApiTypeDoc[];
@@ -330,6 +388,14 @@ export interface InputMeta {
      */
     defaultUnreadable?: true;
     required: boolean;
+    /**
+     * What the `transform` option of the input, or of `@Input({ transform })`, is: `'boolean'` for `booleanAttribute`,
+     * `'number'` for `numberAttribute`, `'other'` for any other transform function, or for options the scan cannot read,
+     * such as a shared options constant or a spread, so that a transform may be set. `'other'` also for an `@Input()`
+     * that a `static ngAcceptInputType_<name>` of its class or a base class widens: a template may pass it what that
+     * member's type allows. Not set only for an input that provably has none. Since 22.10.0.
+     */
+    transform?: 'boolean' | 'number' | 'other';
     doc?: string;
     /**
      * The input is a `model()` or `model.required()`, for which Angular adds the output `${alias ?? name}Change`.
@@ -628,4 +694,51 @@ export interface NgPrismConfig {
      * Default: `false`.
      */
     strictShowcase?: boolean;
+    /**
+     * Settings of the catalog that the `@ng-prism/core:catalog` builder writes for AI coding agents. The styleguide
+     * ignores them.
+     *
+     * ```ts
+     * catalog: {
+     *   guides: ['docs/conventions.md'],
+     *   styles: ['assets/fonts-bundled.css'],
+     *   tokens: ['assets/_tokens.scss'],
+     *   setup: [{ provider: 'provideIcons', from: '@acme/ui/icon', args: [{ name: 'ALL_ICONS', from: '@acme/ui/icon-data' }] }]
+     * }
+     * ```
+     *
+     * @experimental Experimental until 23.0.0, like {@link ComponentApi}: it may change in a 22.x minor release. Since 22.10.0.
+     */
+    catalog?: {
+        /**
+         * Markdown files that go into the catalog as guides, next to the components: how the library is meant to be
+         * used, in a way that the components alone do not tell. Paths relative to the directory of the config file.
+         * A guide's id is its file name without `.md`, so two of them must not share a file name, and its title is
+         * its first `#` heading.
+         */
+        guides?: string[];
+        /**
+         * Global stylesheets of the library that an app loads for the components to look right, such as a font or a
+         * reset: paths inside the published package, relative to its root, with forward slashes. A path that is
+         * absolute or has a `..` stops the builder; one that is not in the package folder is left out of the catalog,
+         * with a warning, so run the builder after the library's build. Since 22.10.0.
+         */
+        styles?: string[];
+        /**
+         * What an app has to provide at the top level for the components to work, such as an icon set: a provider
+         * function the library exports, called among the app's providers with the exports listed in `args`, in the
+         * order given. A `from` that is no entry point of the library, or a name that its entry point does not export,
+         * stops the builder, since a wrong setup would break every prototype. Since 22.10.0.
+         */
+        setup?: CatalogSetup[];
+        /**
+         * The files with the library's design tokens, so that an agent can use `tokens.$spacing-small` or
+         * `var(--surface)` instead of a hard `16px`: `.css` files, of which every custom property is a token, and
+         * `.scss` files, of which every top-level variable is, with the value Sass resolves. Paths inside the
+         * published package, relative to its root, with forward slashes, like `styles`, so run the builder after the
+         * library's build. Reading an SCSS file needs `sass` in the workspace (`npm i -D sass`): without it the
+         * builder stops. Since 22.10.0.
+         */
+        tokens?: string[];
+    };
 }

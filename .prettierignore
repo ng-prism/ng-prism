@@ -21,11 +21,21 @@
 # root-anchored is correct (see eslint.config.mjs's ignores block).
 /ng-prism-cache
 
+# The SWC config of a package's Jest transform, one per package. Prettier knows `.swcrc` by its exact file name, so it
+# finds no parser for `.spec.swcrc`, and `nx format:check` fails on the first one that a branch adds.
+**/.spec.swcrc
+
 # Coverage
 **/coverage
 # Written only by `npm run test:coverage` to this one fixed path, read by the
 # coverage plugin. Not a per-package pattern, so root-anchored is correct.
 /test-workspace/coverage
+
+# The catalog of test-lib: packages/ng-prism/src/integration/test-workspace.spec.ts writes it as JSON.stringify prints
+# it (two-space indent) and compares the file with that output byte for byte. Prettier would indent it by four and
+# collapse its short arrays, and the spec would then report a difference. One fixed folder, so root-anchored is
+# correct.
+/packages/mcp/src/__fixtures__/*.catalog.json
 
 # Local notes (global gitignore), only ever at the workspace root.
 /.claude

@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import js from '@eslint/js';
 import globals from 'globals';
@@ -7,6 +8,12 @@ import stylistic from '@stylistic/eslint-plugin';
 import unusedImports from 'eslint-plugin-unused-imports';
 import importPlugin from 'eslint-plugin-import';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
+
+// Every Node built-in, with and without `node:`, and its subpaths (`fs/promises`). Depending on the Node version,
+// `builtinModules` leaves out the ones that only exist with the prefix, such as `node:test`, or lists them with it:
+// `node:` covers them either way. Anchored, because a gitignore-style pattern `util` would also match `./util/x.js`.
+const NODE_BUILTIN_NAMES = [...new Set(builtinModules.map((name) => name.replace(/^node:/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))];
+const NODE_BUILTINS = `^(?:node:.+|(?:${NODE_BUILTIN_NAMES.join('|')})(?:/.+)?)$`;
 
 export default [
     {
@@ -201,6 +208,97 @@ export default [
         }
     },
 
+    // ──── @ng-prism/mcp ────
+    //
+    // The server talks to its client over stdout, so a console.log anywhere in the package breaks the protocol. bin.ts
+    // writes its usage and errors to process.stderr, the only output besides the protocol.
+    {
+        files: ['packages/mcp/src/**/*.ts'],
+        rules: {
+            'no-console': 'error'
+        }
+    },
+
+    // ──── @ng-prism/mcp, template checker ────
+    //
+    // packages/mcp/src/check/ is the template checker. It runs in the MCP server (Node) and is meant to run in a browser
+    // as well, depending on nothing but the template parser of @angular/compiler. A Node built-in would tie it to Node,
+    // and nothing but a browser build would show that, so the lint run does. The rest of the package (discovery, the
+    // server) is Node code and may import them, hence a rule for this folder alone. Specs are left out: they run in
+    // Node and may read a fixture from disk.
+    {
+        files: ['packages/mcp/src/check/**/*.ts'],
+        ignores: ['**/*.spec.ts', '**/__fixtures__/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: NODE_BUILTINS,
+                            message: 'The template checker takes no Node built-ins: it gets what it needs as arguments, so that it does not depend on where it runs.'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+
+    // ──── @ng-prism/prototype ────
+    //
+    // Same as @ng-prism/mcp: the server talks to Claude Desktop over stdout, so a console.log anywhere in the package
+    // breaks the protocol. The rule covers src/view/ as well, which only a browser runs, so that nobody has to tell
+    // which file is which.
+    {
+        files: ['packages/prototype/src/**/*.ts'],
+        rules: {
+            'no-console': 'error'
+        }
+    },
+
+    // ──── @ng-prism/prototype, view ────
+    //
+    // packages/prototype/src/view/ is the page that the chat shows, bundled for the browser. It imports from its own
+    // folder, from ../shared/ and from @modelcontextprotocol/ext-apps, and from nothing else:
+    //   - No Node: a built-in, or any other package that is not in the bundle, would only fail in the browser, and
+    //     nothing but opening the page in Claude Desktop would show that. ext-apps is the one package that is bundled in.
+    //   - No server code: the folder is flat and takes only ../shared/ from above it, so that no module that imports
+    //     Node is pulled into the bundle by a relative path. A `..` anywhere but at the start (`./../app/x`,
+    //     `../shared/../app/x`) is a way out of the folder as well.
+    // Specs run in Node and are left out.
+    {
+        files: ['packages/prototype/src/view/**/*.ts'],
+        ignores: ['**/*.spec.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: NODE_BUILTINS,
+                            message: 'The view runs in the browser and takes no Node built-ins.'
+                        },
+                        {
+                            // Not relative (`.`, `..`, `./x`, `../x`) and not ext-apps or a subpath of it: any other package, built-in or URL.
+                            regex: '^(?!\\.{1,2}(?:/|$))(?!@modelcontextprotocol/ext-apps(?:/|$))',
+                            message: 'The view imports only from its own folder, from ../shared/ and from @modelcontextprotocol/ext-apps.'
+                        },
+                        {
+                            // `..` and `../x` that is not `../shared/…`.
+                            regex: '^\\.\\.(?:/(?!shared/)|$)',
+                            message: 'The view imports from its own folder and from ../shared/ only: the rest of the package is server code.'
+                        },
+                        {
+                            // A `..` segment after the first one: `./../x`, `./a/../../x`, `../shared/../x`.
+                            regex: '(?<=/)\\.\\.(?:/|$)',
+                            message: 'The view must not climb out of its folder by a path that goes up again: only ../shared/ is allowed above it.'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+
     // ──── Specs ────
     //
     // Specs are ordinary code. An unused local or an unused parameter without
@@ -235,9 +333,11 @@ export default [
     // context override for builder/ is out of scope. scripts/ has no such
     // problem and gets a small real rule set instead of an ignore.
     // test-workspace/*.mjs are the two measurement scripts (measure-pipeline,
-    // measure-watch-rebuilds), same case. So are the helper scripts under
-    // .agents/: the ones agent skills ship next to their SKILL.md and the
-    // screenshot script of the Claude Code plugin (.agents/plugins/claude).
+    // measure-watch-rebuilds), same case. So are the build scripts of a package
+    // (packages/*/scripts: bundle-dist.mjs of the prototype server) and the
+    // helper scripts under .agents/: the ones agent skills ship next to their
+    // SKILL.md and the screenshot script of the Claude Code plugin
+    // (.agents/plugins/claude).
     //
     // globals.nodeBuiltin instead of a hand-kept list: the scripts only need
     // process and console today, but a list with just those would flag the
@@ -245,7 +345,7 @@ export default [
     // finding and isn't.
     {
         ...js.configs.recommended,
-        files: ['scripts/**/*.mjs', 'test-workspace/*.mjs', '.agents/**/*.mjs'],
+        files: ['scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs', 'test-workspace/*.mjs', '.agents/**/*.mjs'],
         languageOptions: {
             sourceType: 'module',
             ecmaVersion: 'latest',

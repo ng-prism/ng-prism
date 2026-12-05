@@ -114,4 +114,5 @@ Colours, fonts and the density of the styleguide are CSS custom properties. Over
 - [`colorScheme`](api/ng-prism-config.md#colorscheme) switches a theme of your library that hangs on a class or an attribute along with the color scheme the canvas simulates, see [Simulate](guide/styleguide-ui.md#simulate).
 - [`showcaseDefaults`](api/ng-prism-config.md#showcasedefaults) sets the canvas background of the variants that declare no `bg`, see [`bg`](api/showcase-config.md#bg).
 - [`strictShowcase`](api/ng-prism-config.md#strictshowcase) fails the build when the scan has to drop a `@Showcase` value, see [Build Warnings](api/build-warnings.md).
+- [`catalog`](api/ng-prism-config.md#catalog) lists the guides that go into the library's catalog for coding agents, see [Agent Catalog](guide/agent-catalog.md#guides).
 - `themeStylesheet`, `ui`, `headless` and `appComponent` have no effect, see [Deprecated options](api/ng-prism-config.md#deprecated-options).

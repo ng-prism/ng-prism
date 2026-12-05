@@ -14,6 +14,8 @@ description: Starts ng-prism's demo styleguide (test-workspace) on the local pac
 
 A demo for a new `@Showcase` option or component goes into `test-lib`. Background, scripts and a troubleshooting table: `CONTRIBUTING.md` › Test Workspace.
 
+`test-lib` also has a `prism-catalog` target: `cd test-workspace && npx ng run test-lib:prism-catalog` writes its catalog for coding agents to `test-workspace/ng-prism-cache/test-lib-prism/catalog.json` and logs `ng-prism: Wrote catalog with N component(s) …`. That catalog is the fixture of the `@ng-prism/mcp` specs; after a change that is meant to alter it, rewrite it as `CONTRIBUTING.md` › Testing says.
+
 ## Bring it up
 
 1. `npm run test:workspace:update` rebuilds the core and every plugin (Nx-cached), clears the Angular cache and re-syncs the `file:` dependencies offline. The dev server does not pick up changes under `packages/` on its own, so run this after each one. It also frees port 4400.

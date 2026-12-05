@@ -637,3 +637,107 @@ describe('extractInputs with Date inputs', () => {
         expect(pick('i')).not.toHaveProperty('defaultValue');
     });
 });
+
+describe('extractInputs with transforms', () => {
+    let inputs: Map<string, InputMeta>;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'transform-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+        const classDecl = getClassDeclaration(result.entries[0].exports, 'TransformInputsComponent', checker);
+
+        inputs = new Map(extractInputs(classDecl, checker).map((input) => [input.name, input]));
+    });
+
+    function byName(name: string): InputMeta {
+        return inputs.get(name)!;
+    }
+
+    it('marks input(false, { transform: booleanAttribute }) as a boolean transform', () => {
+        expect(byName('open').transform).toBe('boolean');
+    });
+
+    it('marks input.required({ transform: numberAttribute }) as a number transform', () => {
+        expect(byName('count').transform).toBe('number');
+    });
+
+    it('marks @Input({ transform: booleanAttribute }) as a boolean transform', () => {
+        expect(byName('legacy').transform).toBe('boolean');
+    });
+
+    it('marks a custom transform function as other', () => {
+        expect(byName('size').transform).toBe('other');
+        expect(byName('inline').transform).toBe('other');
+    });
+
+    it('finds the transform next to an alias', () => {
+        expect(byName('aliased')).toMatchObject({ alias: 'on', transform: 'boolean' });
+        expect(byName('legacyNumber')).toMatchObject({ alias: 'legacyCount', transform: 'number' });
+    });
+
+    // Unset means there is provably none, which a template check relies on to report a bare boolean attribute.
+    it.each(['label', 'aliasOnly', 'aliasX', 'requiredPlain', 'legacyPlain', 'legacyRequired', 'legacyNamed', 'legacyConstNamed'])(
+        'leaves transform unset for %s, which has no transform',
+        (name) => {
+            expect(byName(name)).not.toHaveProperty('transform');
+        }
+    );
+
+    it('marks input(false, SHARED_OPTIONS) as other, since the options may set a transform', () => {
+        expect(byName('shared').transform).toBe('other');
+        expect(byName('legacyShared').transform).toBe('other');
+    });
+
+    it('marks options that only spread another object as other', () => {
+        expect(byName('spread').transform).toBe('other');
+        expect(byName('legacySpread').transform).toBe('other');
+    });
+
+    it('lets a transform written after a spread win, and a spread after a transform may override it', () => {
+        expect(byName('spreadThenOwn').transform).toBe('number');
+        expect(byName('ownThenSpread').transform).toBe('other');
+    });
+
+    it("reads a transform key written as a string literal, quoted or computed: { 'transform': … } and { ['transform']: … }", () => {
+        expect(byName('stringKey').transform).toBe('boolean');
+        expect(byName('computedKey').transform).toBe('number');
+        expect(byName('legacyComputedKey').transform).toBe('boolean');
+    });
+
+    it('marks a computed key it cannot read as other, since it may be transform', () => {
+        expect(byName('constKey').transform).toBe('other');
+        // Not read as booleanAttribute: the key is not known to be `transform`.
+        expect(byName('constKeyThenAlias').transform).toBe('other');
+    });
+
+    it('leaves transform unset when every key is readable and none is transform', () => {
+        expect(byName('otherKeys')).not.toHaveProperty('transform');
+    });
+});
+
+describe('extractInputs with ngAcceptInputType', () => {
+    let inputs: Map<string, InputMeta>;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'transform-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+        const classDecl = getClassDeclaration(result.entries[0].exports, 'AcceptInputTypeComponent', checker);
+
+        inputs = new Map(extractInputs(classDecl, checker).map((input) => [input.name, input]));
+    });
+
+    // Angular checks a template's value against the static member instead of the input's type, which may accept ''.
+    it.each(['own', 'inherited', 'widenedBySubclass'])('marks the @Input() %s, which the class or a base class widens, as other', (name) => {
+        expect(inputs.get(name)!.transform).toBe('other');
+    });
+
+    it('keeps a transform the input declares itself', () => {
+        expect(inputs.get('withTransform')!.transform).toBe('boolean');
+    });
+
+    it.each(['plain', 'plainInherited', 'signal'])('leaves transform unset for %s, which nothing widens or which is a signal input', (name) => {
+        expect(inputs.get(name)).not.toHaveProperty('transform');
+    });
+});

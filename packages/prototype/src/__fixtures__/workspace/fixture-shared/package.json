@@ -1,0 +1,16 @@
+{
+    "name": "fixture-shared",
+    "version": "1.0.0",
+    "type": "module",
+    "sideEffects": false,
+    "exports": {
+        "./package.json": "./package.json",
+        ".": {
+            "types": "./index.d.ts",
+            "default": "./index.js"
+        }
+    },
+    "peerDependencies": {
+        "@angular/core": ">=20.0.0"
+    }
+}

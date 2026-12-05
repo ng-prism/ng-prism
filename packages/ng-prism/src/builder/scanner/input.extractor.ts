@@ -1,6 +1,6 @@
 import ts from 'typescript';
 import type { InputMeta, OutputMeta } from '../../plugin/plugin.types.js';
-import { evaluateExpression, evaluateStatic, findDecorator, getDecoratorArgument, getJsDocComment, UNEVALUABLE } from './ast-utils.js';
+import { evaluateExpression, evaluateStatic, findDecorator, getDecoratorArgument, getJsDocComment, memberKey, UNEVALUABLE } from './ast-utils.js';
 import { type ClassHierarchy, getClassHierarchy } from './class-hierarchy.js';
 import { isGlobalDate } from './static-date.js';
 
@@ -15,6 +15,7 @@ export function extractInputs(classDecl: ts.ClassDeclaration, checker: ts.TypeCh
     // Fields a more derived class initializes without declaring them an input.
     // Angular keeps the inherited input, but the component starts out with that value.
     const reinitialized = new Map<string, ts.PropertyDeclaration>();
+    const widened = widenedInputs(hierarchy);
 
     for (const { classDecl: owner, definesMetadata } of hierarchy.classes) {
         const subclass = owner === classDecl ? undefined : classDecl;
@@ -40,6 +41,7 @@ export function extractInputs(classDecl: ts.ClassDeclaration, checker: ts.TypeCh
                 delete input.defaultUnreadable;
                 Object.assign(input, defaultFields(readInitialValue(initializedBy, checker)));
             }
+            if (input.transform === undefined && widened.has(name) && findDecorator(member, 'Input')) input.transform = 'other';
 
             seen.add(name);
             inputs.push(input);
@@ -93,6 +95,25 @@ function isStatic(member: ts.PropertyDeclaration): boolean {
     return !!ts.getModifiers(member)?.some((m) => m.kind === ts.SyntaxKind.StaticKeyword);
 }
 
+const ACCEPT_INPUT_TYPE_PREFIX = 'ngAcceptInputType_';
+
+/**
+ * The inputs that a `static ngAcceptInputType_<name>` of the class or a base class widens. Angular checks a template's
+ * value for such an `@Input()` against that member's type instead of the input's, so it may accept what the input's type
+ * does not, such as the `''` of a bare attribute; like a transform. Angular ignores the member for a signal input.
+ */
+function widenedInputs(hierarchy: ClassHierarchy): Set<string> {
+    const names = new Set<string>();
+
+    for (const { classDecl } of hierarchy.classes) {
+        for (const member of classDecl.members) {
+            if (!ts.isPropertyDeclaration(member) || !isStatic(member) || !(ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))) continue;
+            if (member.name.text.startsWith(ACCEPT_INPUT_TYPE_PREFIX)) names.add(member.name.text.slice(ACCEPT_INPUT_TYPE_PREFIX.length));
+        }
+    }
+    return names;
+}
+
 /**
  * What a field starts out with: its initializer, or for `input()` and `model()` the value passed to them. `undefined`
  * when there is none, {@link UNEVALUABLE} when there is one the scan cannot read.
@@ -127,7 +148,9 @@ function readInput(
 
     if (inputDecorator) {
         const required = isDecoratorInputRequired(inputDecorator);
-        const alias = readAlias(getDecoratorArgument(inputDecorator), name, checker);
+        const options = getDecoratorArgument(inputDecorator);
+        const alias = readAlias(options, name, checker);
+        const transform = readTransform(options, checker);
         const initial = readInitialValue(member, checker);
         const doc = getJsDocComment(member, checker);
         const instantiated = subclass && usesTypeParameters(member.type ?? member.initializer, owner, checker) ? getInstantiatedType(name, subclass, checker) : undefined;
@@ -139,6 +162,7 @@ function readInput(
             type,
             rawType,
             required,
+            ...(transform && { transform }),
             ...(values && { values }),
             ...(emptyValue && { emptyValue }),
             ...defaultFields(initial),
@@ -152,7 +176,9 @@ function readInput(
 
     const required = isSignalInputRequired(signalCall);
     // `input(initial, options)`, but `input.required(options)`.
-    const alias = readAlias(signalCall.arguments[required ? 0 : 1], name, checker);
+    const options = signalCall.arguments[required ? 0 : 1];
+    const alias = readAlias(options, name, checker);
+    const transform = readTransform(options, checker);
     const initial = readInitialValue(member, checker);
     const doc = getJsDocComment(member, checker);
     const declaredType = signalCall.typeArguments?.[0] ?? signalCall.arguments[0];
@@ -169,6 +195,7 @@ function readInput(
         type,
         rawType,
         required,
+        ...(transform && { transform }),
         ...(values && { values }),
         ...(emptyValue && { emptyValue }),
         ...defaultFields(initial),
@@ -188,6 +215,39 @@ function readAlias(arg: ts.Expression | undefined, name: string, checker: ts.Typ
     const alias = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)['alias'] : value;
 
     return typeof alias === 'string' && alias !== name ? alias : undefined;
+}
+
+/**
+ * The `transform` of an input, from the same arguments as {@link readAlias}. A function is no value
+ * {@link evaluateExpression} can give, so it is read from the source of the options literal: `booleanAttribute` and
+ * `numberAttribute` by name, any other function as `'other'`. So is every option the scan cannot read in place, such as
+ * a shared constant, a spread or a computed key, which may set a transform: only an input that provably has none leaves
+ * it unset.
+ */
+function readTransform(options: ts.Expression | undefined, checker: ts.TypeChecker): InputMeta['transform'] {
+    // `@Input('alias')`, also from a constant, is the alias form of the decorator and has no options.
+    if (!options || checker.getTypeAtLocation(options).flags & ts.TypeFlags.StringLike) return undefined;
+
+    if (!ts.isObjectLiteralExpression(options)) return 'other';
+
+    // What sets the transform last wins: a spread, or a key the scan cannot read, may bring a `transform` along that
+    // overrides one written before it.
+    const setter = [...options.properties].reverse().find((member) => {
+        const key = memberKey(member);
+
+        return key === null || key === 'transform';
+    });
+
+    if (!setter) return undefined;
+
+    const fn = ts.isPropertyAssignment(setter) && memberKey(setter) === 'transform' ? setter.initializer : undefined;
+
+    if (fn && ts.isIdentifier(fn)) {
+        if (fn.text === 'booleanAttribute') return 'boolean';
+        if (fn.text === 'numberAttribute') return 'number';
+    }
+
+    return 'other';
 }
 
 /**
@@ -331,7 +391,7 @@ function isOutputSignal(member: ts.PropertyDeclaration): boolean {
 }
 
 /** What the type of an input says about it, as {@link InputMeta} carries it. */
-interface MappedType {
+export interface MappedType {
     type: InputMeta['type'];
     values?: string[];
     rawType: string;
@@ -396,7 +456,11 @@ function getRawTypeLabel(tsType: ts.Type, checker: ts.TypeChecker): string {
     return checker.typeToString(tsType);
 }
 
-function mapType(tsType: ts.Type, checker: ts.TypeChecker, rawTypeOverride?: string): MappedType {
+/**
+ * What the value type of an input says about it: its kind, the values of a string literal union, and `rawType`, which
+ * is `rawTypeOverride` when given, else the type as the checker prints it, without `null` and `undefined`.
+ */
+export function mapType(tsType: ts.Type, checker: ts.TypeChecker, rawTypeOverride?: string): MappedType {
     const rawType = rawTypeOverride ?? getRawTypeLabel(tsType, checker);
 
     if (tsType.flags & ts.TypeFlags.BooleanLike) {

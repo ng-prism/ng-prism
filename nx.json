@@ -15,6 +15,7 @@
     "plugins": [
         {
             "plugin": "@nx/js/typescript",
+            "exclude": ["packages/*/src/**/__fixtures__/**"],
             "options": {
                 "typecheck": {
                     "targetName": "typecheck"

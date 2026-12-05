@@ -69,6 +69,16 @@ In an Nx workspace, you can add a target to `project.json`:
 }
 ```
 
+## With a Catalog
+
+A library that publishes a [catalog](guide/agent-catalog.md) for coding agents writes it after the build, which empties the package folder, and before it publishes:
+
+```bash
+ng build my-lib && npm run prism-catalog && npm run strip-showcase
+```
+
+The catalog goes into `dist/my-lib/ng-prism/`, which `ng-prism-strip` leaves alone. In an Nx workspace, `strip-showcase` then depends on `prism-catalog` instead of `build`, and `prism-catalog` on `build`. How to set it up and what goes into it is under [Agent Catalog › Publish it with the package](guide/agent-catalog.md#publish-it-with-the-package).
+
 ## Programmatic Usage
 
 For custom build setups, use the TypeScript transformer directly:

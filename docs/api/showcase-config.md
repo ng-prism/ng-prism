@@ -424,7 +424,7 @@ The selector of the showcased component or directive this one is a part of, such
 - **What a part uses:** `title`, `description`, `tags`, `status`, the inputs and outputs of its class, and `meta`, which stays for plugins. A plugin that reads the API of components (`componentApi`) reads the part's as well.
 - **What has no effect on a part:** `variants`, `states`, `category`, `categoryOrder`, `componentOrder`, `section`, `sectionOrder`, `bg`, `canvasLayout`, a host template, `imports` and `renderPage`. The scan drops each with a notice, which does not count for `strictShowcase`. The scan reads the class before it knows that it is a part, so a malformed or unreadable value in one of these fields, and an error in the template of one of its variants, is reported as on any component and does count. `providers` and `setup` keep their own warnings. A directive part keeps a string or object [`host`](#host): it names the element the directive sits on, which the API tab of the [JSDoc](plugins/jsdoc.md#parts) plugin uses in the part's usage line, `<button libTrigger>` instead of `<div libTrigger>`.
 - **A `partOf` that does not resolve** (not a non-empty string, no showcased class with that selector, several of them, a part, or the class itself) is a warning that counts for `strictShowcase`. `partOf` is dropped, and the class keeps a page of its own, variants included.
-- **Components and directives only.** On a service or a pipe, `partOf` is dropped with a warning, reported only when a plugin shows services or pipes.
+- **Components and directives only.** On a service or a pipe, `partOf` is dropped with a warning, reported only when a plugin shows services or pipes, and always by the `catalog` builder.
 
 ```typescript
 @Showcase({

@@ -5,6 +5,7 @@ import { CANVAS_BGS, type CanvasBg } from '../../shared/canvas-bg.type.js';
 import { CANVAS_LAYOUTS, type CanvasLayout } from '../../shared/canvas-layout.type.js';
 import { isImportableName } from '../manifest/manifest-imports.js';
 import { classifyShowcaseClass, type ShowcaseClassKind } from './api/angular-decorators.js';
+import { readCatalogFields } from './api/catalog-fields.js';
 import { extractComponentApi } from './api/component-api.extractor.js';
 import type { ExportIndex } from './api/export-index.js';
 import { findSetupProperty } from './api/setup.reader.js';
@@ -115,6 +116,12 @@ export interface ScanComponentsOptions {
     exportIndex?: ExportIndex;
     /** Whether to read {@link ScannedComponent.api}: only a plugin with `componentApi` reads it, so the build leaves it out without one. */
     api?: boolean;
+    /**
+     * Whether the API gets the fields only the catalog uses, `contentSlots`, `forms`, `inputsIncomplete`,
+     * `hostDirectives` and `exportAs`: off unless the catalog builder sets it, so that a rescan of the styleguide parses
+     * no template for them.
+     */
+    catalogApi?: boolean;
     /** What {@link ScannedComponent.composition} is read against; without it, no composition is read. */
     composition?: CompositionContext;
     /**
@@ -135,7 +142,7 @@ export interface ScanComponentsOptions {
  * component inherits, which are not diagnostics.
  */
 export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChecker, options: ScanComponentsOptions = {}): ScannedComponent[] {
-    const { diagnostics = [], notices = new Set<string>(), exportIndex = new Map(), api: readApi = true, composition: compositionContext } = options;
+    const { diagnostics = [], notices = new Set<string>(), exportIndex = new Map(), api: readApi = true, catalogApi = false, composition: compositionContext } = options;
     const components: ScannedComponent[] = [];
     const { report, notify } = createReporters(diagnostics, notices);
 
@@ -221,7 +228,13 @@ export function scanComponents(showcased: ShowcasedClass[], checker: ts.TypeChec
         let api: ScannedComponent['api'];
 
         try {
-            if (readApi) api = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
+            if (readApi) {
+                const read = extractComponentApi(classDecl, inputs, outputs, hierarchy, checker, exportIndex);
+
+                if (catalogApi) Object.assign(read, readCatalogFields(classDecl, hierarchy, filePath, checker));
+                // Only now: an API without the catalog's fields says that the class has no value accessor and no other inputs.
+                api = read;
+            }
         } catch (error) {
             notify(describeUnreadableApi(className, error, 'component'));
         }
@@ -306,9 +319,10 @@ function findShowcasedClass(sym: ts.Symbol, checker: ts.TypeChecker): Omit<Showc
     return decorator && { symbol, classDecl, decorator, argument: getDecoratorArgument(decorator) };
 }
 
+/** Whether the class declares an input with `@Input()`, on a property or on a setter. */
 function hasDecoratorInputs(classDecl: ts.ClassDeclaration): boolean {
     for (const member of classDecl.members) {
-        if (!ts.isPropertyDeclaration(member)) continue;
+        if (!ts.isPropertyDeclaration(member) && !ts.isAccessor(member)) continue;
         if (findDecorator(member, 'Input')) return true;
     }
     return false;

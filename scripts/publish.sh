@@ -6,6 +6,8 @@ cd "$ROOT_DIR"
 
 PACKAGES=(
   "packages/ng-prism"
+  "packages/mcp"
+  "packages/prototype"
   "packages/plugin-box-model"
   "packages/plugin-coverage"
   "packages/plugin-figma"
@@ -28,7 +30,10 @@ project_names() {
   echo "${names[*]}"
 }
 
-# Same, without the core package, for steps that handle it separately.
+# Same, without the core package, for steps that handle it separately. What is
+# left is the plugins, @ng-prism/mcp and @ng-prism/prototype, so a step over this
+# list must not assume an ng-add schematic or a builder: mcp and prototype have
+# neither.
 plugin_project_names() {
   local names=() pkg
   for pkg in "${PACKAGES[@]}"; do
@@ -90,6 +95,13 @@ peer_range_from_version() {
 }
 
 # ─── Sync @ng-prism/core peer-dep in all plugins to match the new version ───
+# @ng-prism/mcp and @ng-prism/prototype are no plugins, but they peer on the core
+# too (optionally), so they are covered here. A package without that peer is left
+# alone and not logged.
+#
+# @ng-prism/prototype also depends on @ng-prism/mcp, for its server factory and
+# its discovery of catalogs, and the dependency gets the same range as the peer:
+# a prototype server of one release runs the mcp server of that release.
 sync_plugin_peer_deps() {
   local new_version="$1"
   local peer_range
@@ -99,16 +111,31 @@ sync_plugin_peer_deps() {
     # Skip the core package itself; it doesn't depend on itself
     [[ "$pkg" == "packages/ng-prism" ]] && continue
 
-    node -e "
+    local updated
+    updated=$(node -e "
       const fs = require('fs');
       const path = './$pkg/package.json';
       const p = JSON.parse(fs.readFileSync(path, 'utf-8'));
+      const updated = [];
       if (p.peerDependencies && p.peerDependencies['@ng-prism/core']) {
         p.peerDependencies['@ng-prism/core'] = '$peer_range';
+        updated.push('peer');
+      }
+      if (p.dependencies && p.dependencies['@ng-prism/mcp']) {
+        p.dependencies['@ng-prism/mcp'] = '$peer_range';
+        updated.push('mcp');
+      }
+      if (updated.length > 0) {
         fs.writeFileSync(path, JSON.stringify(p, null, 2) + '\n');
       }
-    " || { err "Could not update the @ng-prism/core peer dependency in $pkg/package.json"; exit 1; }
-    info "$(basename "$pkg") peer @ng-prism/core -> $peer_range"
+      console.log(updated.join(' '));
+    ") || { err "Could not update the @ng-prism/core peer dependency in $pkg/package.json"; exit 1; }
+    if [[ " $updated " == *" peer "* ]]; then
+      info "$(basename "$pkg") peer @ng-prism/core -> $peer_range"
+    fi
+    if [[ " $updated " == *" mcp "* ]]; then
+      info "$(basename "$pkg") dependency @ng-prism/mcp -> $peer_range"
+    fi
   done
 }
 
@@ -117,9 +144,16 @@ sync_plugin_peer_deps() {
 # an installed plugin by this version, so without the bump existing installs
 # keep the old skills. 4-space JSON like the rest of the repo, so a release
 # only changes the version line.
+#
+# The plugin's .mcp.json starts the MCP server from npm, pinned to the same
+# release, so the plugin never runs a server of another version than the skills
+# that describe it. Prettier keeps its short args array on one line, which
+# JSON.stringify would spread over three, so the spec is replaced in the text
+# and the rest of the file stays as it is.
 sync_agent_plugin_version() {
   local new_version="$1"
   local manifest=".agents/plugins/claude/.claude-plugin/plugin.json"
+  local mcp_config=".agents/plugins/claude/.mcp.json"
 
   node -e "
     const fs = require('fs');
@@ -129,6 +163,16 @@ sync_agent_plugin_version() {
     fs.writeFileSync(path, JSON.stringify(p, null, 4) + '\n');
   " || { err "Could not update $manifest"; exit 1; }
   info "Claude Code plugin -> $new_version"
+
+  node -e "
+    const fs = require('fs');
+    const path = './$mcp_config';
+    const text = fs.readFileSync(path, 'utf-8');
+    const args = JSON.parse(text).mcpServers['ng-prism'].args;
+    if (!args[1].startsWith('@ng-prism/mcp@')) throw new Error('args[1] is not the @ng-prism/mcp spec: ' + args[1]);
+    fs.writeFileSync(path, text.replace(args[1], '@ng-prism/mcp@$new_version'));
+  " || { err "Could not update $mcp_config"; exit 1; }
+  info "Claude Code plugin MCP server -> @ng-prism/mcp@$new_version"
 }
 
 # ─── Version helpers for the bump functions ───
@@ -293,7 +337,7 @@ build_all() {
   info "Building @ng-prism/core..."
   npx nx build ng-prism 2>&1 | tail -1
 
-  info "Building plugins..."
+  info "Building plugins and @ng-prism/mcp..."
   npx nx run-many -t build --projects="$(plugin_project_names)" 2>&1 | tail -1
 
   ok "All packages built"

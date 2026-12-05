@@ -10,7 +10,16 @@
             "outputs": ["{projectRoot}/dist"]
         },
         "test": {
-            "dependsOn": ["^build", "plugin-jsdoc:build"]
+            "dependsOn": ["^build", "plugin-jsdoc:build"],
+            "inputs": [
+                "default",
+                "^production",
+                { "externalDependencies": ["jest"] },
+                "{workspaceRoot}/test-workspace/projects/**/*",
+                "{workspaceRoot}/test-workspace/ng-prism.config.example.ts",
+                "{workspaceRoot}/packages/mcp/src/__fixtures__/**/*",
+                { "env": "UPDATE_CATALOG_FIXTURE" }
+            ]
         },
         "test-chromium": {
             "executor": "@nx/jest:jest",

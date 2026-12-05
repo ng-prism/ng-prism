@@ -1,0 +1,16 @@
+{
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "outDir": "./out-tsc/app",
+        "types": [],
+        "paths": {
+            "@shared/*": ["src/app/shared/*"],
+            "fixture-js": ["node_modules/fixture-js/dist/fixture.min.js"]
+        }
+    },
+    "files": ["src/main.ts"],
+    "include": ["src/**/*.d.ts"],
+    "angularCompilerOptions": {
+        "strictTemplates": false
+    }
+}

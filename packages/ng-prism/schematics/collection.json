@@ -5,6 +5,11 @@
             "description": "Set up ng-prism in an Angular workspace",
             "factory": "../dist/schematics/ng-add/index#ngAdd",
             "schema": "./ng-add/schema.json"
+        },
+        "catalog": {
+            "description": "Set up the catalog of a library's components for AI coding agents (experimental)",
+            "factory": "../dist/schematics/catalog/index#catalog",
+            "schema": "./catalog/schema.json"
         }
     }
 }

@@ -5,7 +5,7 @@
     "scripts": {
         "docs": "npx docsify-cli serve docs --port 3000",
         "build": "nx build ng-prism",
-        "build:all": "nx build ng-prism && nx run-many -t build --projects='plugin-box-model,plugin-figma,plugin-jsdoc,plugin-perf,plugin-coverage,plugin-visual-regression'",
+        "build:all": "nx build ng-prism && nx run-many -t build --projects='mcp,prototype,plugin-box-model,plugin-figma,plugin-jsdoc,plugin-perf,plugin-coverage,plugin-visual-regression'",
         "test": "nx test ng-prism",
         "check": "nx format:check && node scripts/check-declared-deps.mjs && npm run check:docs && npm run style && nx run-many -t lint test test-chromium build typecheck",
         "check:fix": "npm run lint:fix && nx format:write && npm run style:fix",
@@ -16,7 +16,7 @@
         "test:workspace:kill": "lsof -ti :4400 | xargs kill -9 2>/dev/null || echo 'No process on port 4400'",
         "test:workspace:setup": "nx build ng-prism --skip-nx-cache",
         "test:workspace:install": "cd test-workspace && npm install && (test -f ng-prism.config.ts || cp ng-prism.config.example.ts ng-prism.config.ts)",
-        "test:workspace:update": "npm run test:workspace:kill && nx run-many -t build --projects='ng-prism,plugin-box-model,plugin-coverage,plugin-figma,plugin-jsdoc,plugin-perf,plugin-visual-regression' && cd test-workspace && rm -rf .angular/cache && npm install --prefer-offline --no-audit --no-fund",
+        "test:workspace:update": "npm run test:workspace:kill && nx run-many -t build --projects='ng-prism,mcp,plugin-box-model,plugin-coverage,plugin-figma,plugin-jsdoc,plugin-perf,plugin-visual-regression' && cd test-workspace && rm -rf .angular/cache && npm install --prefer-offline --no-audit --no-fund",
         "test:workspace:serve": "cd test-workspace && npx ng run test-lib:prism",
         "test:workspace:build": "cd test-workspace && npx ng run test-lib:prism-build",
         "test:workspace:clean": "cd test-workspace && rm -rf node_modules package-lock.json ng-prism.config.ts && git checkout -- angular.json package.json",
@@ -108,6 +108,9 @@
         "verdaccio": "^6.11.1"
     },
     "overrides": {
+        "@angular/compiler-cli": {
+            "@babel/core": "8.0.1"
+        },
         "@babel/core": "^7.29.7",
         "@verdaccio/config": {
             "js-yaml": "^5.2.2"
