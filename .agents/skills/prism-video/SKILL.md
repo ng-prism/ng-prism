@@ -253,7 +253,8 @@ tour_ first.
    `measure/`. A state that was not lifted or a mark that matches nothing stops it, naming both. A state that a phone
    beat shows is laid out in the phone: its marks come out in stage px, no offset to add.
 9. **Voice:** write each line for a listener: the title's line, one per beat (starting 0.35–0.8 s after the scene
-   stands), "Try it out!". **The maintainer approves the lines and the interstitials before anything is generated.**
+   stands), and the end card's line ("Update now." for a release, "One command, and you're set." for the tour).
+   **The maintainer approves the lines and the interstitials before anything is generated.**
    Spell what Chris would read wrongly as it should sound (`N G prism`, `J S Doc`); a release's spelled-out version gets
    a `sub` for the subtitles. `node $S/narrate.mjs <film> --dry` calls no API: it measures the lines already cached,
    estimates the others (and names them) and says how many characters a real run would spend.
@@ -350,12 +351,13 @@ release's title shows its minor and the tour's its slogan:
 | `title-3-lockup.jpg`                      | the lockup with the line, at `TITLE_LOCKUP` (3.9 s): poster and thumbnail      |
 | `end-1-shine.jpg`, `end-2-card.jpg`       | the shine over the name; the card as it ends                                   |
 
-`templates/film.example.mjs` is the tour as a worked example: a `scan` hero scene that hands over to an app beat, both
-interstitial patterns it uses, marks, music. Its lift configs are shaped like `templates/lift-config.example.json` (the
-DOM states) and `templates/lift-hero.example.json` (the shots). Every film's sources are in `.videos/reference/<film>/`;
-the 22.7 clip and the tour before 2026-11 were made with Claude Motion (`.videos/reference/22.7/`, `tour-motion/`), and
-their scenes still show the house style at work, including the phone in a device frame (22.7's `scene-mobile.js`,
-`lift-phone.json`) that `device: 'phone'` is built from.
+`templates/film.example.mjs` is the tour as a worked example: the four hero scenes (`library`, `scan`, `states`, `lens`),
+a `scan` that hands over to an app beat, a `kinetic` interstitial, a phone beat, marks, music. Its lift configs are
+shaped like `templates/lift-config.example.json` (the DOM states) and `templates/lift-hero.example.json` (the shots).
+Every film's sources are in `.videos/reference/<film>/`; the flat tour that the 3D one replaced is kept in
+`tour-2026-11/`, and the 22.7 clip and the tour before 2026-11 were made with Claude Motion (`.videos/reference/22.7/`,
+`tour-motion/`): their scenes still show the house style at work, including the phone in a device frame (22.7's
+`scene-mobile.js`, `lift-phone.json`) that `device: 'phone'` is built from.
 
 ## When something goes wrong
 
@@ -385,7 +387,7 @@ their scenes still show the house style at work, including the phone in a device
 | `narrate.mjs` gets 401 or `quota_exceeded`               | 401: the key is wrong or lacks the Text to Speech permission. `quota_exceeded`: the month's 10,000 free characters are spent; cached lines still work, new ones wait for the reset.                                                                                                                                                                                           |
 | `music.mjs` hangs or gets HTML                           | Openverse throttles anonymous clients; the script waits and retries. Try again a minute later.                                                                                                                                                                                                                                                                                |
 | A phone-sized lift breaks the desktop windows            | Lift the phone at its size (`viewport` `{ width: 390, height: 844 }`, `touch: true`), check it with `verify-lift.mjs … --size 390x844`, give it its own build and scope (`ngm`) and show it with `device: 'phone'`.                                                                                                                                                           |
-| The build stops on a scene's camera keys                 | `comes before key N-1 has held and left`: a key's `t` is earlier than the previous `t` + `hold`. `drift would start after the scene's own time ends`: the last key leaves after the scene. Fix the keys.                                                                                                                                                                      |
+| The build stops on a scene's camera keys                 | `comes before key N-1 has held and left`: a key's `t` is earlier than the previous `t` + `hold`. `the camera's drift would start at … s, after the scene's own time ends`: the last key leaves after the scene. Fix the keys.                                                                                                                                                 |
 | `is too short for its camera pan` (or `two camera pans`) | `dur` has to hold the pans (1.05 s each) and 0.4 s on top. Lengthen the scene to the seconds the message names, or set `from: 'cut'` on it or on the next scene.                                                                                                                                                                                                              |
 | "the first scene is not entered from anywhere"           | `from` on the first scene: leave it out.                                                                                                                                                                                                                                                                                                                                      |
 | "the title leaves by its flight into the mark"           | `from: 'pan'` on the scene after the title: drop `from` (it is cut in) or use `'cut'`.                                                                                                                                                                                                                                                                                        |

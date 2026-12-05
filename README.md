@@ -14,7 +14,7 @@ You add one decorator to your component. ng-prism picks it up at build time and 
 
 [Live demo](https://ng-prism.github.io/ng-prism/demo/?component=ButtonComponent) · [Documentation](https://ng-prism.github.io/ng-prism/)
 
-<p align="center"><a href="https://ng-prism.github.io/ng-prism/"><b>Watch the one-minute tour</b></a></p>
+<p align="center"><a href="https://ng-prism.github.io/ng-prism/"><b>Watch the tour</b></a></p>
 
 ## Same button, two approaches
 
