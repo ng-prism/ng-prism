@@ -14,16 +14,16 @@ voice, build, render and deliver it. The films are public and meant to catch peo
 There are two kinds of film, a **release clip** for every minor and the **tour** on the docs start page. They look and
 sound the same, open on the same title and close on the same end card. Only this differs:
 
-|                       | Release clip                                                           | Tour                                                                        |
-| --------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `<film>`              | the minor, e.g. `22.8`                                                 | `tour`                                                                      |
-| `line` (title)        | the minor, `'22.8'` (set in mono)                                      | the slogan `'Your components, in **full spectrum.**'` (Inter)               |
-| Beats                 | the release's features, in the order of its release notes              | what ng-prism does, from annotating a component to its API page             |
-| `command` (end)       | `ng update @ng-prism/core`                                             | `ng add @ng-prism/core`                                                     |
-| End card's voice line | "Update now."                                                          | "One command, and you're set."                                              |
-| Title's voice line    | "What's new in twenty-two point eight." (`sub: "What's new in 22.8."`) | the slogan                                                                  |
-| Delivered             | web version attached to the GitHub release (< 10 MB), YouTube version  | YouTube version; the web version also replaces `docs/assets/video/tour.mp4` |
-| Sources in            | `.videos/reference/<version>/`                                         | `.videos/reference/tour/`                                                   |
+|                       | Release clip                                                           | Tour                                                                  |
+| --------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `<film>`              | the minor, e.g. `22.8`                                                 | `tour`                                                                |
+| `line` (title)        | the minor, `'22.8'` (set in mono)                                      | the slogan `'Your components, in **full spectrum.**'` (Inter)         |
+| Beats                 | the release's features, in the order of its release notes              | what ng-prism does, from annotating a component to its API page       |
+| `command` (end)       | `ng update @ng-prism/core`                                             | `ng add @ng-prism/core`                                               |
+| End card's voice line | "Update now."                                                          | "One command, and you're set."                                        |
+| Title's voice line    | "What's new in twenty-two point eight." (`sub: "What's new in 22.8."`) | the slogan                                                            |
+| Delivered             | web version attached to the GitHub release (< 10 MB), YouTube version  | YouTube version; the docs copy `docs/assets/video/tour.mp4` (< 12 MB) |
+| Sources in            | `.videos/reference/<version>/`                                         | `.videos/reference/tour/`                                             |
 
 `.videos/` at the repo root is gitignored and belongs to the maintainer:
 
@@ -283,10 +283,12 @@ tour_ first.
     maintainer can scrub the film with sound. Fix what they find from step 6 on.
 14. **Render and deliver:** `node $S/deliver.mjs <film>` renders the 60 fps master (about 80 s for a minute on this
     machine's GPU), checks its length against the film, measures loudness (−16 LUFS ±1, true peak ≤ −1.5 dBFS, else
-    a two-pass loudnorm in the encodes), and writes the web version (30 fps, x264, CRF 22 for a release, 20 for the
-    tour, first frame swapped for the title's lockup at 3.9 s, so a player without a poster shows the name), the
-    YouTube version (2560×1440, 60 fps, CRF 18), the thumbnail (1280×720 from the lockup), the subtitles and the
-    contact sheet `.videos/work/<film>/sheet.jpg`. It also measures every frame of the master and names any frame
+    a two-pass loudnorm in the encodes, aimed at −2.0 dBFS so that the AAC encode stays below −1.5), and writes the web
+    version (30 fps, x264, CRF 22 for a release, 20 for the tour, first frame swapped for the title's lockup at 3.9 s,
+    so a player without a poster shows the name), the YouTube version (2560×1440, 60 fps, CRF 18), the thumbnail
+    (1280×720 from the lockup), the subtitles and the contact sheet `.videos/work/<film>/sheet.jpg` (6×8 tiles over the
+    whole film: 1.5 s apart, wider for a film over 72 s). It measures both encodes again and stops when one is off the
+    loudness or true-peak target. It also measures every frame of the master and names any frame
     where the picture drops out or flashes up for a moment; look at those frames. Read the sheet: a missing scene or
     a black frame shows there. It overwrites nothing without `--force`; `--skip-render` encodes the existing master again. Every MP4 is
     titled `ng-prism <film> · voice: elevenlabs.io`. Play the film to the maintainer
@@ -295,8 +297,10 @@ tour_ first.
     - **A release clip:** the maintainer drags the web version into the release notes in GitHub's web editor (a
       `github.com/user-attachments/assets/…` URL becomes a player only alone in its paragraph: an empty line between it
       and the credit). It must stay under 10 MB; `deliver.mjs` stops when it does not.
-    - **The tour,** after the maintainer's OK: `node $S/deliver.mjs tour --docs --force` copies it to
-      `docs/assets/video/tour.mp4` with a new `tour-poster.jpg`. Those two files are the only film files in git.
+    - **The tour,** after the maintainer's OK: `node $S/deliver.mjs tour --docs --force` writes it to
+      `docs/assets/video/tour.mp4` with a new `tour-poster.jpg`: the web version copied if it is under 12 MB, else
+      re-encoded to fit (two passes at a bitrate from its length, the voice copied; the budgets sit in `BUDGET_MB`).
+      Those two files are the only film files in git.
     - **YouTube:** the `-youtube.mp4`, its thumbnail and the `.en.srt` (the voice lines as spoken, `N G prism` and
       `J S Doc` written properly, the sonic logo as "ng-prism").
     - **The voice credit:** ElevenLabs' free plan is non-commercial and wants "elevenlabs.io" wherever a film is
