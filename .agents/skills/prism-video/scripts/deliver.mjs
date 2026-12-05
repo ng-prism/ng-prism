@@ -6,9 +6,9 @@
 //                                                         docs/assets/video/tour.mp4 (the web version if it fits the docs
 //                                                         budget, else re-encoded to it) and writes tour-poster.jpg
 // Nothing that exists is overwritten without --force; the run stops first and names every such file. --skip-render
-// encodes the existing master again. The master's loudness is measured (target -16 LUFS ±1, true peak ≤ -1.5 dBFS);
-// if it is off, the encodes correct it with a two-pass loudnorm that leaves room for the AAC encode, and both encodes
-// are measured again: one that misses the target stops the run. A release clip's web version must stay under 10 MB
+// encodes the existing master again. The master's loudness is measured (target -16 LUFS ±1, true peak ≤ -1.5 dBFS); a master
+// off level or above -2.0 dBFS true peak (LOUD.TP - LOUD.HEADROOM, room for the AAC encode) is corrected in the encodes by a
+// two-pass loudnorm aimed at -2.0, and both encodes are measured again: one that misses the target stops the run. A release clip's web version must stay under 10 MB
 // (GitHub release asset), the tour's docs copy under 12 MB (BUDGET_MB). Writes a contact sheet of the web version, all of
 // it, to .videos/work/<film>/sheet.jpg: read it.
 import { execFileSync, spawnSync } from 'node:child_process';

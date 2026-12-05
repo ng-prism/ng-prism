@@ -1,4 +1,4 @@
-// Short interstitials between beats (1.5–3 s, no voice line), in the brand look. Each returns { html, sfx }
+// Short interstitials between beats (1.5–3 s of their own, plus their pans; no voice line), in the brand look. Each returns { html, sfx }
 // like a beat and takes `edges` (how the film enters and leaves it): a pan moves the scene on its `#<id>-all`, inside a
 // .persp. The card's own animation, its sounds and the times of its caption count from when it stands: after a pan in.
 // New patterns in the same style are welcome; these three come with the skill.

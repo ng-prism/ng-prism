@@ -41,7 +41,7 @@ sound the same, open on the same title and close on the same end card. Only this
 | -------------------- | ------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------- |
 | title                | `title`                                                                         | 5.6 s                 | `line` (table above) and the title's voice line |
 | one beat per feature | `app`, `code`, `tourCode`, or a hero scene: `scan`, `library`, `lens`, `states` | 6–11 s, a hero 8–13 s | everything                                      |
-| 1–2 interstitials    | `slash`, `split`, `kinetic`                                                     | 3–4.5 s               | text and objects; no voice line                 |
+| 1–2 interstitials    | `slash`, `split`, `kinetic`                                                     | 1.5–3 s + pans        | text and objects; no voice line                 |
 | end                  | `end`                                                                           | 5.5 s                 | `command` and its voice line (table above)      |
 | music, sound effects | `film.music`, automatic                                                         | the film              | the track and where it comes in                 |
 
@@ -283,8 +283,9 @@ tour_ first.
 13. **Show it before rendering:** `… hf.mjs preview --port 4432` opens HyperFrames' Studio on localhost, where the
     maintainer can scrub the film with sound. Fix what they find from step 6 on.
 14. **Render and deliver:** `node $S/deliver.mjs <film>` renders the 60 fps master (about 80 s for a minute on this
-    machine's GPU), checks its length against the film, measures loudness (−16 LUFS ±1, true peak ≤ −1.5 dBFS, else
-    a two-pass loudnorm in the encodes, aimed at −2.0 dBFS so that the AAC encode stays below −1.5), and writes the web
+    machine's GPU), checks its length against the film, measures loudness (−16 LUFS ±1, true peak ≤ −1.5 dBFS for what is
+    delivered). A master off level or above −2.0 dBFS true peak (`LOUD.TP − LOUD.HEADROOM`, the room the AAC encode
+    needs: it adds 0.1 to 0.3 dB) gets a two-pass loudnorm in the encodes, aimed at −2.0 dBFS. It writes the web
     version (30 fps, x264, CRF 22 for a release, 20 for the tour, first frame swapped for the title's lockup at 3.9 s,
     so a player without a poster shows the name), the YouTube version (2560×1440, 60 fps, CRF 18), the thumbnail
     (1280×720 from the lockup), the subtitles and the contact sheet `.videos/work/<film>/sheet.jpg` (6×8 tiles over the
@@ -328,10 +329,16 @@ to:
 - `pure` and `scene` are written into the page as source (`String(fn)`): named `function` declarations that use nothing
   but their arguments, `THREE`, `Math` and each other. `draw(t)` is a pure function of the scene's own time: no
   `Math.random` (hash an index), no `requestAnimationFrame`, no clock; HyperFrames seeks out of order.
-- It draws on a transparent canvas and paints no ground. A moving camera is `camera(t) → { cx, cy, z }`, one of `pure`,
-  `z` ≥ 1, in the scene's own time: the scene places its view by it and the film's ground follows it.
-- Entered by a pan (`spec.edges.in === 'pan'`) its subject is fully visible at τ = 0; the fade in from nothing is for a
-  cut, a handover and the first scene. A guard "must land before the scene ends" counts a pan out too.
+- It draws on a transparent canvas and paints no ground. A moving camera is `camera(t) → { cx, cy, z }`, one of `pure`
+  (the build refuses a `camera` that is not: the ground and the page would follow two), `z` ≥ 1, in the scene's own time:
+  the scene places its view by it and the film's ground follows it.
+- `data(spec, ctx)` asks `ctx.shot(ref)` only for the refs its `shots(spec)` named: only those are copied into the
+  project, and any other is refused with the scene and the ref.
+- Entered by a pan (`spec.edges.in === 'pan'`) its subject is fully visible at τ = 0, and so is one that starts in the
+  window (the `lens`) when a handover enters it: the app beat before it shows the same window, so the cut must not be
+  seen. The fade in from nothing is for a cut, for a handover into a pattern that does not start in the window, and for
+  the first scene. A guard "must land before the scene ends" counts a pan out too: `room(edges, dur)` in `space.mjs` is
+  what a scene has between standing and its pan out, which every pattern's guard uses.
 - One that ends in the window lands exactly on (240, 90, 1440×900, radius 12) with the look from `window.mjs`, so the
   handover is not seen.
 - Materials that ever fade are created `transparent: true`, and `draw` never flips a flag that changes the shader
@@ -387,7 +394,7 @@ Every film's sources are in `.videos/reference/<film>/`; the flat tour that the 
 | `narrate.mjs` gets 401 or `quota_exceeded`               | 401: the key is wrong or lacks the Text to Speech permission. `quota_exceeded`: the month's 10,000 free characters are spent; cached lines still work, new ones wait for the reset.                                                                                                                                                                                           |
 | `music.mjs` hangs or gets HTML                           | Openverse throttles anonymous clients; the script waits and retries. Try again a minute later.                                                                                                                                                                                                                                                                                |
 | A phone-sized lift breaks the desktop windows            | Lift the phone at its size (`viewport` `{ width: 390, height: 844 }`, `touch: true`), check it with `verify-lift.mjs … --size 390x844`, give it its own build and scope (`ngm`) and show it with `device: 'phone'`.                                                                                                                                                           |
-| The build stops on a scene's camera keys                 | `comes before key N-1 has held and left`: a key's `t` is earlier than the previous `t` + `hold`. `the camera's drift would start at … s, after the scene's own time ends`: the last key leaves after the scene. Fix the keys.                                                                                                                                                 |
+| The build stops on a scene's camera keys                 | `comes before key N-1 has held and left`: a key's `t` is earlier than the previous `t` + `hold`. `hold must be seconds, 0 or more`: a negative `hold` would start the move before its key. `the camera's drift would start at … s, after the scene's own time ends`: the last key leaves after the scene. Fix the keys.                                                       |
 | `is too short for its camera pan` (or `two camera pans`) | `dur` has to hold the pans (1.05 s each) and 0.4 s on top. Lengthen the scene to the seconds the message names, or set `from: 'cut'` on it or on the next scene.                                                                                                                                                                                                              |
 | "the first scene is not entered from anywhere"           | `from` on the first scene: leave it out.                                                                                                                                                                                                                                                                                                                                      |
 | "the title leaves by its flight into the mark"           | `from: 'pan'` on the scene after the title: drop `from` (it is cut in) or use `'cut'`.                                                                                                                                                                                                                                                                                        |
@@ -399,6 +406,7 @@ Every film's sources are in `.videos/reference/<film>/`; the flat tour that the 
 | "cell '…' is W x H but '…' is" (a `states` scene)        | The cells `<prefix>-<r><c>` must be one capture of one size. At most 5 variants (rows `r`) and 6 states (columns `c`); `headers` has one entry per state.                                                                                                                                                                                                                     |
 | "lengthen dur" from a hero scene                         | Its animation has to be done before the scene ends, and a pan in and a pan out take 1.05 s each of `dur`. Lengthen the scene (a `scan`: or shorten its typing, `t0` and `seconds`).                                                                                                                                                                                           |
 | "src has … lines" or "line … of src is … columns wide"   | The `scan` card shows 27 lines of 106 columns: quote an excerpt, or make the showcase shorter.                                                                                                                                                                                                                                                                                |
+| `deliver.mjs`: "… is off target"                         | An encode misses −16 ±1 LUFS or −1.5 dBFS true peak: the AAC encode added more than `LOUD.HEADROOM` (0.5 dB, in `scripts/deliver.mjs`) leaves. Raise it and encode again with `--skip-render --force`; if the LUFS are what is off, look at the master's level.                                                                                                               |
 | "port 4433 is in use"                                    | Another sketch (or anything) holds it: `lsof -i :4433`, stop it. `sketch.mjs` never takes another port.                                                                                                                                                                                                                                                                       |
 | `ENOENT … node_modules/three/build/three.module.js`      | three.js is a root devDependency (0.187.0) that this checkout lacks: `npm install` at the repo root.                                                                                                                                                                                                                                                                          |
 | "is shown by the phone scene" (`measure.mjs`)            | A state is laid out once. A state a `device: 'phone'` beat shows cannot be shown by another beat: lift it twice, the phone as a build of its own (`ngm`), the desktop copy under another name.                                                                                                                                                                                |
