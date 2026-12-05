@@ -36,6 +36,10 @@ This repo is an Nx monorepo on npm workspaces:
 - `packages/mcp/` is `@ng-prism/mcp`, a stdio MCP server that hands a
   library's catalog to coding agents in apps. It is no plugin (see
   Architecture).
+- `packages/prototype/` is `@ng-prism/prototype`, the designer's MCP App
+  server: in Claude Desktop, a designer describes a screen and sees a
+  prototype built from the components of an app and its libraries live in the
+  chat. It is no plugin either (see Architecture).
 - `test-workspace/` is a separate Angular workspace that consumes the local
   packages. Its `test-lib` is the demo styleguide and the scanner's real-world
   input (skill `prism-test-workspace`).
@@ -62,7 +66,11 @@ import:
   file changes. The opt-in `catalog` builder (target `prism-catalog`) runs the
   same scan without plugin hooks and writes `ng-prism/catalog.json` into the
   library's package, so a scanner change can change that published file;
-  `docs/api/catalog-format.md` says when its `formatVersion` goes up.
+  `docs/api/catalog-format.md` says when its `formatVersion` goes up. It also
+  checks `catalog.setup` against the names the scan finds exported and
+  `catalog.styles` and `catalog.tokens` against the built package, and reads
+  the tokens from it: `.scss` token files need `sass`, an optional peer of the
+  core.
 - **Runtime, in the browser:** `src/app/`, the styleguide app that renders the
   manifest (shell, sidebar, canvas, controls, panels, services). Components
   render in the same document, without an iframe.
@@ -77,15 +85,28 @@ states). `src/schematics/` holds `ng add` and the `ng update` migrations;
 
 The package entry points follow the same split: `@ng-prism/core` (decorator,
 plugin API, styleguide app), `/config` (`defineConfig`), `/plugin`,
-`/transformer`, `/schematics/utils` and `/catalog` (the catalog's types, no
-values). A plugin package maps its runtime half to the `browser` export
-condition (`index.browser.ts`), which keeps its Node-only build-time code out
-of the app bundle.
+`/transformer`, `/schematics/utils`, `/catalog` (the catalog's types, no
+values) and `/app-scan` (the experimental scan of a whole app, Node only, for
+the prototype server). A plugin package maps its runtime half to the
+`browser` export condition (`index.browser.ts`), which keeps its Node-only
+build-time code out of the app bundle.
 
 `@ng-prism/mcp` reads catalogs and uses the core only through `import type`, so
 an app runs it without ng-prism installed. Its template check in `src/check/`
 imports no Node built-ins (ESLint enforces that), so it can later run in a
 browser too.
+
+`@ng-prism/prototype` runs in the app it prototypes in, and takes TypeScript,
+`@angular/compiler-cli` and the Babel that compiler declares from the app's
+`node_modules`, never from a copy of its own (Angular 20 or later; the
+compiler, `@angular/core` and TypeScript are peers). `src/view/` is the MCP App (the view and its stage) and runs only in
+the browser: no Node built-ins, imports only from `./`, `../shared/` and
+`@modelcontextprotocol/ext-apps` (ESLint enforces that); `src/shared/` holds
+what the server and the view hand each other. `@ng-prism/core` is an optional
+peer: the app scan the server needs (`@ng-prism/core/app-scan`) is bundled into
+`dist/` by `scripts/bundle-dist.mjs`, since a real dependency would pull the
+core's own peers into an Angular 20 app, where npm can fail on them. The
+package and everything new in 22.10.0 are experimental until 23.0.0.
 
 **Consumer plugin.** The repo doubles as a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`) with one
 plugin, `ng-prism`, in `.agents/plugins/claude/`. Its skills `showcase`, `setup` and `write-plugin` teach agents in
