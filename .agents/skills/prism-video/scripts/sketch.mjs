@@ -15,7 +15,7 @@ import { sceneCtx } from './lib/beats.mjs';
 import { GLOWS, cloud, glowTransform } from './lib/ground.mjs';
 import { PATTERNS } from './lib/hero/index.mjs';
 import { heroSource, scriptJson } from './lib/hero/runtime.mjs';
-import { heroShots, missingShots, shotOf } from './lib/hero/shots.mjs';
+import { heroShots, missingShots, shotCtx } from './lib/hero/shots.mjs';
 import { FONTS, SYMBOL, esc, n2 } from './lib/look.mjs';
 import { LOGO, ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
 import { edges, standsAt } from './lib/space.mjs';
@@ -48,7 +48,7 @@ export function sketchScenes({ film, coords, only = [], liftDir = film.liftDir, 
         cap: spec.cap ?? '',
         own: n2(spec.dur - standsAt(spec.edges)),
         shots,
-        data: pattern.data(spec, { shot: (ref) => shotOf(spec.id, ref, liftDir) })
+        data: pattern.data(spec, shotCtx(spec.id, shots))
     }));
 }
 
@@ -119,8 +119,9 @@ async function run(cfg, deps) {
     let frame = -WARM;
     let last = null;
     const tick = (now) => {
-        // a throttled tab gives one late frame: not a jump of seconds
-        const dt = last === null ? 0 : Math.min((now - last) / 1000, 0.25);
+        // a throttled tab gives one late frame: not a jump of seconds. A frame stamped before the one it follows (the first
+        // callback's stamp can lie before the performance.now() of the direct call) stands still, it does not run time backwards
+        const dt = last === null ? 0 : Math.max(0, Math.min((now - last) / 1000, 0.25));
         last = now;
         if (bench) {
             for (const c of live) {
@@ -292,6 +293,8 @@ export function serve(dir, port = PORT) {
         } catch {
             return send(400, 'bad request');
         }
+        // a NUL is no part of a file name, and readFile throws on it in this handler, which would end the process
+        if (path.includes('\0')) return send(400, 'bad request');
         const file = resolve(root, `.${path.endsWith('/') ? `${path}index.html` : path}`);
         if (file !== root && !file.startsWith(root + sep)) return send(403, 'forbidden');
         readFile(file, (err, body) => (err ? send(404, 'not found') : send(200, body, TYPES[extname(file)] ?? 'application/octet-stream')));

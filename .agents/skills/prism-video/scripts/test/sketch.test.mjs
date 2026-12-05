@@ -151,6 +151,20 @@ test("a missing shot stops the sketch with the build's message", () => {
     assert.throws(() => scenesOf(SHOTS, [], { dummy }), /^Error: scene 'hero': no shot 'video\/dot' \(lift it with a "shot" step\)$/);
 });
 
+test('a pattern\u2019s data may only ask for the shots it named, as in the build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'sketch-'));
+    mkdirSync(join(dir, 'lift/video'), { recursive: true });
+    for (const name of ['dot', 'ring']) writeFileSync(join(dir, `lift/video/shot-${name}.png`), 'PNG');
+    const liftDir = (build) => join(dir, 'lift', build);
+    const asking = (ref) => ({ ...dummy, data: (spec, ctx) => ({ ...dummy.data(spec, ctx), asked: ctx.shot(ref).url }) });
+    // `ring` is lifted, but the scene's pattern did not name it: the sketch folder would not have it, as the project would not
+    assert.throws(
+        () => sketchScenes({ film: hero(['video/dot']), liftDir, patterns: { dummy: asking('video/ring') } }),
+        /^Error: scene 'hero': .*shot 'video\/ring'.*did not name.*names 'video\/dot'/
+    );
+    assert.equal(sketchScenes({ film: hero(['video/dot']), liftDir, patterns: { dummy: asking('video/dot') } })[0].data.asked, 'assets/hero/hero/dot.png');
+});
+
 test('the clock plays each card over its own time and loops it', async () => {
     const page = browser(sketchPage(film, scenesOf()));
     await page.settled();
@@ -198,6 +212,23 @@ test('a throttled tab does not jump a card ahead: a frame is at most 0.25 s of t
     await page.settled();
     page.step(60000);
     near(page.el('one-gl').drawn.at(-1), 0.25);
+});
+
+test('a frame that arrives stamped before the first one does not run a card backwards', async () => {
+    // requestAnimationFrame stamps a frame with its start, which can lie before the performance.now() that the first draw was
+    // taken at: the card stands still for that frame, it never draws a time below 0. (The two first draws cost 6 ms of the fake
+    // clock, so a step of -10 ms is a frame stamped 4 ms before the first.)
+    const page = browser(sketchPage(film, scenesOf()));
+    await page.settled();
+    page.step(-10);
+    page.step(250);
+    for (const id of ['one-gl', 'two-gl'])
+        assert.ok(
+            page.el(id).drawn.every((t) => t >= 0),
+            `${id}: ${page.el(id).drawn}`
+        );
+    assert.deepEqual(page.el('one-gl').drawn.slice(0, 2), [0, 0]);
+    assert.equal(page.el('one-time').textContent, '0.25 / 4.00 s');
 });
 
 test('the ground lies under each card with a camera at rest, on the same clock', async () => {
@@ -315,6 +346,9 @@ test('the server hands out the folder, nothing outside it, and refuses a port th
         assert.match((await fetch(`${url}assets/three.module.js`)).headers.get('content-type'), /text\/javascript/);
         assert.equal((await fetch(`${url}nothing.png`)).status, 404);
         assert.equal((await fetch(`${url}..%2fsecret.txt`)).status, 403);
+        // a NUL in the path is no file name: it is a bad request, and the server stays up (readFile throws on it, in the handler)
+        for (const bad of ['%00', 'assets/%00.js', 'index.html%00.png']) assert.equal((await fetch(`${url}${bad}`)).status, 400, bad);
+        assert.equal(await (await fetch(url)).text(), '<p>page</p>');
         const port = server.address().port;
         await assert.rejects(serve(join(dir, 'site'), port), new RegExp(`port ${port} is in use`));
         assert.equal(server.address().address, '127.0.0.1');

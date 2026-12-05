@@ -26,12 +26,13 @@
 // The ground is the film's: the window and the slab are drawn on the transparent canvas with no fill of their own. The camera
 // (`camera`) is both the picture's own framing (the stage is drawn through it, window and slab in the same view) and the one the
 // build hands the film's ground, so the clouds follow it. A lens that a pan brings in (`edges.in === 'pan'`) has its window from
-// the first frame, where one that is cut or handed in fades it in from nothing as the draft does.
+// the first frame, and so does one that a handover enters (the app beat before it shows the same window); one that is cut in, or
+// the first scene, fades it in from nothing as the draft does.
 //
 // The pill is painted on a 2D canvas (the film's fonts) and mapped onto the stage by the same shader, so one draw makes a frame.
 /* global document, Path2D -- the scene paints the pill on a canvas of the page */
 import { n2 } from '../look.mjs';
-import { PAN, standsAt } from '../space.mjs';
+import { room, standsAt } from '../space.mjs';
 import { pngSize } from './shots.mjs';
 import { BOX, CSS_SHADOW, H, LANDED, W, clamp01, lerp, p2InOut, seg } from './window.mjs';
 
@@ -255,9 +256,9 @@ function slabOn(t, consts) {
     return seg(t, consts.ENTER.at, consts.ON);
 }
 
-/** The window's opacity: out of nothing in FADE seconds, or there from the first frame when a pan carries it in. */
+/** The window's opacity: out of nothing in FADE seconds, or there from the first frame when a pan or a handover enters it. */
 function opacityAt(t, data, consts) {
-    return data.panned ? 1 : seg(t, 0, consts.FADE);
+    return data.seen ? 1 : seg(t, 0, consts.FADE);
 }
 
 /**
@@ -613,8 +614,8 @@ function sceneData(spec, ctx) {
     const leave = cents(leaveAt(sims.length, consts));
     // the slab has to be gone before the scene ends (it hands over to the next scene in the window's own picture); a pan out takes the last PAN.dur
     const gone = cents(leave + consts.LEAVE.dur);
-    const room = own - (spec.edges?.out === 'pan' ? PAN.dur : 0);
-    if (room + 1e-6 < gone) refuse(`the lens has left ${n2(gone)} s after the scene stands, but it has ${n2(room)} s of its own: lengthen dur`);
+    const left = room(spec.edges, dur);
+    if (left + 1e-6 < gone) refuse(`the lens has left ${n2(gone)} s after the scene stands, but it has ${n2(left)} s of its own: lengthen dur`);
 
     const data = {
         base: ctx.shot(base).url,
@@ -623,7 +624,8 @@ function sceneData(spec, ctx) {
         own,
         switches,
         leave,
-        panned: spec.edges?.in === 'pan'
+        // a pan brings the window in, a handover is the app beat's own window carried on: either way it is in the picture at τ = 0
+        seen: spec.edges?.in === 'pan' || spec.edges?.in === 'handover'
     };
     // the slab and the pill rest in the picture, through the camera's keys: a camera that puts them out of the canvas is a mistake
     const arrive = cents(consts.ENTER.at + consts.ENTER.dur);

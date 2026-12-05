@@ -60,6 +60,7 @@ const CAM = [
 ];
 const SPEC = { id: 'lens', kind: 'lens', dur: 9, base: 'video/lens-base', sims: [DEUT, FORCED], cam: CAM, cap: 'As others see it. **Side by side.**' };
 const PAN_IN = { in: 'pan', out: 'none' };
+const HANDOVER_IN = { in: 'handover', out: 'none' };
 const data = lens.data(SPEC, ctx);
 const refuse = (spec, re) => assert.throws(() => lens.data({ ...SPEC, ...spec }, ctx), re);
 
@@ -88,8 +89,9 @@ test('the scene’s data holds the pictures’ urls, the labels, the camera’s 
     assert.equal(data.own, 9);
     assert.deepEqual(data.switches, [4.5]);
     near(data.leave, 7.5);
-    assert.equal(data.panned, false);
-    assert.equal(lens.data({ ...SPEC, dur: 10, edges: PAN_IN }, ctx).panned, true);
+    assert.equal(data.seen, false);
+    assert.equal(lens.data({ ...SPEC, dur: 10, edges: PAN_IN }, ctx).seen, true);
+    assert.equal(lens.data({ ...SPEC, dur: 10, edges: HANDOVER_IN }, ctx).seen, true);
     // a pan in takes PAN.dur of the scene before its own time starts
     near(lens.data({ ...SPEC, dur: 10, edges: PAN_IN }, ctx).own, 10 - PAN.dur);
     // it is plain JSON, which the page carries
@@ -354,11 +356,12 @@ test('the camera is the app beat’s key arithmetic: pinned equal to the ground�
 
 // ---------- the way in, the sound, the film
 
-test('entered by a pan, the window and its first picture are there from the first frame; otherwise it fades in', async () => {
+test('entered by a pan or a handover, the window and its first picture are there from the first frame; otherwise it fades in', async () => {
     const opacity = pure('opacityAt');
-    const panned = lens.data({ ...SPEC, dur: 10, edges: PAN_IN }, ctx);
-    for (const t of [0, 0.02, 0.15, 1, 5]) assert.equal(opacity(t, panned, C), 1, `a pan brings it in, at ${t}`);
-    for (const edges of [undefined, { in: 'none', out: 'none' }, { in: 'cut', out: 'pan' }, { in: 'handover', out: 'none' }]) {
+    // a handover is an invisible cut from an app beat on the same window: the lens starts in the window, so it is there at τ = 0 too
+    const seen = [PAN_IN, HANDOVER_IN, { in: 'handover', out: 'pan' }].map((edges) => lens.data({ ...SPEC, dur: 10, edges }, ctx));
+    for (const here of seen) for (const t of [0, 0.02, 0.15, 1, 5]) assert.equal(opacity(t, here, C), 1, `${JSON.stringify(here.seen)} at ${t}`);
+    for (const edges of [undefined, { in: 'none', out: 'none' }, { in: 'cut', out: 'pan' }]) {
         const plain = lens.data({ ...SPEC, dur: 10, edges }, ctx);
         // the draft: from nothing, in 0.3 s
         assert.equal(opacity(0, plain, C), 0, JSON.stringify(edges));
@@ -372,9 +375,11 @@ test('entered by a pan, the window and its first picture are there from the firs
     assert.equal(cut.uniforms().uFade.value, 0);
     cut.scene.draw(0.15);
     near(cut.uniforms().uFade.value, 0.5);
-    const pan = await stand(panned);
-    pan.scene.draw(0);
-    assert.equal(pan.uniforms().uFade.value, 1);
+    for (const edges of [PAN_IN, HANDOVER_IN]) {
+        const entered = await stand(lens.data({ ...SPEC, dur: 10, edges }, ctx));
+        entered.scene.draw(0);
+        assert.equal(entered.uniforms().uFade.value, 1, edges.in);
+    }
 });
 
 test('a lens sounds one soft whoosh-short for each switch', () => {

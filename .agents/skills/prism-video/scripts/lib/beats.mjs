@@ -58,6 +58,11 @@ export const CAM_TILT = 0.003;
 // script is written in and a duration is the difference of two boundaries, so tweens that follow one another meet exactly: none
 // overlaps another (HyperFrames' lint reads that as a mistake) and the tilt starts and ends where the camera does.
 function stretches(id, cam, own) {
+    // a hold below 0 would start the move before its key, over the move that reaches the key (or before 0)
+    cam.forEach(({ hold }, i) => {
+        if (hold !== undefined && !(Number.isFinite(hold) && hold >= 0))
+            throw new Error(`scene '${id}': camera key ${i}: hold must be seconds, 0 or more (got ${String(hold)})`);
+    });
     const moves = [];
     for (let i = 1; i < cam.length; i++) {
         const [a, b] = [cam[i - 1], cam[i]];

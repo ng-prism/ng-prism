@@ -6,7 +6,7 @@ import { createContext, runInContext } from 'node:vm';
 import { test } from 'node:test';
 import { PATTERNS } from '../lib/hero/index.mjs';
 import { heroComposition, heroModule, heroSource, localTime, scriptJson, start } from '../lib/hero/runtime.mjs';
-import { heroShots, missingShots, parseScale, parseShot, pngSize, shotFile } from '../lib/hero/shots.mjs';
+import { heroShots, missingShots, parseScale, parseShot, pngSize, shotCtx, shotFile } from '../lib/hero/shots.mjs';
 import { PAN } from '../lib/space.mjs';
 import { dummy } from './fixtures/dummy-pattern.mjs';
 
@@ -130,6 +130,21 @@ test('a pattern may only hand over functions the page can name', () => {
     assert.throws(() => heroSource({ ...dummy, pure: [start] }), /'start' is taken by the runtime/);
     assert.throws(() => heroSource({ ...dummy, pure: [dummy.pure[0], dummy.pure[0]] }), /'squareAt' is listed twice/);
     assert.throws(() => heroSource({ ...dummy, scene: 'scene' }), /scene must be a function/);
+});
+
+test('a pattern\u2019s camera is one of its pure functions: the ground and the page follow the same one', () => {
+    // a camera the page does not have is a camera the ground follows alone
+    function elsewhere(t) {
+        return { cx: 960, cy: 540, z: 1 + t };
+    }
+    assert.throws(() => heroSource({ ...dummy, camera: elsewhere }), /pattern 'dummy': camera 'elsewhere' is not one of its pure functions.*page/);
+    // a copy of the pure one under the same name is another function
+    const copy = { [dummy.camera.name]: (...a) => dummy.camera(...a) }[dummy.camera.name];
+    assert.throws(() => heroSource({ ...dummy, camera: copy }), /camera 'dummyCamera' is not one of its pure functions/);
+    // the pure one, and no camera at all, are fine; so is every pattern of the registry
+    assert.doesNotThrow(() => heroSource(dummy));
+    assert.doesNotThrow(() => heroSource({ ...dummy, camera: undefined }));
+    for (const pattern of Object.values(PATTERNS)) assert.doesNotThrow(() => heroSource(pattern), pattern.name);
 });
 
 test('the page is the film pattern at its own time, shifted by the pan in', () => {
@@ -328,6 +343,22 @@ test('a shot is lifted to shot-<name>.png and shows up in the project under the 
     ]);
     // a shot used twice is one file
     assert.equal(heroShots(dummy, { ...SPEC, shots: ['video/dot', 'video/dot'] }, liftDir).length, 1);
+});
+
+test('a pattern is handed the shots it named, and a shot it did not name is refused with the scene and the ref', () => {
+    const named = heroShots(dummy, { ...SPEC, shots: ['video/dot', 'test/menu-open'] }, liftDir);
+    const { shot } = shotCtx('hero', named);
+    assert.equal(shot('video/dot'), named[0]);
+    assert.deepEqual(shot('test/menu-open'), {
+        ref: 'test/menu-open',
+        build: 'test',
+        name: 'menu-open',
+        file: '/lift/test/shot-menu-open.png',
+        url: 'assets/hero/hero/menu-open.png'
+    });
+    assert.throws(() => shot('video/ring'), /^Error: scene 'hero': .*shot 'video\/ring'.*did not name.*names 'video\/dot', 'test\/menu-open'/);
+    // a pattern that names none is told so
+    assert.throws(() => shotCtx('hero', []).shot('video/dot'), /scene 'hero': .*shot 'video\/dot'.*names no shot/);
 });
 
 test('a shot is named build/name, and two builds cannot lend the same name', () => {

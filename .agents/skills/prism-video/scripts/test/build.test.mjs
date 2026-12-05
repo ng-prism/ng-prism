@@ -12,8 +12,15 @@ import { dummy } from './fixtures/dummy-pattern.mjs';
 
 const word = { w: 860, h: 235, xs: [0, 118, 236, 300, 420, 500, 560, 660] };
 
+// the dummy pattern as the hero asks for it: with sounds of its own, or asking its `data` for a shot that its `shots` did not name
+const pattern = (hero) => ({
+    ...dummy,
+    ...(hero?.sounds ? { sfx: () => hero.sounds } : {}),
+    ...(hero?.stray ? { data: (spec, ctx) => ({ ...dummy.data(spec, ctx), stray: ctx.shot(hero.stray).url }) } : {})
+});
+
 // hero: a scene of the dummy pattern between the beat and the end card, { shots: refs it needs, lifted: false leaves them out of
-// the lift dir, moves: its camera pushes in }
+// the lift dir, moves: its camera pushes in, sounds: its sfx, stray: a shot its data asks for without naming it }
 function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}', cssName = 'ui-video.css', endVo = false, hero = null } = {}) {
     const dir = mkdtempSync(join(tmpdir(), 'build-'));
     mkdirSync(join(dir, 'lift/video'), { recursive: true });
@@ -51,7 +58,7 @@ function fixture({ music = null, css = '.ngv .x{color:red;transition:color .2s}'
         liftDir: (b) => join(dir, 'lift', b),
         voiceDir: join(dir, 'voice'),
         musicDir: join(dir, 'music'),
-        patterns: { dummy: hero?.sounds ? { ...dummy, sfx: () => hero.sounds } : dummy }
+        patterns: { dummy: pattern(hero) }
     }).files;
     return { dir, out, files, index: readFileSync(join(out, 'index.html'), 'utf8') };
 }
@@ -208,6 +215,12 @@ test('a missing shot stops the build, naming the scene and the shot', () => {
     assert.throws(() => fixture({ hero: { shots: ['video/dot'], lifted: false } }), /scene 'hero': no shot 'video\/dot' \(lift it with a "shot" step\)/);
     // every missing shot is named, not only the first
     assert.throws(() => fixture({ hero: { shots: ['video/dot', 'video/ring'], lifted: false } }), /no shot 'video\/dot'[^]*no shot 'video\/ring'/);
+});
+
+test('a hero\u2019s data may only ask for the shots its pattern named: the build copies no others, the page would 404', () => {
+    assert.throws(() => fixture({ hero: { shots: ['video/dot'], stray: 'video/ring' } }), /scene 'hero': .*shot 'video\/ring'.*did not name.*names 'video\/dot'/);
+    // a named one is the same ref and the same file as ever
+    assert.doesNotThrow(() => fixture({ hero: { shots: ['video/dot'], stray: 'video/dot' } }));
 });
 
 test('two builds cannot lend a hero the same shot name', () => {

@@ -21,7 +21,7 @@
 // and where the scene starts, so neither the ground at a cut in nor the app beat after the handover jumps.
 /* global document -- the scene paints the editor card on a canvas of the page */
 import { typing } from '../beats.mjs';
-import { standsAt } from '../space.mjs';
+import { room } from '../space.mjs';
 import { BOX, CSS_SHADOW, H, LANDED, PLAIN_VERT, W, clamp01, lerp, p2InOut, p3InOut, seg } from './window.mjs';
 
 const FOV = 30;
@@ -501,7 +501,7 @@ function sceneData(spec, ctx) {
     }
     // it hands over to the app beat in the picture it lands in: the card has to be down before the scene ends
     const lands = LAND.at + LAND.dur + shift;
-    const own = spec.dur - standsAt(spec.edges);
+    const own = room(spec.edges, spec.dur);
     const n2 = (n) => Math.round(n * 100) / 100;
     if (own + 1e-6 < lands) refuse(`the card lands ${n2(lands)} s after the scene stands, but it has ${n2(own)} s of its own: lengthen dur`);
     return { file, src, typed, window: url, type, shift, block: blockOf(src), panned: spec.edges?.in === 'pan' };

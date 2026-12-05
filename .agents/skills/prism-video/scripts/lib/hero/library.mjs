@@ -33,7 +33,7 @@
 // 456x285 thumbnail inset 12 px, and the label strip under it), which one texture carries.
 /* global document -- the scene paints its textures on canvases of the page */
 import { SPECTRUM, n2 } from '../look.mjs';
-import { PAN, standsAt } from '../space.mjs';
+import { room } from '../space.mjs';
 import { BOX, CSS_SHADOW, H, LANDED, PLAIN_VERT, W, clamp01, leanOf, lerp, p2InOut, p3InOut, seg } from './window.mjs';
 
 const FOV = 32;
@@ -702,7 +702,7 @@ function sceneData(spec, ctx) {
     // the window has to be down before the scene ends: it hands over to the app beat in the picture it lands in. A pan in takes
     // the first seconds of the scene's time, a pan out the last
     const lands = OPEN.at + OPEN.dur;
-    const own = spec.dur - standsAt(spec.edges) - (spec.edges?.out === 'pan' ? PAN.dur : 0);
+    const own = room(spec.edges, spec.dur);
     if (own + 1e-6 < lands) refuse(`the window lands ${n2(lands)} s after the scene stands, but it has ${n2(own)} s of its own: lengthen dur`);
     const { cols, rows } = gridOf(n);
     const hero = layout(n, consts)[dive];

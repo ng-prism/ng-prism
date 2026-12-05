@@ -291,6 +291,25 @@ test('keys that cannot be laid out without overlap are refused', () => {
     assert.throws(() => beat({ in: 'none', out: 'none' }, { cam: [{ t: 0, ...AT(7), drift: [0, 0, 0.004] }] }), /scene 'a': .*drift/);
 });
 
+test('a hold below 0 is refused: the move would start before its key, over the move that reaches it', () => {
+    const cam = (...keys) => ({ cam: keys });
+    const to = { t: 2, cx: 700, cy: 400, z: 1.5 };
+    const edges = { in: 'none', out: 'none' };
+    // on the first key the move would start before 0; on a later one it would start inside the move before it (that one ends at 2 s)
+    assert.throws(() => beat(edges, cam({ t: 0, ...AT(-0.5) }, to)), /scene 'a': camera key 0: hold must be seconds, 0 or more \(got -0\.5\)/);
+    assert.throws(
+        () => beat(edges, cam({ t: 0, ...AT(0) }, { ...to, hold: -1 }, { t: 4, cx: 960, cy: 540, z: 1 })),
+        /scene 'a': camera key 1: hold must be seconds, 0 or more \(got -1\)/
+    );
+    // the last key's drift starts after its hold: before its t with a negative one
+    assert.throws(() => beat(edges, cam({ t: 1, ...AT(-0.2), drift: [0, 0, 0.004] })), /scene 'a': camera key 0: hold must be seconds, 0 or more/);
+    // what is not a number of seconds is no hold either
+    for (const hold of [Number.NaN, '1', null]) assert.throws(() => beat(edges, cam({ t: 0, ...AT(hold) }, to)), /camera key 0: hold must be seconds/, String(hold));
+    // 0, and no hold, are fine
+    assert.doesNotThrow(() => beat(edges, cam({ t: 0, ...AT(0) }, to)));
+    assert.doesNotThrow(() => beat(edges, cam({ t: 0, ...AT(undefined) }, to)));
+});
+
 // ---------- a beat on a phone
 const onPhone = (more) => beat({ in: 'none', out: 'none' }, { wins: [['phone/ph-btn']], device: 'phone', ...more });
 // a scene's timeline script, which is what the camera, the cursor and the pans are made of

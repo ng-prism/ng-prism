@@ -66,6 +66,25 @@ export function heroShots(pattern, spec, liftDir) {
     return [...byUrl.values()];
 }
 
+/**
+ * What a pattern's `data` is handed as its `ctx`: `shot(ref)` gives a shot of scene `id` that the pattern's `shots(spec)` named
+ * (`declared`, `heroShots`'s), the file and the url it has in the project. The build and the sketch copy only the named ones,
+ * so a ref the pattern did not name would be a picture the page asks for and does not have: it is refused here, with the scene
+ * and the ref, instead of being a 404 at render.
+ */
+export function shotCtx(id, declared) {
+    return {
+        shot: (ref) => {
+            const shot = declared.find((s) => s.ref === ref);
+            if (!shot)
+                throw new Error(
+                    `scene '${id}': its data asked for shot '${ref}', which its pattern's shots(spec) did not name (it ${declared.length ? `names ${declared.map((s) => `'${s.ref}'`).join(', ')}` : 'names no shot'}): only the named ones are copied into the project, so add it to shots(spec)`
+                );
+            return shot;
+        }
+    };
+}
+
 /** The shots of scene `id` that are not in their lift dir, as the messages that name them. */
 export const missingShots = (id, shots, exists = existsSync) =>
     shots.filter((s) => !exists(s.file)).map((s) => `scene '${id}': no shot '${s.ref}' (lift it with a "shot" step)`);

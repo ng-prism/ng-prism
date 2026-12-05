@@ -45,6 +45,11 @@ export const STILL = Object.freeze({ in: 'none', out: 'none' });
 // camera, the voice line) is counted from there.
 export const standsAt = (edges = STILL) => (edges.in === 'pan' ? PAN.dur : 0);
 
+// Seconds a scene of `dur` has between standing and its pan out starting: what is left of it once the pan in has landed and
+// before the camera leaves. What a scene has to have done by then (a hero's landing, its slab gone, its matrix unfolded) must fit
+// in it: the guard of every pattern that lands in the window.
+export const room = (edges = STILL, dur) => dur - standsAt(edges) - (edges.out === 'pan' ? PAN.dur : 0);
+
 // A pan is tweened as STEPS straight segments between samples of panPose: the same samples for both scenes, so the
 // leaving and the arriving one stay exactly PAN.gap apart on every segment.
 const STEPS = 12;

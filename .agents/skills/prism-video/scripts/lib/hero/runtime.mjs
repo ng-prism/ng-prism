@@ -26,7 +26,8 @@ import { caption, composition } from '../timeline.mjs';
  * true`, clear alpha 0), because the film's ground shows through: a hero paints no ground of its own.
  *
  * A pattern whose camera moves has `camera`: the same function in the page (the scene places its view by it) and in the build,
- * which hands it to the film's ground so the clouds follow. `t` is the scene's own time, in seconds after it stands; the
+ * which hands it to the film's ground so the clouds follow. It is one of `pure` (`heroSource` refuses a camera that is not, as the
+ * page and the ground would follow two). `t` is the scene's own time, in seconds after it stands; the
  * result is the stage's centre in px, and its zoom. Keep z >= 1: below 1 the clouds' wrap seam shows as a sliver.
  *
  * Besides its shots a pattern may use what every project of a film has: the film's fonts (look.mjs `FONTS`, which the page declares:
@@ -106,6 +107,11 @@ export function heroSource(pattern) {
         seen.add(fn.name);
         return source;
     });
+    // the build hands the ground `pattern.camera`, the page places its view by the `camera` among `pure`: they have to be one function
+    if (pattern.camera && !pattern.pure.includes(pattern.camera))
+        throw new Error(
+            `pattern '${pattern.name}': camera '${pattern.camera.name}' is not one of its pure functions, so the page would follow another camera than the film's ground: list it in pure`
+        );
     return [`const CONSTS = ${scriptJson(pattern.consts)};`, ...pure, `const SCENE = ${declared(pattern, pattern.scene, 'scene')};`].join('\n');
 }
 

@@ -18,7 +18,7 @@ import { TITLE_CUES, end, title } from './lib/cards.mjs';
 import { cameraPath, groundComposition } from './lib/ground.mjs';
 import { PATTERNS } from './lib/hero/index.mjs';
 import { heroComposition } from './lib/hero/runtime.mjs';
-import { heroShots, missingShots, shotOf } from './lib/hero/shots.mjs';
+import { heroShots, missingShots, shotCtx } from './lib/hero/shots.mjs';
 import { FONTS, SYMBOL, n2 } from './lib/look.mjs';
 import { LEVELS, duck, layout } from './lib/mix.mjs';
 import { LOGO, ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
@@ -77,7 +77,12 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
     const heroes = scenes.filter((spec) => patterns[spec.kind]).map((spec) => ({ id: spec.id, shots: heroShots(patterns[spec.kind], spec, liftDir) }));
     const noShots = heroes.flatMap((h) => missingShots(h.id, h.shots));
     if (noShots.length) throw new Error(noShots.join('\n'));
-    const c = { film, words, ctx: { state: (ref, wid) => loadState(lifted, ref, wid) }, hero: (spec) => ({ shot: (ref) => shotOf(spec.id, ref, liftDir) }) };
+    const c = {
+        film,
+        words,
+        ctx: { state: (ref, wid) => loadState(lifted, ref, wid) },
+        hero: (spec) => shotCtx(spec.id, heroes.find((h) => h.id === spec.id).shots)
+    };
     for (const d of ['compositions', 'assets']) rmSync(join(out, d), { recursive: true, force: true });
     const heroDirs = heroes.filter((h) => h.shots.length).map((h) => `assets/hero/${h.id}`);
     for (const d of ['compositions', 'assets/fonts', 'assets/img', 'assets/voice', 'assets/sfx', ...(film.music ? ['assets/music'] : []), ...heroDirs])

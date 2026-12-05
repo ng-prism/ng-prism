@@ -102,6 +102,12 @@ test('a spec that cannot be drawn is refused with the scene named', () => {
     // a pan in takes 1.05 s of the scene's time before it stands
     assert.throws(() => scan.data({ ...SPEC, dur: 4.9 + PAN.dur - 0.01, edges: { in: 'pan', out: 'none' } }, ctx), /lands 4\.9 s/);
     assert.doesNotThrow(() => scan.data({ ...SPEC, dur: 4.9 + PAN.dur, edges: { in: 'pan', out: 'none' } }, ctx));
+    // and a pan out takes the last seconds: the card is not down when the camera has already left it
+    assert.throws(() => scan.data({ ...SPEC, dur: 4.9 + PAN.dur - 0.01, edges: { in: 'cut', out: 'pan' } }, ctx), /lands 4\.9 s.*4\.89 s of its own/);
+    assert.doesNotThrow(() => scan.data({ ...SPEC, dur: 4.9 + PAN.dur, edges: { in: 'cut', out: 'pan' } }, ctx));
+    assert.throws(() => scan.data({ ...SPEC, dur: 4.9 + PAN.dur, edges: { in: 'pan', out: 'pan' } }, ctx), /lands 4\.9 s.*3\.85 s of its own/);
+    assert.throws(() => scan.data({ ...SPEC, dur: 5.95, edges: { in: 'pan', out: 'pan' } }, ctx), /scene 'scan': .*of its own/);
+    assert.doesNotThrow(() => scan.data({ ...SPEC, dur: 4.9 + 2 * PAN.dur, edges: { in: 'pan', out: 'pan' } }, ctx));
 });
 
 // ---------- landing, sweep, camera, typing: the pure parts

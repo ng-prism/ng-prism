@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PAN, edges, ease, panPose, standsAt, travel } from '../lib/space.mjs';
+import { PAN, STILL, edges, ease, panPose, room, standsAt, travel } from '../lib/space.mjs';
 
 const near = (actual, expected, eps = 1e-6) => assert.ok(Math.abs(actual - expected) < eps, `${actual} is not within ${eps} of ${expected}`);
 
@@ -150,4 +150,17 @@ test('a scene stands when its pan in has landed', () => {
     assert.equal(standsAt({ in: 'pan', out: 'pan' }), PAN.dur);
     for (const way of ['handover', 'cut', 'none']) assert.equal(standsAt({ in: way, out: 'pan' }), 0, way);
     assert.equal(standsAt(undefined), 0);
+});
+
+test('the room a scene has is what lies between its pan in having landed and its pan out starting', () => {
+    // no pans: all of it
+    assert.equal(room(STILL, 9), 9);
+    assert.equal(room(undefined, 9), 9);
+    for (const way of ['handover', 'cut']) assert.equal(room({ in: way, out: way }, 9), 9, way);
+    // a pan in takes the first seconds, a pan out the last ones, both take both
+    near(room({ in: 'pan', out: 'none' }, 9), 9 - PAN.dur);
+    near(room({ in: 'cut', out: 'pan' }, 9), 9 - PAN.dur);
+    near(room({ in: 'pan', out: 'pan' }, 9), 9 - 2 * PAN.dur);
+    // a scene shorter than its pans has no room, which a negative number says
+    assert.ok(room({ in: 'pan', out: 'pan' }, 2) < 0);
 });

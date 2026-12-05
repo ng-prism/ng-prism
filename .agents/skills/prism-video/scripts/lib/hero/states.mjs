@@ -34,7 +34,7 @@
 // `filter` (Chromium has it; the scene says so when a page lacks it).
 /* global document -- the scene paints its textures on canvases of the page */
 import { SPECTRUM, SYMBOL, n2 } from '../look.mjs';
-import { PAN, standsAt } from '../space.mjs';
+import { room } from '../space.mjs';
 import { pngSize } from './shots.mjs';
 import { clamp01, leanOf, lerp, p3InOut, seg } from './window.mjs';
 
@@ -713,9 +713,8 @@ function sceneData(spec, ctx) {
 
     // the matrix has to be complete before the scene ends: a pan in takes the first seconds of the scene's time, a pan out the last
     const done = n2(doneAt(rows, cols, consts));
-    const own = n2(dur - standsAt(spec.edges));
-    const room = own - (spec.edges?.out === 'pan' ? PAN.dur : 0);
-    if (room + 1e-6 < done) refuse(`the matrix has unfolded ${done} s after the scene stands, but it has ${n2(room)} s of its own: lengthen dur`);
+    const own = room(spec.edges, dur);
+    if (own + 1e-6 < done) refuse(`the matrix has unfolded ${done} s after the scene stands, but it has ${n2(own)} s of its own: lengthen dur`);
 
     return {
         rows,
