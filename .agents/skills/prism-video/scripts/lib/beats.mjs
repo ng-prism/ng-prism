@@ -1,7 +1,9 @@
 // The beats between title and end card. Each takes its scene's spec and a context (`ctx.state(ref, wid)` returns a
 // lifted state's HTML for window `wid`) and returns { html, sfx }: the composition, and its sounds as
-// [file, at, volume, duration?] with `at` in scene time.
-import { CURSOR, GRAD, capHtml, esc, n2 } from './look.mjs';
+// [file, at, volume, duration?] with `at` in scene time (from the scene's start). A spec's own times (`t`, `cam`, `clicks`,
+// ...) are counted from when the scene stands, after a pan in has landed (see `stage`).
+import { BASE_PHONE, CURSOR, GRAD, PHONE_CSS, capHtml, esc, n2, phoneHtml } from './look.mjs';
+import { STILL, standsAt, travel } from './space.mjs';
 import { TL, caption, composition } from './timeline.mjs';
 
 // JetBrains Mono advances 0.6 em per character.
@@ -22,46 +24,98 @@ export const sceneCtx = (coords) => ({
     mid
 });
 
-export const sounds = () => {
+// t0: seconds after its start that a scene's own time begins; `abs` adds a sound counted from the scene's start
+export const sounds = (t0 = 0) => {
     const list = [];
-    return { list, add: (file, at, vol, dur) => list.push(dur === undefined ? [file, n2(at), vol] : [file, n2(at), vol, n2(dur)]) };
+    const adder = (shift) => (file, at, vol, dur) => list.push(dur === undefined ? [file, n2(at + shift), vol] : [file, n2(at + shift), vol, n2(dur)]);
+    return { list, add: adder(t0), abs: { add: adder(0) } };
 };
 
-// ---------- camera: each key holds, then moves to the next; a drift keeps it alive after the last one
-const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), scale: n2(k.z * 10000) / 10000 });
-
-function camera(tl, id, cam, dur) {
-    tl.raw(`gsap.set('#${id}-cam', { transformOrigin: '0 0' });`);
-    tl.ft(`#${id}-cam`, CAM(cam[0]), { ...CAM(cam[0]), duration: 0.01 }, 0);
-    tl.set(`#${id}-curz`, { scale: n2(1 / cam[0].z) }, 0);
-    for (let i = 1; i < cam.length; i++) {
-        const a = cam[i - 1],
-            b = cam[i],
-            s = a.t + (a.hold || 0);
-        tl.ft(`#${id}-cam`, CAM(a), { ...CAM(b), duration: n2(b.t - s), ease: 'power3.inOut', immediateRender: false }, s);
-        tl.ft(`#${id}-curz`, { scale: n2(1 / a.z) }, { scale: n2(1 / b.z), duration: n2(b.t - s), ease: 'power3.inOut', immediateRender: false }, s);
-    }
-    const last = cam[cam.length - 1];
-    if (last.drift) {
-        const span = dur - last.t - (last.hold || 0);
-        const [dx, dy, dz] = last.drift;
-        const to = { cx: last.cx + dx * span, cy: last.cy + dy * span, z: last.z * (1 + dz * span) };
-        tl.ft(`#${id}-cam`, CAM(last), { ...CAM(to), duration: n2(span), ease: 'none', immediateRender: false }, last.t + (last.hold || 0));
-    }
+/**
+ * A scene's timeline and sounds, in the scene's own time: that starts when the scene stands, after a pan in has landed.
+ * `own` is the length of the scene from then on. Only `travel` works from the scene's start (`tl.abs`, `s.abs`).
+ */
+export function stage(edges, dur) {
+    const t0 = standsAt(edges);
+    return { tl: new TL(t0), s: sounds(t0), own: n2(dur - t0) };
 }
 
-// whip in from the right, whip out to the left: one motion through every cut
-function whips(tl, s, sel, id, dur) {
-    tl.ft(sel, { x: 300, filter: 'blur(18px)', opacity: 0.4 }, { x: 0, filter: 'blur(0px)', opacity: 1, duration: 0.32, ease: 'power3.out' }, 0);
-    tl.ft(
-        sel,
-        { x: 0, filter: 'blur(0px)', opacity: 1 },
-        { x: -300, filter: 'blur(18px)', opacity: 0.4, duration: 0.24, ease: 'power3.in', immediateRender: false },
-        dur - 0.24
-    );
-    tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, dur - 0.2);
-    tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.18, immediateRender: false }, dur - 0.2);
-    s.add('whoosh-short', dur - 0.22, 0.4);
+// ---------- camera: each key holds, then moves to the next; a drift keeps it alive after the last one
+// A key's pose of the `-cam` element (it moves the scene by x, y and scales it around its top left corner). ground.mjs
+// follows the same camera from the same poses.
+export const CAM = (k) => ({ x: n2(960 - k.cx * k.z), y: n2(540 - k.cy * k.z), scale: n2(k.z * 10000) / 10000 });
+
+// Chrome sets text on whole device pixels while the camera's matrix only scales and moves. A camera that moves a fraction of a
+// pixel a frame (a slow push, a drift) then makes the text hop a pixel every few frames, which reads as flicker; it happens in the
+// render and in the studio alike. A matrix with a hair of rotation makes Chrome place the glyphs between the pixels, and the text
+// moves as smoothly as the camera does, at the price of some sharpness. So the camera has the tilt while it moves, and is level
+// where it rests, with crisp text. The tilt is in degrees: 0.003 moves the far corner of the stage by 0.1 px (0.2 px at a zoom of
+// 1.9), and Chrome reacts to a tenth of that.
+export const CAM_TILT = 0.003;
+
+// The stretches of a scene's own time in which the camera moves, as the tweens lay them: each key holds, then eases to the next
+// (`moves`), and the last key's drift runs from where that key leaves to the scene's end. Every boundary is on the 0.01 s grid the
+// script is written in and a duration is the difference of two boundaries, so tweens that follow one another meet exactly: none
+// overlaps another (HyperFrames' lint reads that as a mistake) and the tilt starts and ends where the camera does.
+function stretches(id, cam, own) {
+    // a hold below 0 would start the move before its key, over the move that reaches the key (or before 0)
+    cam.forEach(({ hold }, i) => {
+        if (hold !== undefined && !(Number.isFinite(hold) && hold >= 0))
+            throw new Error(`scene '${id}': camera key ${i}: hold must be seconds, 0 or more (got ${String(hold)})`);
+    });
+    const moves = [];
+    for (let i = 1; i < cam.length; i++) {
+        const [a, b] = [cam[i - 1], cam[i]];
+        const from = n2(a.t + (a.hold || 0));
+        const to = n2(b.t);
+        if (to < from) throw new Error(`scene '${id}': camera key ${i} (t ${b.t}) comes before key ${i - 1} has held and left (${from} s)`);
+        moves.push({ a, b, from, to });
+    }
+    const last = cam[cam.length - 1];
+    let drift;
+    if (last.drift) {
+        const from = n2(last.t + (last.hold || 0));
+        if (own < from) throw new Error(`scene '${id}': the camera's drift would start at ${from} s, after the scene's own time ends (${own} s)`);
+        if (own > from) drift = { from, to: own };
+    }
+    return { moves, drift };
+}
+
+// Where the tilt is on: the stretches in which the camera moves (an instant jump is none), touching ones joined.
+function moving({ moves, drift }) {
+    const spans = moves.filter((m) => m.to > m.from).map((m) => [m.from, m.to]);
+    if (drift) spans.push([drift.from, drift.to]);
+    return spans.reduce((all, [from, to]) => {
+        if (all.length && all[all.length - 1][1] >= from) all[all.length - 1][1] = Math.max(all[all.length - 1][1], to);
+        else all.push([from, to]);
+        return all;
+    }, []);
+}
+
+function camera(tl, id, cam, own) {
+    const sel = `#${id}-cam`;
+    const path = stretches(id, cam, own);
+    tl.raw(`gsap.set('${sel}', { transformOrigin: '0 0' });`);
+    for (const [from, to] of moving(path)) {
+        tl.set(sel, { rotation: CAM_TILT }, from);
+        if (to < own) tl.set(sel, { rotation: 0 }, to);
+    }
+    // the first pose is laid at once by a tween of its own, which ends where the first move begins at the latest
+    const first = (path.moves[0] ?? path.drift)?.from ?? Infinity;
+    tl.ft(sel, CAM(cam[0]), { ...CAM(cam[0]), duration: Math.min(0.01, first) }, 0);
+    tl.set(`#${id}-curz`, { scale: n2(1 / cam[0].z) }, 0);
+    for (const { a, b, from, to } of path.moves) {
+        const duration = n2(to - from);
+        tl.ft(sel, CAM(a), { ...CAM(b), duration, ease: 'power3.inOut', immediateRender: false }, from);
+        tl.ft(`#${id}-curz`, { scale: n2(1 / a.z) }, { scale: n2(1 / b.z), duration, ease: 'power3.inOut', immediateRender: false }, from);
+    }
+    if (path.drift) {
+        const last = cam[cam.length - 1];
+        const span = own - last.t - (last.hold || 0);
+        const [dx, dy, dz] = last.drift;
+        const to = { cx: last.cx + dx * span, cy: last.cy + dy * span, z: last.z * (1 + dz * span) };
+        tl.ft(sel, CAM(last), { ...CAM(to), duration: n2(path.drift.to - path.drift.from), ease: 'none', immediateRender: false }, path.drift.from);
+    }
 }
 
 // A window per state; the first shows, the others wait for their cross-fade. `alt` is the state's HTML, or a function
@@ -78,19 +132,35 @@ const windows = (id, wins, ctx) =>
 // one state cross-fades into the next 0.04 s after the click that causes it
 const fadeWin = (tl, id, i, at) => tl.ft(`#${id}-w${i}`, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out' }, at + 0.04);
 
-const cursorHtml = (id) => `        <div class="cur" id="${id}-cur"><div class="cur-z" id="${id}-curz"><div class="cur-p" id="${id}-curp">${CURSOR}</div></div></div>`;
+// a phone has no pointer: a finger touches (22.7), as a disc on the spot it touches
+const TOUCH = '<div class="cur-t"></div>';
+const cursorHtml = (id, touch = false) =>
+    `        <div class="cur" id="${id}-cur"><div class="cur-z" id="${id}-curz"><div class="cur-p" id="${id}-curp">${touch ? TOUCH : CURSOR}</div></div></div>`;
 
 /**
  * The styleguide at work: lifted states in the film's window, a camera push, a cursor that clicks, cross-fades from
  * one state to the next, a highlight, the caption.
  * spec: { id, dur, wins: [ref, alt?][], cap, cam: { t, cx, cy, z, hold?, drift?: [dx, dy, dz] }[],
  *   cur?: { t, x, y }[], vis?: [in0, in1, out0?, out1?], clicks?: { t, x, y }[], his?: { name, box, at }[],
- *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void }
+ *   fades?: { win, at }[], scan?: boolean, light?: [t0, t1], extra?: (tl, sfx) => void, edges?: { in, out }, device?: 'phone' }
+ * `edges` is how the film enters and leaves the scene, as `layout` gives it: a pan moves the scene on its `#<id>-enter`.
+ * `scan` builds the styleguide from nothing, so a scene entered by a pan (which brings its window along) refuses it.
+ * `device: 'phone'` shows the windows in a phone in the middle of the stage instead of the desktop window: each is a page lifted
+ * at 390 x 844 with `touch: true` (lift-phone.json), from a build of its own with a scope of its own in the film's `builds`
+ * (`phone: { scope: 'ngm', css: 'ui-phone.css' }`), which `wins` names ('phone/ph-btn'). Camera keys, cursor, clicks, highlights
+ * and the pans stay in stage px as on a desktop: measure.mjs lays a phone beat's states into this phone window (it finds them by
+ * the scene's `device`) and returns its marks in stage px, so `box()` and `mid()` need no offset. A finger, a disc, takes the
+ * cursor's place, and a phone has no `scan`.
+ * The film's ground is not the scene's: it is one layer under every scene (ground.mjs), which follows `cam` too.
  */
 export function app(spec, ctx) {
-    const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra } = spec;
-    const tl = new TL();
-    const s = sounds();
+    const { id, dur, wins, cap, cam, cur, vis = [0.9, 1.2], clicks = [], his = [], fades = [], scan, light, extra, edges = STILL, device } = spec;
+    if (device !== undefined && device !== 'phone') throw new Error(`scene '${id}': unknown device '${device}' (phone)`);
+    const phone = device === 'phone';
+    if (scan && phone) throw new Error(`scene '${id}': scan builds the desktop window from nothing; a phone has none (drop scan)`);
+    if (scan && edges.in === 'pan')
+        throw new Error(`scene '${id}': scan builds the styleguide from nothing; a scene entered by a pan already brings its window (drop scan or enter it by cut)`);
+    const { tl, s, own } = stage(edges, dur);
     const hiHtml = his
         .map(
             ({ name, box: r }) =>
@@ -100,18 +170,17 @@ export function app(spec, ctx) {
     const scanHtml = scan
         ? `        <div id="${id}-scan" style="position:absolute;left:228px;top:90px;width:1464px;height:4px;border-radius:2px;background:${GRAD};box-shadow:0 0 22px #00cfea,0 0 60px #244bff;opacity:0"></div>`
         : '';
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+    const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <div class="cam" id="${id}-cam">
-${windows(id, wins, ctx)}
+${phone ? phoneHtml(id, windows(id, wins, ctx)) : windows(id, wins, ctx)}
 ${scanHtml}
 ${hiHtml}
 ${clicks.map((_, i) => `        <div class="rip" id="${id}-rip${i}" style="opacity:0"></div>`).join('\n')}
-${cursorHtml(id)}
+${cursorHtml(id, phone)}
       </div>
     </div></div>
     ${capHtml(id, cap)}`;
-    camera(tl, id, cam, dur);
+    camera(tl, id, cam, own);
     // the cursor lives in scene space, counter-scaled against the camera so it keeps its size
     if (cur) {
         tl.ft(`#${id}-cur`, { x: cur[0].x, y: cur[0].y }, { x: cur[0].x, y: cur[0].y, duration: 0.01 }, 0);
@@ -149,15 +218,15 @@ ${cursorHtml(id)}
     }
     // the light across the styleguide's header
     if (light) tl.ft(`#${id}-w0`, { '--sheen': '-100%' }, { '--sheen': '400%', duration: n2(light[1] - light[0]), ease: 'power2.inOut' }, light[0]);
-    whips(tl, s, `#${id}-enter`, id, dur);
+    travel(tl, s, `#${id}-enter`, id, dur, edges);
     caption(tl, id, 0.3);
     if (extra) extra(tl, s.add);
-    return { html: composition({ id, dur, body, tl }), sfx: s.list };
+    return { html: composition({ id, dur, body, tl, ...(phone && { style: PHONE_CSS, base: BASE_PHONE }) }), sfx: s.list };
 }
 
 // ---------- code
 // strings green, keys cyan, decorators pink
-const hl = (line) =>
+export const hl = (line) =>
     line
         .split(/('[^']*')/)
         .map((p, i) =>
@@ -184,17 +253,16 @@ const CODE_CSS = (fs, lh) => `
  * without the card's glow too, which would lie on the light window as a violet haze.
  * Lines stay verbatim and never wrap; a line too long for the card runs out under a fade on the right.
  * spec: { id, dur, file, src: string[], typedLine, t0, cap, win?: { states: [before, after], hide?, after?, cam? },
- *   veil = true, width = 832 }. A state is 'build/state' or [ref, alt] like an app beat's window. The styleguide always
- * shows the component, so `before` is usually the after state itself with `hide`: selectors (a lift mark,
+ *   veil = true, width = 832, edges? }. A state is 'build/state' or [ref, alt] like an app beat's window. The styleguide
+ * always shows the component, so `before` is usually the after state itself with `hide`: selectors (a lift mark,
  * '[data-v=field]') hidden in it. The window fades at `after`, by default 0.1 s after the line is typed.
  */
 export function code(spec, ctx) {
-    const { id, dur, file, src, typedLine, t0 = 1.4, cap, win, veil = true, width = 832 } = spec;
+    const { id, dur, file, src, typedLine, t0 = 1.4, cap, win, veil = true, width = 832, edges = STILL } = spec;
     const FS = 18,
         LH = 28,
         cw = CW(FS);
-    const tl = new TL();
-    const s = sounds();
+    const { tl, s, own } = stage(edges, dur);
     const H = 22 + 18 + 14 + src.length * LH + 26;
     const TOP = Math.round(444 - H / 2);
     const line = src[typedLine];
@@ -213,8 +281,7 @@ ${hidden}
 `;
     const lines = src.map((l, i) => `<span class="k-ln" id="${id}-l${i}"><span class="k-in" id="${id}-i${i}">${hl(l)}</span></span>`).join('');
     const cam = win?.cam ?? [{ t: 0, cx: 960, cy: 540, z: 1 }];
-    const body = `    <div class="ground"></div>
-    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+    const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
       <div class="cam" id="${id}-cam">
 ${
     win
@@ -239,7 +306,7 @@ ${cursorHtml(id)}
       </div>
     </div></div>
     ${capHtml(id, cap)}`;
-    camera(tl, id, cam, dur);
+    camera(tl, id, cam, own);
     // the card flies in with a slight tilt and settles; its glow follows
     tl.ft(`#${id}-card`, { opacity: 0, rotationY: 22, x: -60, z: -180 }, { opacity: 1, rotationY: 0, x: 0, z: 0, duration: 0.8, ease: 'expo.out' }, 0.1);
     if (veil) tl.ft(`#${id}-glow`, { opacity: 0, scale: 0.7 }, { opacity: 1, scale: 1, duration: 1.0, ease: 'power2.out' }, 0.2);
@@ -254,23 +321,21 @@ ${cursorHtml(id)}
     tl.set(`#${id}-caret`, { opacity: 0 }, end + 2.3);
     s.add('typing', t0, 0.32, typeS + 0.05);
     if (win) fadeWin(tl, id, 1, (win.after ?? n2(end + 0.1)) - 0.04);
-    whips(tl, s, `#${id}-enter`, id, dur);
+    travel(tl, s, `#${id}-enter`, id, dur, edges);
     caption(tl, id, 0.3);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }
 
 /**
- * The tour's opening card: a 3D card in the middle types a whole block above the code it annotates, the block stays
- * marked, a scan line runs over the card as the scanner will.
- * spec: { id, dur, file, src: string[], typed: lines typed, t0, seconds: typing time, cap }
+ * How a block of `src` types itself: its first `lines` lines, each without its indentation (that stands from the start),
+ * key by key from `t0` over `seconds`, a line break being a key like any other. Returns { typed: the lines as typed,
+ * starts: the index of each line's first key, N: the keys in all, cps: keys a second, tAt(k): when key k lands (so
+ * key 1 lands at t0 + 1/cps), end: when the last one does, sounds: its typing sound as { name, at, volume, dur }[] in the
+ * time `t0` is in, a chunk every 1.5 s, the last as long as what is left }. The tour's code card and the hero scene `scan`
+ * type at this pace and sound alike.
  */
-export function tourCode(spec) {
-    const { id, dur, file, src, typed: TYPED, t0: T0, seconds, cap } = spec;
-    const LH = 28,
-        cw = CW(19);
-    const s = sounds();
-    const ind = (l) => l.length - l.trimStart().length;
-    const typed = src.slice(0, TYPED).map((l) => l.trimStart());
+export function typing(src, lines, t0, seconds) {
+    const typed = src.slice(0, lines).map((l) => l.trimStart());
     const N = typed.join('\n').length;
     const cps = N / seconds;
     let s0 = 0;
@@ -279,9 +344,28 @@ export function tourCode(spec) {
         s0 += l.length + 1;
         return a;
     });
-    const tAt = (k) => T0 + k / cps;
-    const TEND = tAt(N);
-    const SCAN = dur - 3;
+    const tAt = (k) => t0 + k / cps;
+    const end = tAt(N);
+    const sounds = [];
+    for (let t = t0; t < end; t += 1.5) sounds.push({ name: 'typing', at: t, volume: 0.32, dur: Math.min(1.5, end - t) });
+    return { typed, starts, N, cps, tAt, end, sounds };
+}
+
+/**
+ * The tour's opening card: a 3D card in the middle types a whole block above the code it annotates, the block stays
+ * marked, a scan line runs over the card as the scanner will. Cut in (or first) it comes out of a flash; cut out (or
+ * last) it ends in a blur and a scale; a pan carries it in and out instead, glow and card together.
+ * spec: { id, dur, file, src: string[], typed: lines typed, t0, seconds: typing time, cap, edges? }
+ */
+export function tourCode(spec) {
+    const { id, dur, file, src, typed: TYPED, t0: T0, seconds, cap, edges = STILL } = spec;
+    const flash = edges.in === 'cut' || edges.in === 'none';
+    const LH = 28,
+        cw = CW(19);
+    const { tl, s, own } = stage(edges, dur);
+    const ind = (l) => l.length - l.trimStart().length;
+    const { typed, starts, cps, tAt, end: TEND, sounds } = typing(src, TYPED, T0, seconds);
+    const SCAN = own - 3;
     const CARD_W = 880;
     const CARD_H = 22 + 19 + 14 + src.length * LH + 26;
     const TOP = Math.round(500 - CARD_H / 2);
@@ -298,17 +382,17 @@ export function tourCode(spec) {
 .t-scan::after{content:'';position:absolute;left:0;right:0;bottom:3px;height:120px;background:linear-gradient(to top,rgb(0 207 234 / 18%),transparent)}
 .t-card .k-code{overflow:visible}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="t-glow" id="${id}-glow"></div>
-    <div class="persp"><div class="t-card" id="${id}-card" data-layout-allow-overflow>
-      <p class="k-file">${esc(file)}</p>
-      <div class="k-code"><div class="t-band" id="${id}-band"></div>${lines}<span class="k-caret" id="${id}-caret" style="opacity:0"></span>
-      <div class="t-scan" id="${id}-scan"></div></div>
+    // the inner .persp keeps the card's own tilt in perspective inside the wrapper that travels
+    const body = `    <div class="persp"><div class="fill" id="${id}-enter" data-layout-ignore>
+      <div class="t-glow" id="${id}-glow"></div>
+      <div class="persp"><div class="t-card" id="${id}-card" data-layout-allow-overflow>
+        <p class="k-file">${esc(file)}</p>
+        <div class="k-code"><div class="t-band" id="${id}-band"></div>${lines}<span class="k-caret" id="${id}-caret" style="opacity:0"></span>
+        <div class="t-scan" id="${id}-scan"></div></div>
+      </div></div>
     </div></div>
-    ${capHtml(id, cap)}
-    <div class="flash" id="${id}-in"></div>`;
-    const tl = new TL();
-    tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: 'power2.out' }, 0);
+    ${capHtml(id, cap)}${flash ? `\n    <div class="flash" id="${id}-in"></div>` : ''}`;
+    if (flash) tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.5, ease: 'power2.out' }, 0);
     tl.ft(
         `#${id}-card`,
         { opacity: 0, rotationX: 26, rotationY: -18, z: -520, y: 90 },
@@ -338,18 +422,22 @@ export function tourCode(spec) {
     tl.set(`#${id}-scan`, { opacity: 0, y: -4 }, 0);
     tl.ft(`#${id}-scan`, { opacity: 1, y: -4 }, { opacity: 1, y: src.length * LH + 6, duration: 1.1, ease: 'power2.inOut', immediateRender: false }, SCAN);
     tl.ft(`#${id}-scan`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, SCAN + 1.1);
-    tl.ft(`#${id}-card`, { scale: 1 }, { scale: 1.03, duration: n2(dur - 2.5), ease: 'none', immediateRender: false }, 1.1);
-    tl.ft(
-        `#${id}-card`,
-        { opacity: 1, filter: 'blur(0px)', scale: 1.03 },
-        { opacity: 0, filter: 'blur(12px)', scale: 1.22, duration: 0.45, ease: 'power3.in', immediateRender: false },
-        dur - 0.45
-    );
-    tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
-    tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, dur - 0.35);
-    tl.ft(`#${id}-glow`, { opacity: 1 }, { opacity: 0, duration: 0.4, immediateRender: false }, dur - 0.4);
-    for (let t = T0; t < TEND; t += 1.5) s.add('typing', t, 0.32, Math.min(1.5, TEND - t));
+    tl.ft(`#${id}-card`, { scale: 1 }, { scale: 1.03, duration: n2(own - 2.5), ease: 'none', immediateRender: false }, 1.1);
+    if (edges.out !== 'pan') {
+        tl.ft(
+            `#${id}-card`,
+            { opacity: 1, filter: 'blur(0px)', scale: 1.03 },
+            { opacity: 0, filter: 'blur(12px)', scale: 1.22, duration: 0.45, ease: 'power3.in', immediateRender: false },
+            own - 0.45
+        );
+        tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, own - 0.35);
+        tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.25, immediateRender: false }, own - 0.35);
+        tl.ft(`#${id}-glow`, { opacity: 1 }, { opacity: 0, duration: 0.4, immediateRender: false }, own - 0.4);
+        s.add('whoosh', own - 0.4, 0.4);
+    }
+    // its own exit has its own caption fade; a pan out carries the caption away like any other scene's
+    travel(tl, s, `#${id}-enter`, id, dur, edges, { caption: edges.out === 'pan' });
+    for (const k of sounds) s.add(k.name, k.at, k.volume, k.dur);
     s.add('whoosh-short', SCAN, 0.25);
-    s.add('whoosh', dur - 0.4, 0.4);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }

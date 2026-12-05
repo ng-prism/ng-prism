@@ -2,9 +2,10 @@
 //   node build.mjs <film>
 // Reads .videos/reference/<film>/film.mjs, .videos/work/<film>/coords.json (measure.mjs) and voice.json (narrate.mjs),
 // measures the name's letters for the title and the end card, and writes .videos/work/<film>/project/: index.html (the
-// scenes back to back, voice, sound effects, music ducked under the voice), compositions/<scene>.html, and assets/ (GSAP,
-// fonts, logo, the lifted CSS, voice, music, sound effects). Everything the render needs is local; a lift that would
-// load something from the network stops the build.
+// ground, the scenes one after the other, voice, sound effects, music ducked under the voice), compositions/ground.html
+// (one layer under every scene, moved by the camera's path through the film), compositions/<scene>.html, and assets/
+// (GSAP, fonts, logo, the lifted CSS, voice, music, sound effects; three.js and the shots of the hero scenes, only in a film
+// that has one). Everything the render needs is local; a lift that would load something from the network stops the build.
 /* global document -- page.evaluate runs in the browser */
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,19 +14,25 @@ import { basename, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { app, code, sceneCtx, tourCode } from './lib/beats.mjs';
 import { kinetic, slash, split } from './lib/interstitials.mjs';
-import { end, title } from './lib/cards.mjs';
-import { FONTS, n2 } from './lib/look.mjs';
+import { TITLE_CUES, end, title } from './lib/cards.mjs';
+import { cameraPath, groundComposition } from './lib/ground.mjs';
+import { PATTERNS } from './lib/hero/index.mjs';
+import { heroComposition } from './lib/hero/runtime.mjs';
+import { heroShots, missingShots, shotCtx } from './lib/hero/shots.mjs';
+import { FONTS, SYMBOL, n2 } from './lib/look.mjs';
 import { LEVELS, duck, layout } from './lib/mix.mjs';
-import { ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
+import { LOGO, ROOT, SKILL, loadFilm, paths } from './lib/paths.mjs';
 import { loadCss, loadState, missingCss } from './lib/states.mjs';
 
 const SFX = join(ROOT, 'node_modules/hyperframes/dist/skills/media-use/audio/assets/sfx');
-// The music comes in on a beat at the title's impact (0.6 s): `from` is that beat's time in the track.
-const MUSIC_AT = 0.58;
+// The music comes in on a beat as the title's first shard starts to fly: `from` is that beat's time in the track. It
+// starts 0.02 s ahead of the moment the beat should land.
+const MUSIC_AT = n2(TITLE_CUES.shards - 0.02);
 
+// the scene kinds of every film; each registered hero pattern is one more (`kindsOf`)
 const KINDS = {
     title: (s, c) => title({ id: s.id, dur: s.dur, line: c.film.line, word: c.words.title }),
-    end: (s, c) => end({ id: s.id, dur: s.dur, command: c.film.command, word: c.words.end }),
+    end: (s, c) => end({ id: s.id, dur: s.dur, command: c.film.command, word: c.words.end, edges: s.edges }),
     app: (s, c) => app(s, c.ctx),
     code: (s, c) => code(s, c.ctx),
     tourCode: (s) => tourCode(s),
@@ -33,6 +40,12 @@ const KINDS = {
     split: (s) => split(s),
     kinetic: (s) => kinetic(s)
 };
+
+// every kind a film's scene may have: the built-in ones, and each hero pattern under its name
+const kindsOf = (patterns) => ({
+    ...KINDS,
+    ...Object.fromEntries(Object.entries(patterns).map(([name, pattern]) => [name, (s, c) => heroComposition(pattern, s, c.hero(s))]))
+});
 
 // Where a page would load something from the network: src/srcset/poster, url(), @import, and href on elements that
 // load (link, use, image, script). A link a viewer would click (<a href>) or an XML namespace loads nothing.
@@ -49,17 +62,30 @@ const probe = (file) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_en
 /**
  * film: the description (with `scenes(ctx)`, `builds`, `music`, `line`, `command`); coords: coords.json; voice:
  * voice.json; words: { title, end } boxes of the name at 196 and 136 px; out: the project dir; liftDir(build),
- * voiceDir, musicDir: where the inputs are. Writes only under `out` and returns { files }.
+ * voiceDir, musicDir: where the inputs are; patterns: the hero patterns a scene's kind may name (lib/hero/index.mjs's).
+ * Writes only under `out` and returns { files }. A scene that is a hero brings three.js and its shots; a shot that was
+ * not lifted stops the build before anything is written.
  */
-export function build({ film, coords, voice, words, out, liftDir, voiceDir, musicDir }) {
+export function build({ film, coords, voice, words, out, liftDir, voiceDir, musicDir, patterns = PATTERNS }) {
     const scenes = film.scenes(sceneCtx(coords));
     const { total, scenes: placed, lines } = layout(scenes, voice);
     const lifted = { builds: film.builds, liftDir };
     const noCss = missingCss(lifted);
     if (noCss.length) throw new Error(noCss.join('\n'));
-    const c = { film, words, ctx: { state: (ref, wid) => loadState(lifted, ref, wid) } };
+    const kinds = kindsOf(patterns);
+    for (const spec of scenes) if (!kinds[spec.kind]) throw new Error(`scene '${spec.id}': unknown kind '${spec.kind}' (${Object.keys(kinds).join(', ')})`);
+    const heroes = scenes.filter((spec) => patterns[spec.kind]).map((spec) => ({ id: spec.id, shots: heroShots(patterns[spec.kind], spec, liftDir) }));
+    const noShots = heroes.flatMap((h) => missingShots(h.id, h.shots));
+    if (noShots.length) throw new Error(noShots.join('\n'));
+    const c = {
+        film,
+        words,
+        ctx: { state: (ref, wid) => loadState(lifted, ref, wid) },
+        hero: (spec) => shotCtx(spec.id, heroes.find((h) => h.id === spec.id).shots)
+    };
     for (const d of ['compositions', 'assets']) rmSync(join(out, d), { recursive: true, force: true });
-    for (const d of ['compositions', 'assets/fonts', 'assets/img', 'assets/voice', 'assets/sfx', ...(film.music ? ['assets/music'] : [])])
+    const heroDirs = heroes.filter((h) => h.shots.length).map((h) => `assets/hero/${h.id}`);
+    for (const d of ['compositions', 'assets/fonts', 'assets/img', 'assets/voice', 'assets/sfx', ...(film.music ? ['assets/music'] : []), ...heroDirs])
         mkdirSync(join(out, d), { recursive: true });
     const files = [];
     const write = (rel, text) => {
@@ -73,22 +99,28 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
         files.push(f);
     };
 
-    // scenes; their sounds move to film time
+    // scenes, each told how the film enters and leaves it; their sounds move to film time, a hero's camera goes to the ground
     const sfx = [];
-    scenes.forEach((s, i) => {
-        const make = KINDS[s.kind];
-        if (!make) throw new Error(`scene '${s.id}': unknown kind '${s.kind}' (${Object.keys(KINDS).join(', ')})`);
-        const { html, sfx: own } = make(s, c);
+    const heroCams = {};
+    scenes.forEach((spec, i) => {
+        const s = { ...spec, edges: placed[i].edges };
+        const { html, sfx: own, camera } = kinds[spec.kind](s, c);
+        if (camera) heroCams[s.id] = camera;
         write(`compositions/${s.id}.html`, html);
         for (const [file, at, vol, dur] of own) sfx.push([file, n2(placed[i].start + at), vol, dur]);
     });
 
+    // the ground under them all, moved by the camera's path through the film
+    write('compositions/ground.html', groundComposition({ total, path: cameraPath(placed, scenes, heroCams) }).html);
+
     // assets
     copy(join(ROOT, 'node_modules/gsap/dist/gsap.min.js'), 'assets/gsap.min.js');
     for (const f of ['inter-var.woff2', 'jbmono-var.woff2']) copy(join(SKILL, 'assets/fonts', f), `assets/fonts/${f}`);
-    copy(join(ROOT, 'docs/logo_only_big.png'), 'assets/img/symbol.png');
+    copy(LOGO, SYMBOL);
     const sheets = Object.keys(film.builds);
     for (const b of sheets) write(`assets/ui-${b}.css`, loadCss(lifted, b));
+    if (heroes.length) for (const f of ['three.module.js', 'three.core.js']) copy(join(ROOT, 'node_modules/three/build', f), `assets/${f}`);
+    for (const h of heroes) for (const shot of h.shots) copy(shot.file, shot.url);
     for (const l of lines) copy(join(voiceDir, `${l.id}.wav`), `assets/voice/${l.id}.wav`);
     const used = [...new Set(sfx.map((s) => s[0]))];
     const sfxLen = Object.fromEntries(used.map((f) => [f, probe(join(SFX, `${f}.mp3`))]));
@@ -96,11 +128,14 @@ export function build({ film, coords, voice, words, out, liftDir, voiceDir, musi
     const music = film.music ? { ...film.music, at: film.music.at ?? MUSIC_AT } : null;
     if (music) copy(join(musicDir, music.file), `assets/music/${basename(music.file)}`);
 
-    // index: scenes back to back, then the audio
-    const hosts = placed.map(
-        (s, i) =>
-            `      <div id="${s.id}" data-composition-id="${s.id}" data-composition-src="compositions/${s.id}.html" data-start="${s.start}" data-duration="${n2(s.dur)}" data-track-index="${i + 1}" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:${i + 1}"></div>`
-    );
+    // index: the ground, then the scenes back to back, then the audio
+    const hosts = [
+        `      <div id="ground" data-composition-id="ground" data-composition-src="compositions/ground.html" data-start="0" data-duration="${total}" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:0"></div>`,
+        ...placed.map(
+            (s, i) =>
+                `      <div id="${s.id}" data-composition-id="${s.id}" data-composition-src="compositions/${s.id}.html" data-start="${s.start}" data-duration="${n2(s.dur)}" data-track-index="${i + 1}" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:${i + 1}"></div>`
+        )
+    ];
     const audio = [];
     if (music) {
         const auto = JSON.stringify({ version: 1, lanes: [{ target: 'volume', points: duck(lines, music.at, total) }] }).replace(/"/g, '&quot;');

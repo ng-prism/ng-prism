@@ -1,17 +1,12 @@
-// Short interstitials between beats (1.5–3 s, no voice line), in the brand look. Each returns { html, sfx }
-// like a beat. New patterns in the same style are welcome; these three come with the skill.
+// Short interstitials between beats (1.5–3 s of their own, plus their pans; no voice line), in the brand look. Each returns { html, sfx }
+// like a beat and takes `edges` (how the film enters and leaves it): a pan moves the scene on its `#<id>-all`, inside a
+// .persp. The card's own animation, its sounds and the times of its caption count from when it stands: after a pan in.
+// New patterns in the same style are welcome; these three come with the skill.
 import { GRAD, SPECTRUM, capHtml, esc, n2, words } from './look.mjs';
-import { sounds } from './beats.mjs';
-import { TL, caption, composition } from './timeline.mjs';
+import { stage } from './beats.mjs';
+import { STILL, travel } from './space.mjs';
+import { caption, composition } from './timeline.mjs';
 
-const whipIn = (tl, sel) => tl.ft(sel, { x: 300, filter: 'blur(18px)' }, { x: 0, filter: 'blur(0px)', duration: 0.3, ease: 'power3.out' }, 0);
-const whipOut = (tl, sel, dur) =>
-    tl.ft(
-        sel,
-        { x: 0, filter: 'blur(0px)', opacity: 1 },
-        { x: -320, filter: 'blur(18px)', opacity: 0.3, duration: 0.26, ease: 'power3.in', immediateRender: false },
-        dur - 0.26
-    );
 const thud = (tl, sel, at) =>
     tl.ft(
         sel,
@@ -33,11 +28,11 @@ const HEAD_CSS = (top) => `
 `;
 
 /**
- * A file chip cut in half by a slash of the spectrum, then a line slams in. spec: { id, dur, chip, head }
+ * A file chip cut in half by a slash of the spectrum, then a line slams in. spec: { id, dur, chip, head, edges? }
  * (`head` with its **closing part** in the gradient, e.g. 'No **story files.**').
  */
-export function slash({ id, dur, chip, head }) {
-    const s = sounds();
+export function slash({ id, dur, chip, head, edges = STILL }) {
+    const { tl, s } = stage(edges, dur);
     const CH = 46 * 1.2 + 44,
         CWD = chip.length * 46 * 0.6 + 80 + 60;
     const slant = Math.atan(((0.62 - 0.38) * CH) / CWD);
@@ -52,17 +47,14 @@ export function slash({ id, dur, chip, head }) {
 .i-slash{position:absolute;left:0;top:-4px;width:100%;height:8px;border-radius:4px;background:${GRAD};box-shadow:0 0 18px #00cfea,0 0 46px #a20cf0;transform-origin:0 50%}
 `;
     const icon = `<svg viewBox="0 0 20 24"><path d="M2 1h11l5 5v17H2z" fill="none" stroke="#7c8aa5" stroke-width="1.6" stroke-linejoin="round"/><path d="M13 1v5h5" fill="none" stroke="#7c8aa5" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
-    const body = `    <div class="ground"></div>
-    <div class="fill" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
       <div class="i-chiprow">
         <div class="i-chip i-a" id="${id}-a" data-layout-allow-overlap>${icon}${esc(chip)}</div>
         <div class="i-chip i-b" id="${id}-b" data-layout-allow-overlap>${icon}${esc(chip)}</div>
       </div>
       <div class="i-slashrow"><div class="i-slash" id="${id}-slash"></div></div>
       <p class="i-head" id="${id}-head">${words(head)}</p>
-    </div>`;
-    const tl = new TL();
-    whipIn(tl, `#${id}-all`);
+    </div></div>`;
     tl.ft(`#${id}-all .i-chip`, { opacity: 0, y: -70, scale: 1.18 }, { opacity: 1, y: 0, scale: 1, duration: 0.42, ease: 'back.out(2)' }, 0.05);
     tl.ft(`#${id}-slash`, { scaleX: 0, opacity: 1 }, { scaleX: 1, opacity: 1, duration: 0.16, ease: 'power3.out' }, 0.5);
     tl.ft(`#${id}-slash`, { opacity: 1 }, { opacity: 0, duration: 0.3, immediateRender: false }, 0.78);
@@ -85,22 +77,20 @@ export function slash({ id, dur, chip, head }) {
         0.82
     );
     thud(tl, `#${id}-all`, 1.06);
-    whipOut(tl, `#${id}-all`, dur);
-    s.add('whoosh-short', 0, 0.35);
+    travel(tl, s, `#${id}-all`, id, dur, edges, { caption: false });
     s.add('whoosh', 0.48, 0.45);
     s.add('glitch-1', 0.66, 0.18, 0.6);
     s.add('impact-bass-1', 1.04, 0.55);
-    s.add('whoosh-short', dur - 0.24, 0.4);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }
 
 /**
  * One component flies into the prism; out come its variants and states on rays of the spectrum, with their real
- * values from the lifted CSS. spec: { id, dur, outs: [label, css][], cap, label = 'Save' } (outs[0] is the one that
- * flies in).
+ * values from the lifted CSS. spec: { id, dur, outs: [label, css][], cap, label = 'Save', edges? } (outs[0] is the one
+ * that flies in).
  */
-export function split({ id, dur, outs, cap, label = 'Save' }) {
-    const s = sounds();
+export function split({ id, dur, outs, cap, label = 'Save', edges = STILL }) {
+    const { tl, s } = stage(edges, dur);
     const AX = 640,
         AY = 470,
         TX = 1260;
@@ -137,17 +127,14 @@ export function split({ id, dur, outs, cap, label = 'Save' }) {
 .s-out .s-btn{position:absolute;left:-50px;top:-36px}
 .s-lbl{position:absolute;left:140px;top:-26px;font-size:40px;font-weight:700;letter-spacing:-.02em;white-space:nowrap}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="fill" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
       <div class="s-rays">${rays}</div>
       <div class="s-in" id="${id}-in"><div class="s-trail"></div>${btn(outs[0][1])}</div>
       <div class="s-mark" id="${id}-mark"><img src="assets/img/symbol.png" alt=""></div>
       ${outHtml}
       <div class="s-flash" id="${id}-flash" style="opacity:0"></div>
-    </div>
+    </div></div>
     ${capHtml(id, cap)}`;
-    const tl = new TL();
-    whipIn(tl, `#${id}-all`);
     tl.ft(`#${id}-mark`, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.3, ease: 'expo.out' }, 0.05);
     tl.ft(`#${id}-in`, { x: -150 }, { x: AX - 20, duration: 0.5, ease: 'power2.in' }, 0);
     tl.ft(`#${id}-in`, { opacity: 1 }, { opacity: 0, duration: 0.06, immediateRender: false }, 0.5);
@@ -164,22 +151,19 @@ export function split({ id, dur, outs, cap, label = 'Save' }) {
         tl.ft(`#${id}-l${i}`, { opacity: 0, x: -20 }, { opacity: 1, x: 0, duration: 0.3, ease: 'power2.out' }, 0.82 + i * 0.05);
     });
     caption(tl, id, 0.62);
-    whipOut(tl, `#${id}-all`, dur);
-    tl.ft(`#${id}-cap`, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, dur - 0.22);
-    tl.ft(`#${id}-scrim`, { opacity: 1 }, { opacity: 0, duration: 0.2, immediateRender: false }, dur - 0.22);
+    travel(tl, s, `#${id}-all`, id, dur, edges);
     s.add('whoosh', 0.02, 0.4);
     s.add('impact-bass-1', 0.5, 0.45);
     s.add('pop', 0.56, 0.3);
-    s.add('whoosh-short', dur - 0.24, 0.4);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }
 
 /**
- * A short line, its words slamming in one after the other. spec: { id, dur, text } (`text` with its **closing part**
- * in the gradient).
+ * A short line, its words slamming in one after the other. spec: { id, dur, text, edges? } (`text` with its **closing
+ * part** in the gradient).
  */
-export function kinetic({ id, dur, text }) {
-    const s = sounds();
+export function kinetic({ id, dur, text, edges = STILL }) {
+    const { tl, s } = stage(edges, dur);
     const n = text
         .replace(/\*\*/g, '')
         .split(/(?<= )/)
@@ -188,13 +172,10 @@ export function kinetic({ id, dur, text }) {
     const style = `${HEAD_CSS(470)}
 .i-line{position:absolute;left:${960 - 360}px;top:${470 + 168}px;width:720px;height:3px;background:${GRAD};box-shadow:0 0 18px #00cfea,0 0 40px #244bff}
 `;
-    const body = `    <div class="ground"></div>
-    <div class="fill" id="${id}-all" data-layout-allow-overflow>
+    const body = `    <div class="persp"><div class="fill" id="${id}-all" data-layout-allow-overflow>
       <p class="i-head" id="${id}-head">${words(text)}</p>
       <div class="i-line" id="${id}-line"></div>
-    </div>`;
-    const tl = new TL();
-    whipIn(tl, `#${id}-all`);
+    </div></div>`;
     tl.ft(
         `#${id}-head .w`,
         { opacity: 0, scale: 1.7, filter: 'blur(16px)' },
@@ -203,10 +184,8 @@ export function kinetic({ id, dur, text }) {
     );
     thud(tl, `#${id}-all`, land - 0.02);
     tl.ft(`#${id}-line`, { scaleX: 0, opacity: 1 }, { scaleX: 1, opacity: 1, duration: 0.6, ease: 'expo.out' }, land);
-    whipOut(tl, `#${id}-all`, dur);
-    s.add('whoosh-short', 0, 0.35);
+    travel(tl, s, `#${id}-all`, id, dur, edges, { caption: false });
     for (let i = 0; i < n; i++) s.add('whoosh-short', 0.22 + i * 0.14, 0.18);
     s.add('impact-bass-1', land - 0.04, 0.55);
-    s.add('whoosh-short', dur - 0.24, 0.4);
     return { html: composition({ id, dur, style, body, tl }), sfx: s.list };
 }
