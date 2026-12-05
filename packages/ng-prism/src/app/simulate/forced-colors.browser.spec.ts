@@ -42,10 +42,13 @@ function mediaGroup(...rules: object[]): object {
     return { cssRules: rules, media: { mediaText: '(forced-colors: active)' }, insertRule: jest.fn(), deleteRule: jest.fn() };
 }
 
-const NONE: ForcedColorRules = { exempt: [], reenabled: [], gradientVars: [], layerVars: [] };
+const NONE: ForcedColorRules = { exempt: [], exemptNone: [], reenabled: [], gradientVars: [], layerVars: [] };
 
 /** The rules of `NONE` with what `found` says instead. */
 const rulesOf = (found: Partial<ForcedColorRules>): ForcedColorRules => ({ ...NONE, ...found });
+
+/** Exemptions that all declare `forced-color-adjust: none`. */
+const exemptNone = (...selectors: string[]): Partial<ForcedColorRules> => ({ exempt: selectors, exemptNone: selectors });
 
 describe('collectForcedColorRules', () => {
     afterEach(() => {
@@ -54,9 +57,9 @@ describe('collectForcedColorRules', () => {
         jest.restoreAllMocks();
     });
 
-    it('collects exemptions from author rules', () => {
+    it('collects exemptions from author rules, the ones of none apart as well', () => {
         addStyle('.dot { forced-color-adjust: none } .p { forced-color-adjust: preserve-parent-color } .g { background: linear-gradient(red, blue) }');
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.dot', '.p'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.dot', '.p'], exemptNone: ['.dot'] }));
     });
 
     it('is empty for a document without any of them', () => {
@@ -73,12 +76,12 @@ describe('collectForcedColorRules', () => {
         addStyle(
             '@media (forced-colors: active) { .q { forced-color-adjust: none } } @supports (display: grid) { @media (min-width: 1px) { .r { forced-color-adjust: auto } } }'
         );
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.q'], reenabled: ['.r'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.q'], exemptNone: ['.q'], reenabled: ['.r'] }));
     });
 
     it('follows the last word of a block on the exemption', () => {
         addStyle('.a { forced-color-adjust: none; forced-color-adjust: auto } .c { forced-color-adjust: auto; forced-color-adjust: none }');
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.c'], reenabled: ['.a'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.c'], exemptNone: ['.c'], reenabled: ['.a'] }));
     });
 
     it('collects the rules that declare auto, which take an exemption back below it', () => {
@@ -107,7 +110,7 @@ describe('collectForcedColorRules', () => {
 
     it('leaves a pseudo-element out of the exemptions', () => {
         addStyle('.x::before { forced-color-adjust: none } .y { forced-color-adjust: none }');
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.y'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf(exemptNone('.y')));
     });
 
     it('reads the sheets that are adopted, and the ones an @import brings in', () => {
@@ -119,7 +122,7 @@ describe('collectForcedColorRules', () => {
         listSheets({ cssRules: [importRule] }, own);
         Object.defineProperty(document, 'adoptedStyleSheets', { configurable: true, value: [adopted] });
 
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.imported', '.own', '.adopted'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf(exemptNone('.imported', '.own', '.adopted')));
     });
 
     it('reads a sheet the media engine has rewritten as the author wrote it', () => {
@@ -132,7 +135,7 @@ describe('collectForcedColorRules', () => {
             // The copy in the scope and the original out of it are one rule, and the twins say nothing about exemptions.
             expect(document.styleSheets[0].cssRules.length).toBeGreaterThan(3);
             expect(collectForcedColorRules(document)).toEqual(before);
-            expect(before).toEqual(rulesOf({ exempt: ['.a', '.b > .c'], reenabled: ['.a .slot'] }));
+            expect(before).toEqual(rulesOf({ ...exemptNone('.a', '.b > .c'), reenabled: ['.a .slot'] }));
         } finally {
             engine.clear();
         }
@@ -142,14 +145,14 @@ describe('collectForcedColorRules', () => {
         const own = addStyle('.own { forced-color-adjust: none }');
 
         addStyle('.author { forced-color-adjust: none }');
-        expect(collectForcedColorRules(document, [own])).toEqual(rulesOf({ exempt: ['.author'] }));
+        expect(collectForcedColorRules(document, [own])).toEqual(rulesOf(exemptNone('.author')));
     });
 
     it('reads only the sheets it is given, when it is given some', () => {
         addStyle('.other { forced-color-adjust: none }');
         const given = addStyle('.given { forced-color-adjust: none } :root { --ai: linear-gradient(red, blue) }');
 
-        expect(collectForcedColorRulesIn([given])).toEqual(rulesOf({ exempt: ['.given'], gradientVars: ['--ai'] }));
+        expect(collectForcedColorRulesIn([given])).toEqual(rulesOf({ ...exemptNone('.given'), gradientVars: ['--ai'] }));
     });
 
     it('does not stop at a sheet it cannot read, a cross-origin one', () => {
@@ -161,7 +164,7 @@ describe('collectForcedColorRules', () => {
         const own = addStyle('.own { forced-color-adjust: none }');
 
         listSheets(foreign, own);
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.own'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf(exemptNone('.own')));
     });
 
     it('reads a sheet only once, whether it is listed twice or imported in a cycle', () => {
@@ -170,7 +173,7 @@ describe('collectForcedColorRules', () => {
 
         cycle.cssRules.push({ href: 'cycle.css', styleSheet: cycle, media: { mediaText: '' } });
         listSheets(sheet, sheet, cycle);
-        expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.a'] }));
+        expect(collectForcedColorRules(document)).toEqual(rulesOf(exemptNone('.a')));
     });
 
     describe('in nested CSS', () => {
@@ -190,7 +193,10 @@ describe('collectForcedColorRules', () => {
 
             listSheets(sheet);
             expect(collectForcedColorRules(document)).toEqual(
-                rulesOf({ exempt: [':is(.card, .tile) .icon', ':is(.card, .tile).on > .mark', '.dark :is(.card, .tile)', ':is(:is(.card, .tile):hover) .deep'] })
+                rulesOf({
+                    exempt: [':is(.card, .tile) .icon', ':is(.card, .tile).on > .mark', '.dark :is(.card, .tile)', ':is(:is(.card, .tile):hover) .deep'],
+                    exemptNone: [':is(.card, .tile) .icon', ':is(:is(.card, .tile):hover) .deep']
+                })
             );
         });
 
@@ -201,7 +207,7 @@ describe('collectForcedColorRules', () => {
 
         it('takes the declarations that a nested @media holds for the rule around it', () => {
             listSheets({ cssRules: [nested('.btn', '', mediaGroup(declarations('forced-color-adjust: none')))] });
-            expect(collectForcedColorRules(document)).toEqual(rulesOf({ exempt: ['.btn'] }));
+            expect(collectForcedColorRules(document)).toEqual(rulesOf(exemptNone('.btn')));
         });
 
         it('has no selector for declarations outside a rule, such as @font-face', () => {
@@ -213,14 +219,26 @@ describe('collectForcedColorRules', () => {
 
 describe('mergeForcedColorRules', () => {
     it('adds what the new styles bring to every list, once and in the order it was found', () => {
-        const rules = rulesOf({ exempt: ['.a'], gradientVars: ['--ai'], layerVars: ['--ring'] });
+        const rules = rulesOf({ exempt: ['.a'], exemptNone: ['.a'], gradientVars: ['--ai'], layerVars: ['--ring'] });
 
-        expect(mergeForcedColorRules(rules, rulesOf({ exempt: ['.b', '.a'], reenabled: ['.c'], gradientVars: ['--ring'], layerVars: ['--photo', '--ring'] }))).toEqual({
+        expect(
+            mergeForcedColorRules(
+                rules,
+                rulesOf({ exempt: ['.b', '.a'], exemptNone: ['.b', '.a'], reenabled: ['.c'], gradientVars: ['--ring'], layerVars: ['--photo', '--ring'] })
+            )
+        ).toEqual({
             exempt: ['.a', '.b'],
+            exemptNone: ['.a', '.b'],
             reenabled: ['.c'],
             gradientVars: ['--ai', '--ring'],
             layerVars: ['--ring', '--photo']
         });
+    });
+
+    it('takes an exemption of none for a selector that is exempt already', () => {
+        const rules = rulesOf({ exempt: ['.a'] });
+
+        expect(mergeForcedColorRules(rules, rulesOf({ exempt: ['.a'], exemptNone: ['.a'] }))).toEqual(rulesOf({ exempt: ['.a'], exemptNone: ['.a'] }));
     });
 
     it('is the rules themselves where the new styles add nothing', () => {
@@ -890,6 +908,55 @@ describe('forcedColorsCss', () => {
         it('leaves the stops of a gradient and the colors of a filter to the author as well, as Chromium does', () => {
             for (const paint of ['stop-color', 'flood-color', 'lighting-color']) expect(forcedOn(css, at('#plain'))).not.toHaveProperty(paint);
         });
+    });
+});
+
+describe('forcedColorsCss with forced-color-adjust: none', () => {
+    let root: HTMLElement;
+    const css = forcedColorsCss(rulesOf({ exempt: ['.n', '.p'], exemptNone: ['.n'] }), 'dark');
+    const at = (selector: string): Element => {
+        const element = root.querySelector(selector);
+
+        if (!element) throw new Error(`no ${selector}`);
+        return element;
+    };
+
+    beforeEach(() => {
+        root = document.createElement('div');
+        root.innerHTML = `
+            <div data-prism-sim id="stage">
+                <span class="n" id="none"><b id="in-none">b</b><span class="n" id="nested">n</span></span>
+                <span class="p" id="preserve">p</span>
+                <button id="button"><span class="n" id="in-button">i</span></button>
+                <a href="#x" id="link"><span class="n" id="in-link">i</span></a>
+                <button class="n" id="none-button">b</button> <a href="#x" class="n" id="none-link">l</a> <input class="n" id="none-field" />
+                <svg id="svg"><g class="n" id="in-svg"></g></svg>
+            </div>`;
+        document.body.appendChild(root);
+    });
+
+    afterEach(() => root.remove());
+
+    it('gives an element under none the text color its parent has before forcing, which the twins keep in --prism-sim-author-fg', () => {
+        for (const selector of ['#none', '#in-button', '#in-link'])
+            expect([selector, forcedOn(css, at(selector))]).toEqual([selector, { color: 'var(--prism-sim-author-fg)' }]);
+    });
+
+    it('leaves what is inside it to inherit that, and an element below another exemption, which inherits the color the author keeps there', () => {
+        for (const selector of ['#in-none', '#nested', '#in-svg']) expect([selector, forcedOn(css, at(selector))]).toEqual([selector, {}]);
+    });
+
+    it('leaves preserve-parent-color to the forced color of the parent', () => {
+        expect(forcedOn(css, at('#preserve'))).toEqual({});
+    });
+
+    it('leaves an element its user agent colors to that color, which is the one it has before forcing', () => {
+        for (const selector of ['#none-button', '#none-link', '#none-field']) expect([selector, forcedOn(css, at(selector))]).toEqual([selector, {}]);
+    });
+
+    it('starts the elements a user agent colors without a color before forcing, so that none below them takes the forced one', () => {
+        for (const selector of ['#button', '#link']) expect([selector, forcedOn(css, at(selector))['--prism-sim-author-fg']]).toEqual([selector, 'initial']);
+        expect(customOn(css, at('#in-button'), '--prism-sim-author-fg')).toBeUndefined();
     });
 });
 

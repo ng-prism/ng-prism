@@ -75,8 +75,9 @@ import:
   manifest (shell, sidebar, canvas, controls, panels, services). Components
   render in the same document, without an iframe.
 
-`src/app/` never imports from `src/builder/`; the builder may reuse
-framework-free helpers from `src/app/` (the a11y summary does). Both sides
+`src/app/` never imports from `src/builder/`, Node built-ins or `typescript`
+(ESLint enforces all three); the builder may reuse framework-free helpers from
+`src/app/` (the a11y summary does). Both sides
 share `src/decorator/` (`@Showcase` and its types), `src/plugin/` (plugin API)
 and `src/shared/` (small types such as canvas background, layout and pseudo
 states). `src/schematics/` holds `ng add` and the `ng update` migrations;
@@ -114,8 +115,8 @@ projects that _use_ ng-prism; they describe the public API and behaviour, not th
 plugin's `version` to the release version: Claude Code caches an installed plugin by that string, so existing installs
 get new skill content with the next release. Its `.mcp.json` starts `@ng-prism/mcp` in the app, pinned to the same
 release; `publish.sh` rewrites that pin too, so leave it alone. Keep `package.json` and lockfiles out of the plugin
-folder, since Claude Code runs a dependency install in a plugin folder that has both. The `showcase` skill's
-`scripts/screenshot.mjs` is also the script the `prism-test-workspace` skill runs.
+folder, since Claude Code runs a dependency install in a plugin folder that has both (`npm run check:plugin` fails on
+them). The `showcase` skill's `scripts/screenshot.mjs` is also the script the `prism-test-workspace` skill runs.
 
 In depth: `docs/architecture/pipeline.md` (build pipeline and the builders),
 `scanner.md`, `plugin-hooks.md` and `canvas-state.md`.
@@ -173,8 +174,6 @@ Three things are easy to get wrong and are worth repeating here:
 
 # Things the tooling won't catch
 
-- Stylesheets under `packages/` are plain `.css`. The packages build with bare
-  `ngc`, which inlines styles verbatim, so SCSS would reach the browser unparsed.
 - Tests run in Jest's `node` environment. In `packages/ng-prism`, a test that
   needs the DOM is named `*.browser.spec.ts`, which puts it in the jsdom project
   of its `jest.config.cjs`. One whose `Date`s depend on the time zone is named
@@ -187,7 +186,9 @@ Three things are easy to get wrong and are worth repeating here:
   the same PR, and the consumer plugin's skills under `.agents/plugins/claude/skills/` where they describe it.
 - ng-prism majors track Angular majors. A breaking change inside the current
   Angular major ships as a minor release, with `@deprecated` (since and removal
-  version) and a migration note.
+  version) and a migration note. ESLint checks only the wording of the tag
+  (`Deprecated since X.Y.Z, removed in X.Y.Z.`), not whether the release and
+  the note are right.
 
 # Personal configuration
 

@@ -10,7 +10,7 @@ import { SimulationStyles } from './simulation-styles.js';
 const flushMutations = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
 const FORCED = { 'forced-colors': 'active' } as const;
-const NO_RULES: ForcedColorRules = { exempt: [], reenabled: [], gradientVars: [], layerVars: [] };
+const NO_RULES: ForcedColorRules = { exempt: [], exemptNone: [], reenabled: [], gradientVars: [], layerVars: [] };
 
 /** The rules of `NO_RULES` with what `found` says instead. */
 const rulesOf = (found: Partial<ForcedColorRules>): ForcedColorRules => ({ ...NO_RULES, ...found });
@@ -104,7 +104,7 @@ describe('SimulationStyles', () => {
         const rules = apply.mock.calls.map(([, forced]) => forced?.rules);
 
         expect(rules).toHaveLength(3);
-        expect(rules[0]).toEqual(rulesOf({ exempt: ['.dot'] }));
+        expect(rules[0]).toEqual(rulesOf({ exempt: ['.dot'], exemptNone: ['.dot'] }));
         expect(rules[1]).toBe(rules[0]);
         expect(rules[2]).toBe(rules[0]);
     });
@@ -122,7 +122,7 @@ describe('SimulationStyles', () => {
 
         expect(document.adoptedStyleSheets).toHaveLength(1);
         // Without its layer, which jsdom does not take.
-        expect(textOf(sheet)).toBe(forcedColorsCss(rulesOf({ exempt: ['.dot'] }), 'dark', false));
+        expect(textOf(sheet)).toBe(forcedColorsCss(rulesOf({ exempt: ['.dot'], exemptNone: ['.dot'] }), 'dark', false));
         expect(ignore).toHaveBeenCalledWith(sheet);
         // The engine has rewritten the sheets before the forced one arrives, and never gets to see it unignored.
         expect(apply.mock.invocationCallOrder[0]).toBeLessThan(adopt.mock.invocationCallOrder[0]);
@@ -301,7 +301,7 @@ describe('SimulationStyles', () => {
         await flushMutations();
         // Rewritten in place: the same sheet, still the only one adopted. The new sheet is the first one, which takes no layer in jsdom.
         expect(document.adoptedStyleSheets).toEqual([sheet]);
-        expect(textOf(sheet)).toBe(forcedColorsCss(rulesOf({ exempt: ['.dot'] }), 'dark', false));
+        expect(textOf(sheet)).toBe(forcedColorsCss(rulesOf({ exempt: ['.dot'], exemptNone: ['.dot'] }), 'dark', false));
     });
 
     it('re-applies the twins when new styles bring new exemptions', async () => {

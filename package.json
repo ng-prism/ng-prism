@@ -7,7 +7,7 @@
         "build": "nx build ng-prism",
         "build:all": "nx build ng-prism && nx run-many -t build --projects='mcp,prototype,plugin-box-model,plugin-figma,plugin-jsdoc,plugin-perf,plugin-coverage,plugin-visual-regression'",
         "test": "nx test ng-prism",
-        "check": "nx format:check && node scripts/check-declared-deps.mjs && npm run check:docs && npm run style && nx run-many -t lint test test-chromium build typecheck",
+        "check": "nx format:check && node scripts/check-declared-deps.mjs && npm run check:docs && npm run check:plugin && npm run style && nx run-many -t lint test test-chromium build typecheck",
         "check:fix": "npm run lint:fix && nx format:write && npm run style:fix",
         "lint": "nx run-many -t lint",
         "lint:fix": "node scripts/fix-until-stable.mjs eslint .",
@@ -23,6 +23,7 @@
         "test:workspace:reset": "npm run test:workspace:clean && npm run test:workspace:setup && npm run test:workspace:install",
         "check:deps": "node scripts/check-declared-deps.mjs",
         "check:docs": "node scripts/check-docs.mjs",
+        "check:plugin": "node scripts/check-agent-plugin.mjs",
         "style": "stylelint --allow-empty-input '**/*.{css,scss}'",
         "style:fix": "stylelint --allow-empty-input --fix '**/*.{css,scss}'",
         "prepare": "husky"
@@ -39,7 +40,11 @@
             "node scripts/fix-until-stable.mjs eslint",
             "prettier --write --ignore-unknown"
         ],
-        "*.{json,md,yml,js,mjs,cjs}": [
+        "*.mjs": [
+            "node scripts/fix-until-stable.mjs eslint",
+            "prettier --write --ignore-unknown"
+        ],
+        "*.{json,md,yml,js,cjs}": [
             "prettier --write --ignore-unknown"
         ],
         "*.{css,scss}": [
