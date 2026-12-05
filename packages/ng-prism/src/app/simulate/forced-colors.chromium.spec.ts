@@ -430,6 +430,73 @@ color: red;
             ]
         }));
 
+    // An icon drawn as a mask over a background in `currentColor`: Chromium forces the background to the ground like any
+    // other, and the icon is gone. Under `preserve-parent-color` it takes the forced color of the button, as an inline
+    // SVG does, `GrayText` on a disabled one.
+    it('mask-icon', () =>
+        expectSimulationToMatch({
+            html: scope(
+                `button { color: #334; background: #eef }
+                button:disabled { color: #aaa }
+                .icon { display: inline-block; width: 16px; height: 16px; background-color: currentColor; mask-image: ${CHECK} }
+                .kept .icon { forced-color-adjust: preserve-parent-color }`,
+                `<button class="on"><span class="icon"></span><svg width="16" height="16"><path d="M0 0h10v10z" fill="currentColor" /></svg></button>
+                <button class="off" disabled><span class="icon"></span><svg width="16" height="16"><path d="M0 0h10v10z" fill="currentColor" /></svg></button>
+                <button class="kept on"><span class="icon"></span></button>
+                <button class="kept off" disabled><span class="icon"></span></button>`
+            ),
+            probes: [
+                { name: 'icon', selector: 'button.on:not(.kept) .icon', properties: ['background-color'] },
+                { name: 'icon-disabled', selector: 'button.off:not(.kept) .icon', properties: ['background-color'] },
+                { name: 'svg', selector: 'button.on path', properties: ['fill'] },
+                { name: 'svg-disabled', selector: 'button.off path', properties: ['fill'] },
+                { name: 'kept', selector: 'button.kept.on .icon', properties: ['background-color'] },
+                { name: 'kept-disabled', selector: 'button.kept.off .icon', properties: ['background-color'] }
+            ]
+        }));
+
+    // Chromium keeps the colors the author wrote and forces them where it paints. An element under
+    // `forced-color-adjust: none` that has no color of its own inherits the one of its parent from before that, the
+    // author's, and `preserve-parent-color` the forced one. A button or a field under `none` keeps the color its user
+    // agent gives it. Where the color before forcing is the browser's own, the simulation takes the forced one below
+    // it: the same for a button, `ButtonText` either way, and not for a link or a disabled control (styleguide-ui.md ›
+    // Forced colors › Where it differs).
+    it('none-inherits-the-author-color', () =>
+        expectSimulationToMatch({
+            html: scope(
+                `.n { forced-color-adjust: none }
+                .p { forced-color-adjust: preserve-parent-color }
+                .red { color: red }
+                .tok { --c: #00c; color: var(--c) }
+                .own { color: #0a0 }
+                .sys { color: Highlight }
+                .author { color: #334 }
+                .author:disabled { color: #aaa }`,
+                `<div class="red"><span class="n plain">plain <b class="child">child</b></span></div>
+                <div class="red"><span class="p kept">kept</span></div>
+                <div class="tok"><span class="n token">token</span></div>
+                <div class="red"><span class="n own"><span class="n nested">nested</span></span></div>
+                <div class="sys"><span class="n system">system</span></div>
+                <button class="author"><span class="n in-button">icon</span></button>
+                <button class="author" disabled><span class="n in-disabled">icon</span></button>
+                <div class="red"><button><span class="n in-native">icon</span></button></div>
+                <div class="red"><button class="n exempt-button">button</button><input class="n exempt-field" /></div>`
+            ),
+            probes: [
+                { name: 'plain', selector: '.plain', properties: ['color', 'border-top-color'] },
+                { name: 'child', selector: '.child', properties: ['color'] },
+                { name: 'kept', selector: '.kept', properties: ['color'] },
+                { name: 'token', selector: '.token', properties: ['color'] },
+                { name: 'nested', selector: '.nested', properties: ['color'] },
+                { name: 'system', selector: '.system', properties: ['color'] },
+                { name: 'in-button', selector: '.in-button', properties: ['color'] },
+                { name: 'in-disabled', selector: '.in-disabled', properties: ['color'] },
+                { name: 'in-native', selector: '.in-native', properties: ['color'] },
+                { name: 'exempt-button', selector: '.exempt-button', properties: ['color'] },
+                { name: 'exempt-field', selector: '.exempt-field', properties: ['color'] }
+            ]
+        }));
+
     // Chromium turns the dot into Canvas, as white as the author's dot in the light palette and black in the dark one.
     it('radio-dark', () =>
         expectSimulationToMatch({

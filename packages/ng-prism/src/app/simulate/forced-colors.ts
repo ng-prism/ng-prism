@@ -8,6 +8,8 @@ import { SCOPE_IN_SUFFIX, SCOPE_OUT_SUFFIX, SIM_SCOPE, splitList, splitPseudoEle
 export interface ForcedColorRules {
     /** Selectors of rules that declare `forced-color-adjust: none` or `preserve-parent-color`: they and everything below them keep the author's colors. */
     exempt: string[];
+    /** Of {@link exempt}, the selectors of rules that declare `none`: an element they match without a color of its own takes the one its parent has before forcing, where `preserve-parent-color` takes the forced one. */
+    exemptNone: string[];
     /** Selectors of rules that declare `forced-color-adjust: auto`: an element below an exemption that matches one has its colors forced again, and so has everything below it. */
     reenabled: string[];
     /** Custom properties that some declaration gives a gradient and none a `url()`: a background image that reads one is dropped like a gradient written out. */
@@ -18,6 +20,7 @@ export interface ForcedColorRules {
 
 interface Found {
     exempt: Set<string>;
+    exemptNone: Set<string>;
     reenabled: Set<string>;
     /** The custom properties that a declaration gives a gradient. */
     gradientVars: Set<string>;
@@ -51,7 +54,7 @@ export function collectForcedColorRules(doc: Document, skip: Iterable<CSSStyleSh
 
 /** {@link collectForcedColorRules} for `sheets` and what they import, and no other sheet: for the styles that arrive while forced colors are on. */
 export function collectForcedColorRulesIn(sheets: Iterable<CSSStyleSheet>, skip: Iterable<CSSStyleSheet> = []): ForcedColorRules {
-    const found: Found = { exempt: new Set(), reenabled: new Set(), gradientVars: new Set(), urlVars: new Set(), layerVars: new Set() };
+    const found: Found = { exempt: new Set(), exemptNone: new Set(), reenabled: new Set(), gradientVars: new Set(), urlVars: new Set(), layerVars: new Set() };
     // A sheet to skip counts as read already.
     const seen = new Set<object>(skip);
 
@@ -59,6 +62,7 @@ export function collectForcedColorRulesIn(sheets: Iterable<CSSStyleSheet>, skip:
 
     return {
         exempt: Array.from(found.exempt),
+        exemptNone: Array.from(found.exemptNone),
         reenabled: Array.from(found.reenabled),
         // One declaration with a `url()` is enough to keep the image, wherever the property is given a gradient.
         gradientVars: Array.from(found.gradientVars).filter((name) => !found.urlVars.has(name)),
@@ -70,13 +74,20 @@ export function collectForcedColorRulesIn(sheets: Iterable<CSSStyleSheet>, skip:
 export function sameForcedColorRules(a: ForcedColorRules, b: ForcedColorRules): boolean {
     const same = (x: readonly string[], y: readonly string[]): boolean => x.length === y.length && x.every((item, i) => item === y[i]);
 
-    return same(a.exempt, b.exempt) && same(a.reenabled, b.reenabled) && same(a.gradientVars, b.gradientVars) && same(a.layerVars, b.layerVars);
+    return (
+        same(a.exempt, b.exempt) &&
+        same(a.exemptNone, b.exemptNone) &&
+        same(a.reenabled, b.reenabled) &&
+        same(a.gradientVars, b.gradientVars) &&
+        same(a.layerVars, b.layerVars)
+    );
 }
 
 /** `rules` with what `more` adds, each list in the order it was found, once; `rules` itself if `more` adds nothing. */
 export function mergeForcedColorRules(rules: ForcedColorRules, more: ForcedColorRules): ForcedColorRules {
     const merged: ForcedColorRules = {
         exempt: Array.from(new Set([...rules.exempt, ...more.exempt])),
+        exemptNone: Array.from(new Set([...rules.exemptNone, ...more.exemptNone])),
         reenabled: Array.from(new Set([...rules.reenabled, ...more.reenabled])),
         gradientVars: Array.from(new Set([...rules.gradientVars, ...more.gradientVars])),
         layerVars: Array.from(new Set([...rules.layerVars, ...more.layerVars]))
@@ -148,6 +159,7 @@ function record(selectorList: string, cssText: string, found: Found): void {
         // A pseudo-element has no subtree to exempt or to take an exemption back for.
         if (selector === '' || splitPseudoElement(selector).pseudoElement !== '') continue;
         if (exempt) found.exempt.add(selector);
+        if (adjust === 'none') found.exemptNone.add(selector);
         if (reenabled) found.reenabled.add(selector);
     }
 }
@@ -266,7 +278,10 @@ const INSIDE = `${ROOTS} *`;
  *   color it stops at the element that sets it: what is inside a `<mark>`, and its generated
  *   content, gets `Canvas`, not `Mark`,
  * - `--prism-sim-outline`, the outline of the element with visible focus, and of no other, not
- *   even its generated content; any other outline is `currentcolor`.
+ *   even its generated content; any other outline is `currentcolor`,
+ * - `--prism-sim-author-fg`, the text color as the author's rules set it, before forcing, which the
+ *   twins keep (forced-values.ts) and an element under `forced-color-adjust: none` takes. The
+ *   elements a user agent colors start without one: their color before forcing is the browser's.
  */
 
 /**
@@ -307,12 +322,13 @@ const COLORS: readonly string[] = [
 // and the outline of the element with visible focus. Each sets its color, which the user agent sets
 // in the page's normal palette; their borders and outlines follow it.
 const TEXT = 'color: var(--prism-sim-fg)';
-const FIELD: readonly string[] = ['--prism-sim-fg: FieldText', TEXT, 'background-color: Field'];
-const BUTTON: readonly string[] = ['--prism-sim-fg: ButtonText', TEXT, 'background-color: ButtonFace'];
-const SURFACE: readonly string[] = [TEXT, 'background-color: Canvas'];
-const LINK: readonly string[] = ['--prism-sim-fg: LinkText', TEXT];
+const NO_AUTHOR_TEXT = '--prism-sim-author-fg: initial';
+const FIELD: readonly string[] = ['--prism-sim-fg: FieldText', TEXT, NO_AUTHOR_TEXT, 'background-color: Field'];
+const BUTTON: readonly string[] = ['--prism-sim-fg: ButtonText', TEXT, NO_AUTHOR_TEXT, 'background-color: ButtonFace'];
+const SURFACE: readonly string[] = [TEXT, NO_AUTHOR_TEXT, 'background-color: Canvas'];
+const LINK: readonly string[] = ['--prism-sim-fg: LinkText', TEXT, NO_AUTHOR_TEXT];
 const DISABLED: readonly string[] = ['--prism-sim-fg: GrayText', TEXT];
-const MARK: readonly string[] = ['--prism-sim-fg: MarkText', TEXT, 'background-color: Mark'];
+const MARK: readonly string[] = ['--prism-sim-fg: MarkText', TEXT, NO_AUTHOR_TEXT, 'background-color: Mark'];
 const PLACEHOLDER: readonly string[] = ['--prism-sim-fg: GrayText', TEXT];
 const FOCUSED: readonly string[] = ['--prism-sim-outline: Highlight'];
 const INSIDE_FOCUSED: readonly string[] = ['--prism-sim-outline: initial'];
@@ -346,6 +362,20 @@ const RULES = ':where(hr)';
 const MARKS = ':where(mark)';
 const INSIDE_MARKS = ':where(mark *)';
 const PLACEHOLDERS = ':where(input, textarea)::placeholder';
+
+/** The elements a user agent gives a color of their own, outside the mode as well. */
+const USER_AGENT_COLORED = `:where(${[LINKS, BUTTONS, FIELDS, SURFACES, RULES, MARKS].join(', ')})`;
+
+/**
+ * The elements that a `forced-color-adjust: none` of the author's exempts by itself: not below another
+ * exemption, whose colors they inherit as the author keeps them there, and not an element a user agent
+ * colors, which has that color before forcing.
+ */
+function unforcedSelector(rules: ForcedColorRules): string {
+    const below = exemptOf(rules).map((selector) => `${selector} *`);
+
+    return `${INSIDE}:where(${rules.exemptNone.join(', ')}):not(:where(${below.join(', ')})):not(${USER_AGENT_COLORED})`;
+}
 
 // Chromium takes any outline of the focused element to `Highlight`, a transparent one or not, but
 // only under `:focus-visible`: a button focused by a click keeps the text color.
@@ -458,6 +488,14 @@ const INLINE_NET: readonly (readonly [string, string])[] = [
  * exemption has inherited, a link's `LinkText` for one. An `<svg>` is exempt as
  * Chromium's own styles make it, and a `<foreignObject>` in it is taken back.
  *
+ * Chromium keeps the author's colors and forces them where it paints, so an
+ * element that a `none` exempts and that has no color of its own takes the one
+ * its parent has before forcing, where `preserve-parent-color` takes the forced
+ * one. Here it takes the author's text color that the twins keep in
+ * `--prism-sim-author-fg`. Where the color before forcing is the browser's own,
+ * below an element a user agent colors or with no color of the author's above
+ * it, it takes the forced one: the browser's is not known here.
+ *
  * The system colors it names are written as their values in `palette`
  * ({@link resolveSystemColors}): the keywords would resolve against the
  * browser's normal palette under the scope root's `color-scheme`, not against
@@ -492,7 +530,9 @@ export function forcedColorsCss(rules: ForcedColorRules, palette: ForcedPaletteN
         // Before the element with visible focus, as for the marks: a state the canvas forces on every element of a
         // component puts one inside another, and each of them has it.
         block([`${inside}${INSIDE_FOCUS}`, ...generatedContent(`${inside}${FOCUS}`)], INSIDE_FOCUSED),
-        block([`${inside}${FOCUS}`], FOCUSED)
+        block([`${inside}${FOCUS}`], FOCUSED),
+        // Exempt, it has no other rule here. Without a color before forcing above it, `var()` leaves it the inherited one.
+        ...(rules.exemptNone.length > 0 ? [block([unforcedSelector(rules)], ['color: var(--prism-sim-author-fg)'])] : [])
     ].join('\n\n');
     // Not on the roots, which the simulation gives an inline `color-scheme`.
     const net = INLINE_NET.map(([attribute, declaration]) => block([`${INSIDE}${attribute}${exempt}${OVERLAY_STRUCTURE}`], [declaration], true)).join('\n\n');

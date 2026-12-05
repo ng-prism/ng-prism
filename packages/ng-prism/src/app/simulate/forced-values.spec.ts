@@ -23,8 +23,18 @@ function d(property: string, value: string, important = false): Declaration {
 describe('forcedTwin', () => {
     describe('foreground colors', () => {
         it('takes the foreground of the context for the text color, a transparent color included', () => {
-            expect(forcedTwin([d('color', 'red')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)')]);
-            expect(forcedTwin([d('color', 'transparent')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)')]);
+            expect(forcedTwin([d('color', 'red')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)'), d('--prism-sim-author-fg', 'red')]);
+            expect(forcedTwin([d('color', 'transparent')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)'), d('--prism-sim-author-fg', 'transparent')]);
+        });
+
+        it('keeps the text color as the author wrote it, which an element under forced-color-adjust: none inherits, with its priority', () => {
+            expect(forcedTwin([d('color', 'red', true)], ctx)).toEqual([d('color', 'var(--prism-sim-fg)', true), d('--prism-sim-author-fg', 'red', true)]);
+            expect(forcedTwin([d('color', 'var(--tok)')], ctx)).toEqual([
+                d('color', 'var(--prism-sim-sys-tok, var(--prism-sim-fg))'),
+                d('--prism-sim-author-fg', 'var(--tok)')
+            ]);
+            // A system color as the palette has it, as Chromium resolves it in the mode.
+            expect(forcedTwin([d('color', 'Highlight')], ctx)).toEqual([d('color', 'rgba(0, 230, 255, 0.8)'), d('--prism-sim-author-fg', 'rgba(0, 230, 255, 0.8)')]);
         });
 
         it('takes the color of the element itself for every other foreground color, as Chromium does', () => {
@@ -90,12 +100,15 @@ describe('forcedTwin', () => {
 
         it('leaves a system color standing, in the palette, with its priority', () => {
             expect(forcedTwin([d('border-top-color', 'Highlight', true)], ctx)).toEqual([d('border-top-color', 'rgba(0, 230, 255, 0.8)', true)]);
-            expect(forcedTwin([d('color', 'light-dark(Highlight, Mark)')], ctx)).toEqual([d('color', 'light-dark(rgba(0, 230, 255, 0.8), #ffff00)')]);
+            expect(forcedTwin([d('color', 'light-dark(Highlight, Mark)')], ctx)).toEqual([
+                d('color', 'light-dark(rgba(0, 230, 255, 0.8), #ffff00)'),
+                d('--prism-sim-author-fg', 'light-dark(rgba(0, 230, 255, 0.8), #ffff00)')
+            ]);
             expect(forcedTwin([d('outline-color', 'Highlight')], ctx)).toEqual([d('outline-color', 'rgba(0, 230, 255, 0.8)')]);
         });
 
         it('forces the system colors that Chromium forces like any other color', () => {
-            expect(forcedTwin([d('color', 'AccentColor')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)')]);
+            expect(forcedTwin([d('color', 'AccentColor')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)'), d('--prism-sim-author-fg', '#0075ff')]);
             expect(forcedTwin([d('background-color', 'AccentColor')], ctx)).toEqual([d('background-color', 'rgb(from AccentColor var(--prism-sim-bg-rgb) / alpha)')]);
         });
 
@@ -105,7 +118,10 @@ describe('forcedTwin', () => {
         });
 
         it('lets a system color stand that a custom property holds', () => {
-            expect(forcedTwin([d('color', 'var(--tok)')], ctx)).toEqual([d('color', 'var(--prism-sim-sys-tok, var(--prism-sim-fg))')]);
+            expect(forcedTwin([d('color', 'var(--tok)')], ctx)).toEqual([
+                d('color', 'var(--prism-sim-sys-tok, var(--prism-sim-fg))'),
+                d('--prism-sim-author-fg', 'var(--tok)')
+            ]);
             expect(forcedTwin([d('outline-color', 'var(--tok)', true)], ctx)).toEqual([
                 d('outline-color', 'var(--prism-sim-sys-tok, var(--prism-sim-outline, currentcolor))', true)
             ]);
@@ -113,8 +129,14 @@ describe('forcedTwin', () => {
         });
 
         it('forces a value in which var() is only a part, or has a fallback', () => {
-            expect(forcedTwin([d('color', 'color-mix(in srgb, var(--tok), red)')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)')]);
-            expect(forcedTwin([d('color', 'var(--tok, Highlight)')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)')]);
+            expect(forcedTwin([d('color', 'color-mix(in srgb, var(--tok), red)')], ctx)).toEqual([
+                d('color', 'var(--prism-sim-fg)'),
+                d('--prism-sim-author-fg', 'color-mix(in srgb, var(--tok), red)')
+            ]);
+            expect(forcedTwin([d('color', 'var(--tok, Highlight)')], ctx)).toEqual([
+                d('color', 'var(--prism-sim-fg)'),
+                d('--prism-sim-author-fg', 'var(--tok, rgba(0, 230, 255, 0.8))')
+            ]);
         });
 
         it('forces accent-color and scrollbar-color to auto, as Chromium does, and lets a system color stand in accent-color', () => {
@@ -329,7 +351,7 @@ describe('forcedTwin', () => {
         );
 
         it('reads a property in any case', () => {
-            expect(forcedTwin([d('COLOR', 'red')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)')]);
+            expect(forcedTwin([d('COLOR', 'red')], ctx)).toEqual([d('color', 'var(--prism-sim-fg)'), d('--prism-sim-author-fg', 'red')]);
         });
     });
 
@@ -434,6 +456,7 @@ describe('forcedTwin', () => {
     it('twins every declaration, in order', () => {
         expect(forcedTwin([d('color', 'red'), d('padding', '2px'), d('background-color', '#fff', true), d('--x', '1')], ctx)).toEqual([
             d('color', 'var(--prism-sim-fg)'),
+            d('--prism-sim-author-fg', 'red'),
             d('background-color', 'rgb(from #fff var(--prism-sim-bg-rgb) / alpha)', true),
             d('--prism-sim-sys-x', 'initial')
         ]);

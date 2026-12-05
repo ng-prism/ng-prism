@@ -10,7 +10,9 @@ import { splitList } from './scope-selector.js';
  * These functions compute the declarations of a twin; where it goes is the media engine's.
  *
  * The forced values read the context that the forced colors sheet sets: `--prism-sim-fg`,
- * `--prism-sim-bg-rgb` and `--prism-sim-outline` (forced-colors.ts).
+ * `--prism-sim-bg-rgb` and `--prism-sim-outline` (forced-colors.ts). The twin of a text color
+ * keeps the author's in `--prism-sim-author-fg`, which the sheet gives an element under
+ * `forced-color-adjust: none`.
  */
 
 /** One declaration of a rule, as the twin reads and writes it. `value` is without the `!important`. */
@@ -203,7 +205,10 @@ function nameOf(property: string): string {
  * The forced declarations of a twin: what Chromium replaces in the value the cascade chose for
  * each of them, as the sheet of the simulation reads it. `[]` when the rule forces nothing.
  *
- * - **The text color** takes the foreground of the context, `transparent` included.
+ * - **The text color** takes the foreground of the context, `transparent` included, and keeps
+ *   the author's in `--prism-sim-author-fg`, its system colors in the palette: Chromium forces
+ *   the color where it paints and keeps the author's, which an element under
+ *   `forced-color-adjust: none` without a color of its own inherits.
  * - **Every other foreground color** ({@link FOREGROUND_PROPERTIES}) takes the color of the
  *   element, `currentcolor`, as Chromium does; `outline-color` the outline of the focus before it;
  *   `-webkit-text-fill-color` follows the text color; `accent-color` and `scrollbar-color` are
@@ -239,7 +244,16 @@ function nameOf(property: string): string {
  * The priority of a declaration goes to every declaration of its twin.
  */
 export function forcedTwin(declarations: readonly Declaration[], context: TwinContext): Declaration[] {
-    return declarations.flatMap((declaration) => twinOf(declaration, context));
+    return declarations.flatMap((declaration) => {
+        const twin = twinOf(declaration, context);
+
+        return nameOf(declaration.property) === 'color' && twin.length > 0 ? [...twin, authorForeground(declaration, context.palette)] : twin;
+    });
+}
+
+/** The text color as the author wrote it, for an element under `forced-color-adjust: none` to inherit. */
+function authorForeground({ value, important }: Declaration, palette: ForcedPaletteName): Declaration {
+    return { property: '--prism-sim-author-fg', value: substituteSystemColors(value.trim(), palette), important };
 }
 
 /**
