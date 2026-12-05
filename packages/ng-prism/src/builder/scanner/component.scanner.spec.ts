@@ -3,6 +3,7 @@ import ts from 'typescript';
 import type { ScannedComponent } from '../../plugin/plugin.types.js';
 import { extractComponentApi } from './api/component-api.extractor.js';
 import { buildExportIndex } from './api/export-index.js';
+import { readFormsSupport } from './api/forms-support.js';
 import { createReporters, findShowcasedClasses, scanComponents, type ScanComponentsOptions } from './component.scanner.js';
 import { buildDeclarableIndex } from './composition/declarables.js';
 import { createCompositionContext } from './composition/read-composition.js';
@@ -15,7 +16,17 @@ jest.mock('./api/component-api.extractor.js', () => {
     return { ...actual, extractComponentApi: jest.fn(actual.extractComponentApi) };
 });
 
+// The same for a reader that runs after the extractor.
+jest.mock('./api/forms-support.js', () => {
+    const actual = jest.requireActual('./api/forms-support.js');
+
+    return { ...actual, readFormsSupport: jest.fn(actual.readFormsSupport) };
+});
+
 const FIXTURES_DIR = path.join(__dirname, '__fixtures__');
+
+/** A fixture as a diagnostic names it: relative to the working directory, which is where the specs run from (Nx) or not (repo root). */
+const fixturePath = (file: string) => path.relative(process.cwd(), path.join(FIXTURES_DIR, file));
 
 const compilerOptions: ts.CompilerOptions = {
     target: ts.ScriptTarget.ES2022,
@@ -560,7 +571,7 @@ describe('scanComponents with @Showcase values it cannot evaluate', () => {
         const message = scan().diagnostics.find((d) => d.includes('maxFileSize'))!;
 
         expect(message).toContain('UnevaluableShowcaseComponent › variants[1] "Auto hint" › inputs.maxFileSize — "megabytes(5)" (');
-        expect(message).toContain('src/builder/scanner/__fixtures__/unevaluable-showcase.component.ts:31:73) cannot be evaluated statically and was dropped.');
+        expect(message).toContain(`${fixturePath('unevaluable-showcase.component.ts')}:31:73) cannot be evaluated statically and was dropped.`);
         expect(message).not.toContain(FIXTURES_DIR);
         expect(warnSpy).toHaveBeenCalledWith(`⚠ ng-prism: ${message}`);
     });
@@ -1040,6 +1051,128 @@ describe('scanComponents with an export index', () => {
     });
 });
 
+describe('scanComponents with content slots and forms support', () => {
+    let showcased: ReturnType<typeof findShowcasedClasses>;
+    let checker: ts.TypeChecker;
+    let components: ScannedComponent[];
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'slots-forms-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+
+        checker = result.program.getTypeChecker();
+        showcased = findShowcasedClasses(result.entries[0].exports, checker);
+        components = scanComponents(showcased, checker, { api: true, catalogApi: true });
+    });
+
+    it('reads neither without the catalog option, which only the catalog builder sets', () => {
+        const readForms = jest.mocked(readFormsSupport);
+
+        readForms.mockClear();
+
+        const api = scanComponents(showcased, checker, { api: true }).find((c) => c.className === 'SlotsFormsComponent')!.api!;
+
+        expect(api).toBeDefined();
+        expect(api).not.toHaveProperty('contentSlots');
+        expect(api).not.toHaveProperty('forms');
+        expect(readForms).not.toHaveBeenCalled();
+    });
+
+    it('sets both in the API of a component', () => {
+        const api = components.find((c) => c.className === 'SlotsFormsComponent')!.api!;
+
+        expect(api.contentSlots).toEqual(['[label]', '*']);
+        expect(api.forms).toEqual({ valueAccessor: true });
+    });
+
+    it('sets the forms support of a directive and leaves the content slots out', () => {
+        const api = components.find((c) => c.className === 'SlotsFormsDirective')!.api!;
+
+        expect(api.contentSlots).toBeUndefined();
+        expect(api.forms).toEqual({ valueAccessor: true });
+    });
+});
+
+describe('scanComponents with inputs in the decorator metadata', () => {
+    let apiOf: (className: string) => NonNullable<ScannedComponent['api']>;
+    let withoutCatalogApi: ScannedComponent[];
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'metadata-inputs', 'metadata-inputs-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+        const checker = result.program.getTypeChecker();
+        // The setter inputs print the notice about decorator inputs, which another test covers.
+        const warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+        const showcased = findShowcasedClasses(result.entries[0].exports, checker);
+        const components = scanComponents(showcased, checker, { api: true, catalogApi: true });
+
+        withoutCatalogApi = scanComponents(showcased, checker, { api: true });
+        warnSpy.mockRestore();
+        apiOf = (className) => components.find((c) => c.className === className)!.api!;
+    });
+
+    it('leaves the mark out without the catalog option', () => {
+        expect(withoutCatalogApi.every((c) => c.api !== undefined && !('inputsIncomplete' in c.api))).toBe(true);
+    });
+
+    it("marks the inputs incomplete when the decorator's metadata has inputs", () => {
+        expect(apiOf('MetadataInputsDirective').inputsIncomplete).toBe(true);
+    });
+
+    it('marks the inputs incomplete when a spread may bring inputs into the metadata', () => {
+        expect(apiOf('SpreadMetadataComponent').inputsIncomplete).toBe(true);
+    });
+
+    it('leaves the mark out for plain metadata', () => {
+        expect(apiOf('PlainMetadataComponent')).not.toHaveProperty('inputsIncomplete');
+    });
+
+    it('marks the inputs incomplete for an @Input() or @Output() on an accessor, which the scan does not read', () => {
+        expect(apiOf('SetterInputComponent').inputsIncomplete).toBe(true);
+        expect(apiOf('ValueSetterComponent').inputsIncomplete).toBe(true);
+        expect(apiOf('GetterOutputDirective').inputsIncomplete).toBe(true);
+        expect(apiOf('InheritedSetterInputComponent').inputsIncomplete).toBe(true);
+    });
+});
+
+describe('scanComponents with @Input() on a setter', () => {
+    let showcased: ReturnType<typeof findShowcasedClasses>;
+    let checker: ts.TypeChecker;
+    let warnSpy: jest.SpyInstance;
+
+    beforeAll(() => {
+        const entryFile = path.join(FIXTURES_DIR, 'metadata-inputs', 'metadata-inputs-api.ts');
+        const result = resolveEntryPointExports([{ entryFile, importPath: 'fixture' }], compilerOptions);
+
+        checker = result.program.getTypeChecker();
+        showcased = findShowcasedClasses(result.entries[0].exports, checker);
+    });
+
+    beforeEach(() => {
+        warnSpy = jest.spyOn(console, 'warn').mockImplementation();
+    });
+
+    afterEach(() => {
+        warnSpy.mockRestore();
+    });
+
+    it('prints the notice about decorator inputs for a setter input, an inherited one included', () => {
+        scanComponents(showcased, checker, { api: false });
+
+        const messages = warnSpy.mock.calls.map((call) => String(call[0]));
+
+        expect(messages).toContainEqual(expect.stringContaining('ValueSetterComponent uses @Input() decorators which are not fully supported'));
+        expect(messages).toContainEqual(expect.stringContaining('InheritedSetterInputComponent inherits @Input() decorators from SetterInputBase'));
+    });
+
+    it('does not read the setter input into the inputs', () => {
+        const components = scanComponents(showcased, checker, { api: false });
+
+        expect(components.find((c) => c.className === 'SetterInputComponent')!.inputs.map((i) => i.name)).toEqual(['label']);
+        expect(components.find((c) => c.className === 'ValueSetterComponent')!.inputs).toEqual([]);
+    });
+});
+
 describe('scanComponents when the API of a component cannot be read', () => {
     let checker: ts.TypeChecker;
     let exports: ts.Symbol[];
@@ -1089,6 +1222,26 @@ describe('scanComponents when the API of a component cannot be read', () => {
 
         expect(messages).toEqual(['⚠ ng-prism: FixtureTabsComponent: could not read its API for the API page (boom); the page falls back to its inputs and outputs.']);
         expect(diagnostics).toEqual([]);
+    });
+
+    it('leaves the component without an API when a reader after the extractor throws', () => {
+        const readForms = jest.mocked(readFormsSupport);
+        const realReadForms = readForms.getMockImplementation()!;
+
+        extract.mockImplementation(realExtract);
+        readForms.mockImplementation((hierarchy) => {
+            if (hierarchy.classes[0].classDecl.name?.text === 'FixtureTabsComponent') throw new Error('boom');
+            return realReadForms(hierarchy);
+        });
+
+        try {
+            const components = scanComponents(findShowcasedClasses(exports, checker), checker, { catalogApi: true });
+
+            expect(components.find((c) => c.className === 'FixtureTabsComponent')!.api).toBeUndefined();
+            expect(components.filter((c) => c.className !== 'FixtureTabsComponent').every((c) => c.api !== undefined)).toBe(true);
+        } finally {
+            readForms.mockImplementation(realReadForms);
+        }
     });
 });
 
@@ -1144,7 +1297,7 @@ describe('scanComponents with composition fields', () => {
     it('points a diagnostic at the property it is about', () => {
         const message = scan().diagnostics.find((d) => d.includes('variants[2] "Both" › content'))!;
 
-        expect(message).toContain('(src/builder/scanner/__fixtures__/composition-fields.component.ts:17:25)');
+        expect(message).toContain(`(${fixturePath('composition-fields.component.ts')}:17:25)`);
         expect(message).not.toContain(FIXTURES_DIR);
     });
 
@@ -1250,7 +1403,7 @@ describe('scanComponents with composition fields', () => {
         const gap = scanComponents(findShowcasedClasses(exports, checker), checker, { diagnostics, notices, composition }).find((c) => c.className === 'GapComponent')!;
 
         expect(gap.composition?.variantCases).toEqual([0]);
-        expect(gap.composition?.cases[0].origin).toBe('variants[1] "After gap" (src/builder/scanner/__fixtures__/composition-fields.component.ts:63:31)');
+        expect(gap.composition?.cases[0].origin).toBe(`variants[1] "After gap" (${fixturePath('composition-fields.component.ts')}:63:31)`);
         expect([...notices]).toContainEqual(expect.stringMatching(/^GapComponent › imports\[1\] — "Listed" from "lib" is not a component, directive or pipe/));
     });
 

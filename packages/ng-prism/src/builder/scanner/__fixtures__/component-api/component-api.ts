@@ -2,3 +2,4 @@
 export { FixtureTabsComponent } from './fixture-tabs.component.js';
 export { FixtureNumberFieldDirective } from './fixture-field.directive.js';
 export { FixtureLegacyListComponent } from './fixture-legacy-list.component.js';
+export { FixtureTaggedComponent } from './fixture-tagged.component.js';

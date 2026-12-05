@@ -18,13 +18,18 @@ export interface CreateScannerOptions {
 }
 
 /**
- * What the scan reads beyond the components, each `true` when not given. The
- * build reads only what a plugin in the config uses: services and pipes are
- * then only counted, and components come without `api`.
+ * What the scan reads beyond the components, each `true` when not given except
+ * `catalogApi`. The build reads only what a plugin in the config uses:
+ * services and pipes are then only counted, and components come without `api`.
  */
 export interface ScanOptions {
     /** {@link ScannedComponent.api}, read for a plugin with `componentApi`. */
     componentApi?: boolean;
+    /**
+     * The fields of {@link ScannedComponent.api} only the catalog uses, `contentSlots`, `forms`, `inputsIncomplete`,
+     * `hostDirectives` and `exportAs`; `false` when not given.
+     */
+    catalogApi?: boolean;
     /** Services, read for a plugin with a view panel that applies to them. */
     services?: boolean;
     /** Pipes, read for a plugin with a view panel that applies to them. */
@@ -41,6 +46,12 @@ export interface ScanResult {
     unread: { services: number; pipes: number };
     /** One message per @Showcase value the scan had to drop, already printed as a warning. */
     diagnostics: string[];
+    /**
+     * The names of everything each entry point exports, by its `importPath`: classes, functions, constants and types
+     * alike, not only the showcased classes. What the catalog's `setup` names, such as a provider function, is checked
+     * against it.
+     */
+    exportNames: Record<string, string[]>;
 }
 
 export interface Scanner {
@@ -82,7 +93,7 @@ export function createScanner(options: CreateScannerOptions): Scanner {
     let previousProgram: ts.Program | undefined;
 
     return {
-        scan({ componentApi = true, services: readServices = true, pipes: readPipes = true }: ScanOptions = {}): ScanResult {
+        scan({ componentApi = true, catalogApi = false, services: readServices = true, pipes: readPipes = true }: ScanOptions = {}): ScanResult {
             const { program, entries } = resolveEntryPointExports(options.entryPoints, compilerOptions, previousProgram, sourceFiles.host);
 
             previousProgram = program;
@@ -106,10 +117,13 @@ export function createScanner(options: CreateScannerOptions): Scanner {
             const partOrigins = new Map<ScannedComponent, ts.Expression>();
 
             const fromPrimary = new Set<object>();
+            const exportNames: Record<string, string[]> = {};
 
             for (const { exports, importPath, primary } of entries) {
+                exportNames[importPath] = exports.map(({ name }) => name);
+
                 const showcased = findShowcasedClasses(exports, checker);
-                const components = scanComponents(showcased, checker, { ...context, api: componentApi, composition, partOrigins });
+                const components = scanComponents(showcased, checker, { ...context, api: componentApi, catalogApi, composition, partOrigins });
                 const services = readServices ? scanServices(showcased, checker, context) : [];
                 const pipes = readPipes ? scanPipes(showcased, checker, context) : [];
 
@@ -137,7 +151,8 @@ export function createScanner(options: CreateScannerOptions): Scanner {
                 services: dedupe(allServices, fromPrimary),
                 pipes: dedupe(allPipes, fromPrimary),
                 unread: { services: unreadServices.size, pipes: unreadPipes.size },
-                diagnostics
+                diagnostics,
+                exportNames
             };
         }
     };

@@ -1,0 +1,36 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        "rootDir": "src",
+        "outDir": "dist",
+        "tsBuildInfoFile": "dist/tsconfig.lib.tsbuildinfo",
+        "emitDeclarationOnly": false,
+        "forceConsistentCasingInFileNames": true,
+        "types": ["node"],
+        "paths": {
+            "@ng-prism/core": ["../ng-prism/dist/index.d.ts"],
+            "@ng-prism/core/*": ["../ng-prism/dist/*/index.d.ts"],
+            "@ng-prism/mcp": ["../mcp/dist/index.d.ts"]
+        }
+    },
+    "angularCompilerOptions": {
+        "compilationMode": "full"
+    },
+    // The messages of the stage, which the view and the stage post each other, are typed for the preview as well
+    // (src/preview/render-preview.ts plays the view): the one file of src/view/ the server compiles, with no DOM in it.
+    "files": ["src/view/stage-messages.ts"],
+    "include": ["src/**/*.ts"],
+    "references": [],
+    "exclude": [
+        "jest.config.ts",
+        "jest.config.cts",
+        "src/view/**",
+        // What the view sees of the runtime in the page (DOM types): tsconfig.view.json checks it with the view.
+        "src/shared/runtime-contract.ts",
+        "src/**/*.spec.ts",
+        "src/**/*.test.ts",
+        "src/**/__fixtures__/**",
+        "src/**/__mocks__/**",
+        "src/**/__test-utils__/**"
+    ]
+}

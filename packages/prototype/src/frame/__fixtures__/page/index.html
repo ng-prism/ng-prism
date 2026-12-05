@@ -1,0 +1,127 @@
+<!doctype html>
+<html
+    lang="en"
+    class="theme-light"
+    data-theme="light">
+    <head>
+        <meta charset="utf-8" />
+        <title>Max Mustermann · Kandidat 12345</title>
+        <link
+            rel="stylesheet"
+            href="/assets/styles.css" />
+        <!-- From another origin, without CORS: the page cannot read its rules, the lift fetches it. -->
+        <link
+            rel="stylesheet"
+            href="REMOTE_ORIGIN/remote.css" />
+        <style>
+            .inline-rule {
+                letter-spacing: 1px;
+            }
+        </style>
+    </head>
+    <body
+        class="app-body"
+        data-user-id="12345"
+        title="Max Mustermann">
+        <app-root
+            class="shell"
+            ng-version="22.0.0">
+            <header class="topbar">
+                <nav
+                    class="topbar-nav"
+                    aria-label="Menu of Max Mustermann">
+                    <a
+                        href="mailto:max.mustermann@example.com"
+                        title="Write to Max Mustermann"
+                        class="topbar-link"
+                        >Mail</a
+                    >
+                    <span class="remote-badge">Remote</span>
+                </nav>
+            </header>
+            <main class="content">
+                <div class="layout">
+                    <div class="layout-inner">
+                        <router-outlet></router-outlet>
+                        <app-candidate-page
+                            id="candidate-12345"
+                            data-candidate-id="12345"
+                            class="page one two three four five six seven"
+                            ng-reflect-candidate="Max Mustermann">
+                            <h1 class="candidate-name">Max Mustermann</h1>
+                            <h2 class="list-heading">Kandidaten</h2>
+                            <img
+                                class="avatar"
+                                src="/assets/logo.png"
+                                alt="Max Mustermann" />
+                            <img
+                                class="photo"
+                                src="/assets/photo.png"
+                                alt="Photo of Max Mustermann"
+                                width="240"
+                                height="160" />
+                            <p class="email inline-rule">max.mustermann@example.com</p>
+                            <span class="secret-id">ID 12345</span>
+                            <form
+                                class="filters"
+                                aria-label="Filters of Max Mustermann"
+                                onsubmit="return false;">
+                                <input
+                                    class="search"
+                                    placeholder="Search for Max Mustermann"
+                                    value="" />
+                                <input
+                                    class="secret"
+                                    type="password"
+                                    value="" />
+                                <input
+                                    class="flag"
+                                    type="checkbox" />
+                                <textarea class="notes"></textarea>
+                                <select class="stage">
+                                    <option>Applied</option>
+                                    <option>Interview</option>
+                                </select>
+                                <button
+                                    type="button"
+                                    onclick="window.__clicked = true"
+                                    >Save Max Mustermann</button
+                                >
+                            </form>
+                            <canvas
+                                class="chart"
+                                width="200"
+                                height="100"></canvas>
+                            <iframe
+                                class="embed"
+                                title="Profile of Max Mustermann"
+                                src="about:blank"
+                                width="300"
+                                height="150"></iframe>
+                            <span class="mobile-only">Mobile</span>
+                            <div class="tiny"></div>
+                            <div hidden>Hidden Max Mustermann</div>
+                            <template><p>Template of Max Mustermann</p></template>
+                            <noscript>No script for Max Mustermann</noscript>
+                        </app-candidate-page>
+                    </div>
+                </div>
+            </main>
+            <footer
+                class="footer"
+                role="contentinfo"
+                >Max Mustermann Inc.</footer
+            >
+        </app-root>
+        <script>
+            // What the designer did on the page: typed and picked, so that the values exist only in the live elements.
+            document.querySelector('.search').value = 'Max Mustermann';
+            document.querySelector('.secret').value = 'hunter2';
+            document.querySelector('.flag').checked = true;
+            document.querySelector('.notes').value = 'Call Max Mustermann';
+            document.querySelector('.stage').selectedIndex = 1;
+            window.__events = [];
+            for (const type of ['pointerdown', 'mousedown', 'click', 'focusin']) document.addEventListener(type, () => window.__events.push(type), true);
+        </script>
+    </body>
+</html>

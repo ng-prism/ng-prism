@@ -41,6 +41,12 @@ interface NgPrismConfig {
         bg?: CanvasBg;
     };
     strictShowcase?: boolean;
+    catalog?: {
+        guides?: string[];
+        styles?: string[];
+        setup?: CatalogSetup[];
+        tokens?: string[];
+    };
     /** @deprecated */
     themeStylesheet?: string;
     /** @deprecated */
@@ -370,9 +376,45 @@ export default defineConfig({ strictShowcase: true });
 ng-prism: strictShowcase is enabled and 2 @Showcase value(s) were dropped; see the warnings above.
 ```
 
-`build` exits with this error, and `serve` does not start. A rescan of `serve` that fails this way logs the error, and the previous manifest stays in place.
+`build` exits with this error, and `serve` does not start. A rescan of `serve` that fails this way logs the error, and the previous manifest stays in place. The [`catalog`](api/builders.md#catalog) builder stops the same way, without writing a catalog, and counts the diagnostics of services and pipes as well, which it always reads.
 
 **Warnings:** [Build Warnings](api/build-warnings.md#strictshowcase-stopped-the-build)
+
+## Catalog
+
+What the [`catalog`](api/builders.md#catalog) builder puts into the catalog of the library for coding agents, next to what it reads from the code. The styleguide ignores it.
+
+### `catalog`
+
+**Type** `{ guides?: string[]; styles?: string[]; setup?: CatalogSetup[]; tokens?: string[] }` · **Default** none · **Since** 22.10.0 · **Experimental** until 23.0.0
+
+- **`guides`**: Markdown files that the catalog carries as guides: how the library is meant to be used, where the components alone do not tell. Paths are relative to the directory of the config file. Each has to end in `.md`. Its id is the file name without `.md`, so two guides must not share a file name, and its title is its first `#` heading outside a code block, else the id. The builder copies each to `ng-prism/guides/<id>.md` next to the catalog.
+- **`styles`**: the global stylesheets of the library that an app loads for the components to look right, such as a font or a reset. Paths inside the published package, relative to its root, with forward slashes: `assets/fonts-bundled.css` is `<package folder>/assets/fonts-bundled.css`, not a file of the source tree. The catalog lists those that exist in the package folder.
+- **`setup`**: what an app has to provide at the top level for the components to work, as references to exports of the library: a provider function, each with the entry point that exports it and the exports passed to it as `args`, in order, see [`CatalogSetup`](api/catalog-format.md#catalogsetup). The catalog lists them in the order given.
+- **`tokens`**: the files with the library's design tokens, so that an agent can use `tokens.$mpg-spacing-small` or `var(--surface)` instead of a hard `16px`: `.css` files, of which every custom property is a token, and `.scss` files, of which every top-level variable is, with the value Sass resolves. Paths inside the published package, like `styles`, so `assets/_tokens.scss` is `<package folder>/assets/_tokens.scss`. The catalog lists the tokens in the order of the files and of the file, see [`CatalogToken`](api/catalog-format.md#catalogtoken). Reading an SCSS file needs [`sass`](https://www.npmjs.com/package/sass) (1.70 or later) in the workspace, `npm i -D sass`; it is an optional peer dependency of `@ng-prism/core`, loaded only for an SCSS token file.
+
+```typescript
+export default defineConfig({
+    catalog: {
+        guides: ['docs/agents/conventions.md', 'docs/agents/styling.md'],
+        styles: ['assets/fonts-bundled.css'],
+        tokens: ['assets/_tokens.scss'],
+        setup: [
+            {
+                provider: 'provideSguiIcons',
+                from: '@softgarden/sg-ui-lib/components/atoms/icon',
+                args: [{ name: 'completeIconsSet', from: '@softgarden/sg-ui-lib/icon-data' }]
+            }
+        ]
+    }
+});
+```
+
+A guide that is not Markdown, cannot be read or shares its file name with another stops the builder before it writes anything. So does a `styles` path that is absolute or has a `..`, and a `setup` entry whose `from` is no entry point of the library or whose names an entry point does not export, since a wrong setup would break every app that follows it. A `tokens` path that is absolute or has a `..` stops it as well, and so does an SCSS token file when `sass` is not installed. A `styles` or `tokens` path that is not in the package folder is left out of the catalog, with a warning: the app could not load it. So is a token file that is neither `.css` nor `.scss`, that cannot be read, or that Sass cannot compile; the other files are still read. Run the builder after the library's build, which fills the folder. Libraries that share the config share its guides, styles, setup and tokens.
+
+**Warnings:** [Build Warnings › Catalog](api/build-warnings.md#catalog)
+
+**Guide:** [Agent Catalog › Guides](guide/agent-catalog.md#guides)
 
 ## Deprecated options
 

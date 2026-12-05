@@ -1,0 +1,27 @@
+/* Served from another origin without CORS, so that the page cannot read its rules (lift.chromium.spec.ts). */
+
+/* No font of these local names is installed: Chrome takes the woff2. */
+@font-face {
+    font-family: 'Remote Sans';
+    src:
+        local('Remote Sans Local'),
+        url('remote-sans.woff2') format('woff2'),
+        url('remote-sans.ttf') format('truetype'),
+        local('Remote Sans Last');
+}
+
+/* No text of the page is italic: the page does not load it. */
+@font-face {
+    font-family: 'Remote Sans';
+    font-style: italic;
+    src: url('remote-sans-italic.woff2') format('woff2');
+}
+
+.remote-badge {
+    font-family: 'Remote Sans', sans-serif;
+    color: rgb(1 2 3);
+}
+
+.remote-unused {
+    color: rgb(4 5 6);
+}

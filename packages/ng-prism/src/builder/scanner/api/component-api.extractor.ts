@@ -25,9 +25,10 @@ interface TypeSource {
 /**
  * What the API page of a component or directive shows beyond `inputs` and
  * `outputs`: the type of each input and the payload of each output, the
- * change output of each `model()`, the documented methods, the description
- * and tags of the class, and every documented type all of them reach, the
- * inputs first, then the outputs, then the methods.
+ * change output of each `model()`, the doc tags of each input and output, the
+ * documented methods, the description and tags of the class, and every
+ * documented type all of them reach, the inputs first, then the outputs, then
+ * the methods.
  */
 export function extractComponentApi(
     classDecl: ts.ClassDeclaration,
@@ -40,6 +41,7 @@ export function extractComponentApi(
     const collector = createTypeCollector(checker, exportIndex);
     const inputTypes: Record<string, ApiTypeRef> = {};
     const outputTypes: Record<string, ApiTypeRef> = {};
+    const memberTags: ComponentApi['memberTags'] = {};
     const modelChanges: ComponentApi['modelChanges'] = [];
 
     for (const { name, alias } of inputs) {
@@ -53,6 +55,7 @@ export function extractComponentApi(
         const ref = collector.ref(node, type, `type of ${pub}`, { kind: 'property', name: pub });
 
         inputTypes[name] = ref;
+        collectMemberTags(memberTags, name, declaration);
 
         if (isModelInput(declaration.member)) modelChanges.push({ input: name, event: modelChangeOutput(pub), type: ref });
     }
@@ -66,15 +69,23 @@ export function extractComponentApi(
         const { node, type } = readOutputPayload(declaration, name, classDecl, checker);
 
         outputTypes[name] = collector.ref(node, type, `payload of ${pub}`, { kind: 'property', name: pub });
+        collectMemberTags(memberTags, name, declaration);
     }
 
     const methods = extractDocumentedMethods(classDecl, checker, collector);
-    const api: ComponentApi = { tags: readDocTags(classDecl), inputTypes, outputTypes, modelChanges, methods, types: collector.drain() };
+    const api: ComponentApi = { tags: readDocTags(classDecl), inputTypes, outputTypes, memberTags, modelChanges, methods, types: collector.drain() };
     const description = readDescription(classDecl);
 
     if (description) api.description = description;
 
     return api;
+}
+
+/** The tags of the declaration an input or output comes from, kept only when it has any. */
+function collectMemberTags(memberTags: ComponentApi['memberTags'], name: string, { member }: Declaration): void {
+    const tags = readDocTags(member);
+
+    if (Object.keys(tags).length > 0) memberTags[name] = tags;
 }
 
 /**

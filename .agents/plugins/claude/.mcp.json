@@ -1,0 +1,8 @@
+{
+    "mcpServers": {
+        "ng-prism": {
+            "command": "npx",
+            "args": ["-y", "@ng-prism/mcp@22.8.0"]
+        }
+    }
+}

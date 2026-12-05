@@ -1,0 +1,53 @@
+/* The outlines over a frame while the designer picks an area, in a shadow root of their own: the CSS of the page and the
+   stage's reach nothing of them, and they react to no pointer. The chosen area is blue and solid, the one under the
+   pointer orange and dashed, each with its name above its top left corner, or inside it at the top of the page. Lines
+   and labels are divided by the factor the view scales the stage down by (`--scale`, on the shadow host), so that they
+   keep their size on the screen. */
+.outline {
+    --line: calc(2px / var(--scale, 1));
+
+    position: absolute;
+    box-sizing: border-box;
+    pointer-events: none;
+    border: var(--line) solid #1d4ed8;
+    border-radius: var(--line);
+}
+
+.outline[data-outline='hover'] {
+    border-color: #ea580c;
+    border-style: dashed;
+}
+
+.outline[hidden] {
+    display: none;
+}
+
+.label {
+    position: absolute;
+    bottom: calc(100% + var(--line));
+    left: calc(-1 * var(--line));
+    max-width: calc(320px / var(--scale, 1));
+    padding: 0 calc(6px / var(--scale, 1));
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: system-ui, sans-serif;
+    font-size: calc(11px / var(--scale, 1));
+    font-weight: 600;
+    line-height: calc(18px / var(--scale, 1));
+    color: #fff;
+    letter-spacing: normal;
+    white-space: nowrap;
+    background: #1d4ed8;
+    border-radius: var(--line) var(--line) 0 0;
+}
+
+.outline[data-place='inside'] .label {
+    top: 0;
+    bottom: auto;
+    left: 0;
+    border-radius: 0 0 var(--line);
+}
+
+.outline[data-outline='hover'] .label {
+    background: #ea580c;
+}

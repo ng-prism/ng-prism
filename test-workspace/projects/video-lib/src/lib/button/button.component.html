@@ -1,1 +1,7 @@
-<button class="btn" [class.btn--ghost]="variant() === 'ghost'" (click)="clicked.emit()">{{ label() }}</button>
+<button class="btn" [class]="'btn--' + variant()" [attr.aria-label]="variant() === 'icon-only' ? label() : null" (click)="clicked.emit()">
+    @if (variant() === 'icon-only') {
+        <span class="btn__icon" aria-hidden="true">{{ icon() }}</span>
+    } @else {
+        {{ label() }}
+    }
+</button>

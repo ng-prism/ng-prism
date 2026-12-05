@@ -2,7 +2,7 @@
 
 The types of `@ng-prism/core` and `@ng-prism/core/plugin`, one section per type. The decorator types are exported from `@ng-prism/core`. The manifest, API, discovery and plugin types are exported from `@ng-prism/core/plugin`, and from `@ng-prism/core` as well. Each group below says where its types come from, and a type that differs says so itself.
 
-The fields of `ShowcaseConfig` are in [ShowcaseConfig](api/showcase-config.md), those of `NgPrismConfig` in [NgPrismConfig](api/ng-prism-config.md), and the plugin interfaces (`NgPrismPlugin`, `PanelDefinition`, `PanelBadge`, `ControlDefinition`, `HeaderWidgetDefinition`, `NavigationDecorationDefinition`, `NavigationDecoration`) in [NgPrismPlugin](api/ng-prism-plugin.md).
+The fields of `ShowcaseConfig` are in [ShowcaseConfig](api/showcase-config.md), those of `NgPrismConfig` in [NgPrismConfig](api/ng-prism-config.md), those of the catalog for coding agents (`PrismCatalog` and the `Catalog*` types, exported from `@ng-prism/core/catalog`) in [Catalog Format](api/catalog-format.md), and the plugin interfaces (`NgPrismPlugin`, `PanelDefinition`, `PanelBadge`, `ControlDefinition`, `HeaderWidgetDefinition`, `NavigationDecorationDefinition`, `NavigationDecoration`) in [NgPrismPlugin](api/ng-prism-plugin.md).
 
 ## Manifest and scan
 
@@ -67,7 +67,7 @@ interface ScannedComponent {
 | `componentMeta.isDirective` | `true` if decorated with `@Directive`, `false` for `@Component`                                                                                                                                                                                                                                                                                                                             |
 | `importPath`                | Import path of the entry point that exports the class (e.g. `'my-lib'` or `'my-lib/atoms'`). The scanner sets it for every entry point it scans, the primary one included                                                                                                                                                                                                                   |
 | `baseClasses`               | Base classes with source that the class extends, nearest first. Build time only, not in the manifest                                                                                                                                                                                                                                                                                        |
-| `api`                       | What the API page needs beyond `inputs` and `outputs`, see [`ComponentApi`](#componentapi) (since 22.7.0). Only read when a plugin sets [`componentApi`](api/ng-prism-plugin.md#componentapi), missing otherwise and when a plugin hook builds the component. **Experimental**                                                                                                              |
+| `api`                       | What the API page needs beyond `inputs` and `outputs`, see [`ComponentApi`](#componentapi) (since 22.7.0). Only read when a plugin sets [`componentApi`](api/ng-prism-plugin.md#componentapi) and by the [`catalog`](api/builders.md#catalog) builder, missing otherwise and when a plugin hook builds the component. **Experimental**                                                      |
 | `composition`               | What the variants render when they have a `template` or a host template, see [`ComponentComposition`](#componentcomposition) (since 22.7.0). Missing when no variant is composed and when a plugin hook builds the component. **Experimental**                                                                                                                                              |
 | `parentClassName`           | The class name of the component or directive this one is a part of, set when the selector in `showcaseConfig.partOf` resolved to exactly one other showcased class (since 22.7.0). A plugin that works per page skips a component that has it. Missing for a component that is not a part, and for one whose `partOf` did not resolve, which stays a component of its own. **Experimental** |
 | `parts`                     | The parts of the class, sorted by title (since 22.7.0). Build time only: `onManifestReady` gets the parts here and not in `manifest.components`, and the runtime manifest carries them as [`RuntimeComponent.parts`](#runtimecomponent). `onComponentScanned` runs before the parts are nested and sees each as a component of its own. **Experimental**                                    |
@@ -94,6 +94,7 @@ interface InputMeta {
     defaultValue?: unknown;
     defaultUnreadable?: true;
     required: boolean;
+    transform?: 'boolean' | 'number' | 'other';
     doc?: string;
     model?: true;
 }
@@ -110,10 +111,13 @@ interface InputMeta {
 | `defaultValue`      | The initial value, such as the argument of `input(defaultValue)`. A `new Date(…)` default is a `Date`                                                                                                                        |
 | `defaultUnreadable` | `true` when the input starts out with a value the scan could not evaluate, such as the result of a function call (since 22.7.0). `defaultValue` is missing then. Not set for `input<string>()`, which starts out `undefined` |
 | `required`          | `true` for a required input: `input.required()`, `model.required()` or `@Input({ required: true })`                                                                                                                          |
+| `transform`         | What the input's `transform` is (since 22.10.0), see below                                                                                                                                                                   |
 | `doc`               | The JSDoc comment of the property, as written: `{@link X \| text}` keeps its bar (since 22.7.0), so a reader can tell the target from the text                                                                               |
 | `model`             | `true` for a `model()` or `model.required()` (since 22.7.0). Angular adds the output `${alias ?? name}Change` for it, which `ScannedComponent.outputs` does not list, since no class member declares it                      |
 
 `defaultUnreadable` is what tells a composition to leave an input alone. The wrapper of a [composed variant](#componentcomposition) does not bind an input with an unreadable default unless the variant sets it, because binding `undefined` would replace the default the subject has. In a variant that does not set it, its control reads `Not editable` with the reason "Its default is unknown to ng-prism".
+
+`transform` names the `transform` option of `input()` or `@Input()`: `'boolean'` for `booleanAttribute`, `'number'` for `numberAttribute` and `'other'` for any other function. It is `'other'` as well where a transform may be set that the scan cannot read in place, such as options from a shared constant or a spread, and for an `@Input()` that a `static ngAcceptInputType_<name>` of its class or a base class widens: a template may pass it what that member's type allows. It is missing only for an input that provably has none. How the scan reads it is under [Scanner › Transforms](architecture/scanner.md#transforms).
 
 ### `OutputMeta`
 
@@ -374,6 +378,7 @@ The tags of a doc block.
 ```typescript
 interface ApiDocTags {
     deprecated?: string | true;
+    experimental?: true;
     since?: string;
     version?: string;
     see?: string[];
@@ -382,7 +387,7 @@ interface ApiDocTags {
 }
 ```
 
-`deprecated` is the message of `@deprecated`, or `true` without one. `version` comes from `@version` (since 22.7.0), `default` from `@default`; prose such as "Default `x`." is not read.
+`deprecated` is the message of `@deprecated`, or `true` without one. `experimental` is set by `@experimental` (since 22.10.0), whose text is not read. `version` comes from `@version` (since 22.7.0), `default` from `@default`; prose such as "Default `x`." is not read.
 
 ### `ApiTypeRef`
 
@@ -449,7 +454,7 @@ A type card: a documented type that the API reaches.
 
 ```typescript
 interface ApiTypeDoc {
-    id: string; // the name, or `${name}@${importPath}` when two reachable types share a name; unique within one service, pipe or component
+    id: string; // the name, or `${name}@${importPath}` when two reachable types share a name; unique within one service, pipe or component. In a catalog always `${name}@${importPath}`
     name: string;
     kind: 'interface' | 'class' | 'type' | 'enum';
     importPath: string;
@@ -484,7 +489,7 @@ interface ApiSetupEntry {
 
 ### `ComponentApi`
 
-What the API page of a component or directive needs beyond `inputs` and `outputs`, as the scanner extracts it for every component and directive (since 22.7.0) when a plugin in the config sets [`componentApi`](api/ng-prism-plugin.md#componentapi). It is `ScannedComponent.api`. The JSDoc plugin draws the API tab from it, see [Components and Directives](plugins/jsdoc.md#components-and-directives).
+What the API page of a component or directive needs beyond `inputs` and `outputs`, as the scanner extracts it for every component and directive (since 22.7.0) when a plugin in the config sets [`componentApi`](api/ng-prism-plugin.md#componentapi), and always in the [`catalog`](api/builders.md#catalog) builder. It is `ScannedComponent.api`. The JSDoc plugin draws the API tab from it, see [Components and Directives](plugins/jsdoc.md#components-and-directives).
 
 ```typescript
 interface ComponentApi {
@@ -493,20 +498,36 @@ interface ComponentApi {
     inputTypes: Record<string, ApiTypeRef>; // by member name
     outputTypes: Record<string, ApiTypeRef>; // by member name
     modelChanges: { input: string; event: string; type: ApiTypeRef }[];
+    memberTags: Record<string, ApiDocTags>; // by member name
+    contentSlots?: string[];
+    forms?: { valueAccessor?: true; signalForms?: true; unreadable?: true };
+    inputsIncomplete?: true;
+    hostDirectives?: { inputs: CatalogInput[]; outputs: CatalogOutput[] };
+    exportAs?: string[];
     methods: ApiMethod[];
     types: ApiTypeDoc[];
 }
 ```
 
-| Field          | Description                                                                                                                                                                                                                                                                                                            |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `description`  | The class's own description as Markdown, with `{@link}` kept as written. Missing without one                                                                                                                                                                                                                           |
-| `tags`         | The tags of the class doc block: `deprecated`, `since`, `version`, `see` and `example`                                                                                                                                                                                                                                 |
-| `inputTypes`   | The type of each input by member name (`InputMeta.name`, not the alias), as written in `input<T>()`, `model<T>()` or the annotation, else as the compiler infers it, with `links` to the cards. An input a generic base class declares in terms of its type parameters has the type the component instantiates it with |
-| `outputTypes`  | The payload of each output by member name: the type argument of `output<T>()`, `EventEmitter<T>` or the annotation, `void` for an `output()` without one                                                                                                                                                               |
-| `modelChanges` | One entry per `model()` input: `input` is its member name, `event` the change output Angular adds for it (`${alias ?? name}Change`) and `type` the type of the model. `ScannedComponent.outputs` has no entry for it                                                                                                   |
-| `methods`      | The public methods that have a doc block of their own or an inherited one, with signatures from the code: one entry per overload signature, so a name can repeat. What is left out is the same as for a service, see [JSDoc](plugins/jsdoc.md#services)                                                                |
-| `types`        | The documented types that the inputs, outputs and methods reach, recursively. A type is documented when any scanned entry point exports it and it is not `@internal`. An `id` is unique within this list                                                                                                               |
+| Field              | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `description`      | The class's own description as Markdown, with `{@link}` kept as written. Missing without one                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `tags`             | The tags of the class doc block: `deprecated`, `experimental`, `since`, `version`, `see` and `example`                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `inputTypes`       | The type of each input by member name (`InputMeta.name`, not the alias), as written in `input<T>()`, `model<T>()` or the annotation, else as the compiler infers it, with `links` to the cards. An input a generic base class declares in terms of its type parameters has the type the component instantiates it with                                                                                                                                                                                         |
+| `outputTypes`      | The payload of each output by member name: the type argument of `output<T>()`, `EventEmitter<T>` or the annotation, `void` for an `output()` without one                                                                                                                                                                                                                                                                                                                                                       |
+| `modelChanges`     | One entry per `model()` input: `input` is its member name, `event` the change output Angular adds for it (`${alias ?? name}Change`) and `type` the type of the model. `ScannedComponent.outputs` has no entry for it                                                                                                                                                                                                                                                                                           |
+| `memberTags`       | The doc tags of each input and output by member name, from the declaration Angular takes it from, an inherited one included. Only members with a tag have an entry (since 22.10.0)                                                                                                                                                                                                                                                                                                                             |
+| `contentSlots`     | The `select` of each `<ng-content>` in template order, `'*'` for the default slot, `[]` for a component that projects nothing (since 22.10.0). Missing for a directive and for a template the scan cannot read. Only in the `catalog` builder                                                                                                                                                                                                                                                                  |
+| `forms`            | How the class takes part in forms (since 22.10.0), see below. Missing when none of its flags holds. Only in the `catalog` builder                                                                                                                                                                                                                                                                                                                                                                              |
+| `inputsIncomplete` | `true` when the class may have inputs or outputs that `inputs` and `outputs` do not list (since 22.10.0), see below. Only in the `catalog` builder                                                                                                                                                                                                                                                                                                                                                             |
+| `hostDirectives`   | The inputs and outputs the class exposes through `hostDirectives`, as [`CatalogInput`](api/catalog-format.md#cataloginput) and [`CatalogOutput`](api/catalog-format.md#catalogoutput) with `hostDirective` set (since 22.10.0), see [Inputs and outputs from host directives](api/catalog-format.md#inputs-and-outputs-from-host-directives). Missing when it exposes none. Only in the `catalog` builder, which lists them after the class's own; `inputs` and `outputs` of `ScannedComponent` leave them out |
+| `exportAs`         | The names of the class's `exportAs`, `'a, b'` as `['a', 'b']` (since 22.10.0). Missing without one. Only in the `catalog` builder                                                                                                                                                                                                                                                                                                                                                                              |
+| `methods`          | The public methods that have a doc block of their own or an inherited one, with signatures from the code: one entry per overload signature, so a name can repeat. What is left out is the same as for a service, see [JSDoc](plugins/jsdoc.md#services)                                                                                                                                                                                                                                                        |
+| `types`            | The documented types that the inputs, outputs and methods reach, recursively. A type is documented when any scanned entry point exports it and it is not `@internal`. An `id` is unique within this list                                                                                                                                                                                                                                                                                                       |
+
+`forms.valueAccessor` is set when the class or a base class provides `NG_VALUE_ACCESSOR` or implements `ControlValueAccessor`, so `formControlName` and `ngModel` work on it, and `forms.signalForms` when it implements `FormValueControl` or `FormCheckboxControl`. `forms.unreadable` says that a value accessor may come in a way the scan cannot read, so that a missing `valueAccessor` proves nothing: `providers` that are no array of plain object literals, `hostDirectives`, a spread in the metadata, a base class without source or a mixin, or an injected `NgControl` that the class registers itself with. The token and the interfaces are recognised by name: an `NG_VALUE_ACCESSOR` imported under another name or behind an alias constant sets neither `valueAccessor` nor `unreadable`.
+
+`inputsIncomplete` is set when the `@Component` or `@Directive` of the class or of a base class has an `inputs` or `outputs` property, which the scan does not read, or metadata it cannot read at all, such as a constant, a call, a spread or a computed key, and when the class or a base class declares an `@Input()` or `@Output()` on a get or set accessor, such as `@Input() set value(v)`, which the scan does not read either. It is set as well when a base class without source, such as the `.d.ts` of a package, declares inputs or outputs, which the scan names in a notice but does not list, or when the class extends a mixin or a base class that does not resolve, and when the scan cannot read `hostDirectives` in full: one that is no array literal, a spread or a constant in it, a host directive whose class it cannot find, an `inputs` or `outputs` of one that is no array of strings, or a host directive from a `.d.ts` that has host directives of its own. What the scan reads for these fields is under [Scanner › API of a Component or Directive](architecture/scanner.md#api-of-a-component-or-directive).
 
 `api` only adds to the other fields of `ScannedComponent`: `InputMeta`, `OutputMeta` and the plugin data `showcaseConfig.meta.jsdoc` keep their shape. A component in a build without a plugin that sets `componentApi`, one whose API the scan could not read, one built by a plugin hook, or one read from the manifest of an older core has no `api`, and a reader falls back to `inputs` and `outputs`.
 

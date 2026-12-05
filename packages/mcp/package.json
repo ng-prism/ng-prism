@@ -1,0 +1,56 @@
+{
+    "name": "@ng-prism/mcp",
+    "version": "22.8.0",
+    "description": "MCP server that gives AI coding agents the components, services and pipes of the Angular libraries an app uses, from the catalogs those libraries publish with ng-prism.",
+    "keywords": [
+        "@ng-prism/core",
+        "mcp",
+        "model-context-protocol",
+        "catalog",
+        "angular",
+        "ai"
+    ],
+    "license": "MIT",
+    "type": "module",
+    "engines": {
+        "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
+    },
+    "bin": {
+        "ng-prism-mcp": "./dist/bin.js"
+    },
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./package.json": "./package.json"
+    },
+    "files": [
+        "dist",
+        "!**/*.tsbuildinfo"
+    ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/ng-prism/ng-prism.git",
+        "directory": "packages/mcp"
+    },
+    "homepage": "https://ng-prism.github.io/ng-prism/",
+    "bugs": "https://github.com/ng-prism/ng-prism/issues",
+    "dependencies": {
+        "@angular/compiler": "^22.0.0",
+        "@modelcontextprotocol/server": "^2.4.0",
+        "zod": "^4"
+    },
+    "peerDependencies": {
+        "@ng-prism/core": "^22.8.0-0"
+    },
+    "peerDependenciesMeta": {
+        "@ng-prism/core": {
+            "optional": true
+        }
+    },
+    "devDependencies": {
+        "@modelcontextprotocol/client": "^2.4.0",
+        "@ng-prism/core": "*"
+    }
+}

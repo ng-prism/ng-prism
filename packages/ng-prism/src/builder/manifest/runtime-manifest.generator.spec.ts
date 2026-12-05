@@ -348,6 +348,7 @@ describe('generateRuntimeManifest component API', () => {
                 tags: {},
                 inputTypes: { variant: { text: 'Variant', links: ['Variant'] } },
                 outputTypes: {},
+                memberTags: {},
                 modelChanges: [],
                 methods: [],
                 types: []

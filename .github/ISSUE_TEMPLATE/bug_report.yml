@@ -30,6 +30,7 @@ body:
           label: Affected package
           options:
               - '@ng-prism/core'
+              - '@ng-prism/mcp'
               - '@ng-prism/plugin-box-model'
               - '@ng-prism/plugin-coverage'
               - '@ng-prism/plugin-figma'

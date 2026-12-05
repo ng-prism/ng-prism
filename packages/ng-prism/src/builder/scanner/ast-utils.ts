@@ -553,9 +553,9 @@ function skipParentheses(node: ts.Node): ts.Node {
 }
 
 /**
- * Find a decorator by name on a class or property declaration.
+ * Find a decorator by name on a class, property or accessor declaration.
  */
-export function findDecorator(node: ts.ClassDeclaration | ts.PropertyDeclaration, name: string): ts.Decorator | undefined {
+export function findDecorator(node: ts.ClassDeclaration | ts.PropertyDeclaration | ts.AccessorDeclaration, name: string): ts.Decorator | undefined {
     const decorators = ts.getDecorators(node);
 
     if (!decorators) return undefined;
@@ -604,6 +604,20 @@ export function readDecoratorField(arg: ts.Expression, key: string, checker?: ts
     const raw = evaluateExpression(arg, checker);
 
     return typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)[key] : undefined;
+}
+
+/**
+ * The name an object literal member sets, with a quoted or computed string literal (`'x'`, `['x']`) read like an
+ * identifier. `null` when the scan cannot tell: a spread, or a computed key that is no string literal.
+ */
+export function memberKey(member: ts.ObjectLiteralElementLike): string | null {
+    const { name } = member;
+
+    if (!name) return null;
+
+    if (ts.isComputedPropertyName(name)) return ts.isStringLiteralLike(name.expression) ? name.expression.text : null;
+
+    return name.text;
 }
 
 /**

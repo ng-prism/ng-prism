@@ -42,6 +42,7 @@ body:
               - An existing official plugin
               - A new plugin
               - Builder / schematics
+              - Agent catalog / MCP server (`@ng-prism/mcp`)
               - Documentation
               - Not sure
       validations:

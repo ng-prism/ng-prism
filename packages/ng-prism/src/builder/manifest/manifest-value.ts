@@ -1,4 +1,4 @@
-import { StaticDate } from '../scanner/static-date.js';
+import { StaticDate, staticDateSource } from '../scanner/static-date.js';
 
 export function json(value: unknown): string {
     return JSON.stringify(value);
@@ -19,7 +19,7 @@ export function formatKey(key: string): string {
  * Any other `Date`, such as one a plugin made, by its time.
  */
 function dateExpression(date: Date): string {
-    if (date instanceof StaticDate) return `new Date(${date.args.map((arg) => JSON.stringify(arg)).join(', ')})`;
+    if (date instanceof StaticDate) return staticDateSource(date);
 
     const time = date.getTime();
 

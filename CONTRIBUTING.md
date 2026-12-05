@@ -131,6 +131,8 @@ The `test-workspace/` directory is a real Angular workspace used as a live demo 
 | `test:workspace:clean`   | **Destructive.** Removes `test-workspace/node_modules`, `package-lock.json`, `ng-prism.config.ts` and reverts `angular.json` + `package.json` to git state. Use only for a full re-setup.                  |
 | `test:workspace:reset`   | `clean` + `setup` + `install` in one. Use after a broken state. Requires Verdaccio running.                                                                                                                |
 
+`test-lib` has a `prism-catalog` target next to `prism` and `prism-build`: `cd test-workspace && npx ng run test-lib:prism-catalog` writes its [catalog](docs/guide/agent-catalog.md) to `test-workspace/ng-prism-cache/test-lib-prism/`, and into `dist/test-lib/ng-prism/` once the library is built. An MCP client that starts `node packages/mcp/dist/bin.js --root test-workspace` finds it there.
+
 #### Common workflows
 
 **Iterating on `packages/ng-prism/` (or any plugin) while serving the demo:**
@@ -179,7 +181,7 @@ npm run docs   # Starts docsify on http://localhost:3000
 
 The tour on the docs start page and the clip per release are rendered on your machine with [HyperFrames](https://github.com/heygen-com/hyperframes) (HTML and GSAP). The picture is the real styleguide: its DOM and used CSS, lifted from a build of `test-workspace` and animated with a camera and a cursor. A film is described in one file, `.videos/reference/<film>/film.mjs`; the skill's scripts measure it, voice it (ElevenLabs), generate the HyperFrames project, render it and encode the web version, a YouTube version, a thumbnail and English subtitles. `test-workspace`'s `video-lib` holds showcases written to fit the films' code cards.
 
-The agent skill `prism-video` (`.agents/skills/prism-video/`) has the house style, the title and end card, and the scripts. They need Node 22 or later, the root Playwright, `hyperframes` and `gsap` (exact devDependencies), and `ffmpeg` (`brew install ffmpeg`). Chrome for HyperFrames comes once with `node .agents/skills/prism-video/scripts/hf.mjs browser ensure`. Run HyperFrames only through that `hf.mjs`: it turns telemetry and update checks off and refuses the commands that upload or sign in. `.videos/` is gitignored; only the tour is committed, as `docs/assets/video/tour.mp4` with `tour-poster.jpg`.
+The agent skill `prism-video` (`.agents/skills/prism-video/`) has the house style, the title and end card, and the scripts. They need Node 22 or later, the root Playwright, `hyperframes`, `gsap` and `three` (exact devDependencies; `three` draws the hero scenes), and `ffmpeg` (`brew install ffmpeg`). Chrome for HyperFrames comes once with `node .agents/skills/prism-video/scripts/hf.mjs browser ensure`. Run HyperFrames only through that `hf.mjs`: it turns telemetry and update checks off and refuses the commands that upload or sign in. `.videos/` is gitignored; only the tour is committed, as `docs/assets/video/tour.mp4` with `tour-poster.jpg`.
 
 ## Project Structure
 
@@ -190,9 +192,11 @@ ng-prism/
 │   │   └── src/
 │   │       ├── decorator/     # @Showcase decorator + types
 │   │       ├── plugin/        # Plugin API types, defineConfig()
-│   │       ├── builder/       # Angular Builder (scanner, watcher, manifest)
-│   │       ├── schematics/    # ng add schematic
+│   │       ├── builder/       # Angular Builders (scanner, watcher, manifest, catalog)
+│   │       ├── catalog/       # Catalog format, types only (@ng-prism/core/catalog)
+│   │       ├── schematics/    # ng add and catalog schematics, ng update migrations
 │   │       └── app/           # Styleguide runtime app
+│   ├── mcp/                   # @ng-prism/mcp, the MCP server that serves the catalogs to coding agents
 │   ├── plugin-box-model/      # @ng-prism/plugin-box-model
 │   ├── plugin-coverage/       # @ng-prism/plugin-coverage
 │   ├── plugin-figma/          # @ng-prism/plugin-figma
@@ -234,7 +238,7 @@ Use a descriptive branch name with a prefix:
 Before opening a PR, run the checks CI runs on GitHub:
 
 ```bash
-npm run check       # nx format:check + check-declared-deps + check-docs + stylelint + lint + test + test-chromium + build + typecheck for all packages
+npm run check       # nx format:check + check-declared-deps + check-docs + check-agent-plugin + stylelint + lint + test + test-chromium + build + typecheck for all packages
 ```
 
 CI runs the same list. It runs `test-chromium` as a step of its own on the main
@@ -300,7 +304,8 @@ an explicit `lint` target declared on `ng-prism-workspace` in `package.json`'s
 `nx.targets`, scoped to `eslint scripts jest.config.ts .agents`, which is also how
 `jest.config.ts` itself ends up linted. `nx run-many -t lint` picks it up like
 any other project's `lint` target, so `npm run lint`, `npm run check`, and CI
-all reach it.
+all reach it. `lint-staged` runs ESLint on staged `.mjs` files before Prettier,
+so a finding there blocks the commit instead of surfacing at pre-push.
 
 Stylelint covers `.scss` as well: the eight partials under
 `test-workspace/projects/test-lib/src/lib/styles/`. They need their own parser
@@ -317,6 +322,25 @@ Every target runs `eslint ... --max-warnings 0` (set once in `nx.json`'s
 not fail anything: `eslint` exits 0 with warnings, so a `warn`-level finding
 would have passed the pre-push hook and CI alike. Severity therefore expresses
 how loud a finding is in the editor, not whether it blocks.
+
+Besides the shared rule sets, the _Project rules_ block in `eslint.config.mjs`
+enforces conventions from this guide in `packages/*/src`, outside specs,
+`__fixtures__`, `__mocks__` and `__test-utils__`:
+
+- `@angular-eslint/prefer-signals` and `prefer-output-emitter-ref`: signal
+  inputs, outputs and queries instead of the decorators.
+- `no-restricted-syntax`: a `.scss` (or `.sass`) file in `styleUrl` or
+  `styleUrls` (see [Angular](#angular) below).
+- `prism/deprecated-format`, a local rule: every `@deprecated` tag starts with
+  `Deprecated since X.Y.Z, removed in X.Y.Z.` on its own line.
+- In `packages/ng-prism/src/app/`, which runs in the browser:
+  `import/no-restricted-paths` against `src/builder/`, `import/no-nodejs-modules`,
+  and `no-restricted-imports` against `typescript`.
+
+`npm run check:plugin` (`scripts/check-agent-plugin.mjs`) fails when the Claude
+Code plugin under `.agents/plugins/claude/` contains a `package.json` or a
+lockfile: Claude Code would run a dependency install there on every user's
+machine.
 
 Prettier does not run separately for TypeScript and HTML. It runs as an
 ESLint rule via `eslint-plugin-prettier`. One `eslint --fix` therefore handles
@@ -421,7 +445,7 @@ Open the PR against `main`. See [Pull Request Process](#pull-request-process) fo
 - Stylesheets under `packages/` are plain **`.css`**, not `.scss`. These packages
   are built with bare `ngc`, which has no style preprocessor: it inlines a
   referenced file verbatim, so SCSS syntax would reach the browser unchanged and
-  be silently dropped.
+  be silently dropped. ESLint rejects a `.scss` in `styleUrl`.
 
 ### General
 
@@ -439,6 +463,7 @@ Tests use **Jest 30** with **SWC** for fast TypeScript transformation.
 
 - Test files are colocated with source: `foo.spec.ts` next to `foo.ts`
 - Test fixtures go in `__fixtures__/` directories
+- The catalog of `test-lib` is the fixture of the `@ng-prism/mcp` specs, `packages/mcp/src/__fixtures__/test-lib.catalog.json`. The core's `test-workspace` spec compares it with what the `catalog` builder writes; after a change that is meant to alter it, write it anew with `UPDATE_CATALOG_FIXTURE=1 npx nx test ng-prism -- --testPathPatterns=test-workspace`
 - Helpers that several specs share go in `__test-utils__/` directories. Both are left out of the library build and of the declared-dependencies check (`npm run check:deps`), so a fixture or helper may import a package that only the root `package.json` declares, as a devDependency
 - Test environment is `node` (not `jsdom`) unless specifically required
 - In `packages/ng-prism`, a spec whose `Date`s depend on the time zone is named `*.tz.spec.ts`: `jest.config.cjs` runs it in two projects, `America/New_York` and `Europe/Berlin`, through `jest.timezone-environment.cjs`, which sets `TZ` before the spec runs and gives the zone to the spec as `__PRISM_TIMEZONE__`
@@ -502,6 +527,8 @@ npx nx run-many -t test
 | `partOf`: its rules in the reference, how a part shows in the guide                              | [api/showcase-config.md](docs/api/showcase-config.md#partof) and [guide/parts.md](docs/guide/parts.md) |
 | What the scanner can read statically                                                             | [guide/scanner-reads.md](docs/guide/scanner-reads.md)                                                  |
 | Every build message, with its cause and fix                                                      | [api/build-warnings.md](docs/api/build-warnings.md)                                                    |
+| The agent catalog: setup, publishing, guides, rules, the MCP server and its tools                | [guide/agent-catalog.md](docs/guide/agent-catalog.md)                                                  |
+| The catalog format (`PrismCatalog` and the `Catalog*` types)                                     | [api/catalog-format.md](docs/api/catalog-format.md)                                                    |
 | The contract for external tools: anchors, render marker, capture mode, the room for a focus ring | [guide/external-tooling.md](docs/guide/external-tooling.md)                                            |
 | CI patterns: report, gate, deploy                                                                | [guide/ci.md](docs/guide/ci.md)                                                                        |
 | A11y report schema                                                                               | [guide/a11y-reports.md](docs/guide/a11y-reports.md)                                                    |

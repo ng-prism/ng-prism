@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import { join } from 'node:path';
 import js from '@eslint/js';
 import globals from 'globals';
@@ -7,6 +8,58 @@ import stylistic from '@stylistic/eslint-plugin';
 import unusedImports from 'eslint-plugin-unused-imports';
 import importPlugin from 'eslint-plugin-import';
 import prettierRecommended from 'eslint-plugin-prettier/recommended';
+
+// Test-only code inside packages/: specs and the folders the builds leave out
+// (see `exclude` in each tsconfig.lib.json). The project rules below skip it.
+const TEST_ONLY = ['**/*.spec.ts', '**/__fixtures__/**', '**/__mocks__/**', '**/__test-utils__/**'];
+
+/**
+ * Rules no plugin ships. `deprecated-format` keeps every `@deprecated` tag in
+ * the shape AGENTS.md asks for (since and removal version), so a consumer
+ * reading the IDE tooltip knows how long the old API stays. Comments are not
+ * part of the AST, so `no-restricted-syntax` cannot express it.
+ */
+const prism = {
+    rules: {
+        'deprecated-format': {
+            meta: {
+                type: 'suggestion',
+                schema: [],
+                messages: {
+                    format: 'Start the @deprecated text with "Deprecated since X.Y.Z, removed in X.Y.Z." on the same line.'
+                }
+            },
+            create(context) {
+                return {
+                    Program() {
+                        for (const comment of context.sourceCode.getAllComments()) {
+                            if (comment.type !== 'Block') continue;
+
+                            // A tag starts a comment line; `@deprecated` inside prose or backticks is not one.
+                            for (const match of comment.value.matchAll(/^[\s*]*@deprecated\b(.*)$/gm)) {
+                                if (/^\s+Deprecated since \d+\.\d+\.\d+, removed in \d+\.\d+\.\d+\./.test(match[1])) continue;
+
+                                // comment.value starts after the opening `/*`.
+                                const start = comment.range[0] + 2 + match.index + match[0].indexOf('@');
+
+                                context.report({
+                                    loc: { start: context.sourceCode.getLocFromIndex(start), end: context.sourceCode.getLocFromIndex(start + match[0].trim().length) },
+                                    messageId: 'format'
+                                });
+                            }
+                        }
+                    }
+                };
+            }
+        }
+    }
+};
+
+// Every Node built-in, with and without `node:`, and its subpaths (`fs/promises`). Depending on the Node version,
+// `builtinModules` leaves out the ones that only exist with the prefix, such as `node:test`, or lists them with it:
+// `node:` covers them either way. Anchored, because a gitignore-style pattern `util` would also match `./util/x.js`.
+const NODE_BUILTIN_NAMES = [...new Set(builtinModules.map((name) => name.replace(/^node:/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))];
+const NODE_BUILTINS = `^(?:node:.+|(?:${NODE_BUILTIN_NAMES.join('|')})(?:/.+)?)$`;
 
 export default [
     {
@@ -201,6 +254,97 @@ export default [
         }
     },
 
+    // ──── @ng-prism/mcp ────
+    //
+    // The server talks to its client over stdout, so a console.log anywhere in the package breaks the protocol. bin.ts
+    // writes its usage and errors to process.stderr, the only output besides the protocol.
+    {
+        files: ['packages/mcp/src/**/*.ts'],
+        rules: {
+            'no-console': 'error'
+        }
+    },
+
+    // ──── @ng-prism/mcp, template checker ────
+    //
+    // packages/mcp/src/check/ is the template checker. It runs in the MCP server (Node) and is meant to run in a browser
+    // as well, depending on nothing but the template parser of @angular/compiler. A Node built-in would tie it to Node,
+    // and nothing but a browser build would show that, so the lint run does. The rest of the package (discovery, the
+    // server) is Node code and may import them, hence a rule for this folder alone. Specs are left out: they run in
+    // Node and may read a fixture from disk.
+    {
+        files: ['packages/mcp/src/check/**/*.ts'],
+        ignores: ['**/*.spec.ts', '**/__fixtures__/**'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: NODE_BUILTINS,
+                            message: 'The template checker takes no Node built-ins: it gets what it needs as arguments, so that it does not depend on where it runs.'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+
+    // ──── @ng-prism/prototype ────
+    //
+    // Same as @ng-prism/mcp: the server talks to Claude Desktop over stdout, so a console.log anywhere in the package
+    // breaks the protocol. The rule covers src/view/ as well, which only a browser runs, so that nobody has to tell
+    // which file is which.
+    {
+        files: ['packages/prototype/src/**/*.ts'],
+        rules: {
+            'no-console': 'error'
+        }
+    },
+
+    // ──── @ng-prism/prototype, view ────
+    //
+    // packages/prototype/src/view/ is the page that the chat shows, bundled for the browser. It imports from its own
+    // folder, from ../shared/ and from @modelcontextprotocol/ext-apps, and from nothing else:
+    //   - No Node: a built-in, or any other package that is not in the bundle, would only fail in the browser, and
+    //     nothing but opening the page in Claude Desktop would show that. ext-apps is the one package that is bundled in.
+    //   - No server code: the folder is flat and takes only ../shared/ from above it, so that no module that imports
+    //     Node is pulled into the bundle by a relative path. A `..` anywhere but at the start (`./../app/x`,
+    //     `../shared/../app/x`) is a way out of the folder as well.
+    // Specs run in Node and are left out.
+    {
+        files: ['packages/prototype/src/view/**/*.ts'],
+        ignores: ['**/*.spec.ts'],
+        rules: {
+            'no-restricted-imports': [
+                'error',
+                {
+                    patterns: [
+                        {
+                            regex: NODE_BUILTINS,
+                            message: 'The view runs in the browser and takes no Node built-ins.'
+                        },
+                        {
+                            // Not relative (`.`, `..`, `./x`, `../x`) and not ext-apps or a subpath of it: any other package, built-in or URL.
+                            regex: '^(?!\\.{1,2}(?:/|$))(?!@modelcontextprotocol/ext-apps(?:/|$))',
+                            message: 'The view imports only from its own folder, from ../shared/ and from @modelcontextprotocol/ext-apps.'
+                        },
+                        {
+                            // `..` and `../x` that is not `../shared/…`.
+                            regex: '^\\.\\.(?:/(?!shared/)|$)',
+                            message: 'The view imports from its own folder and from ../shared/ only: the rest of the package is server code.'
+                        },
+                        {
+                            // A `..` segment after the first one: `./../x`, `./a/../../x`, `../shared/../x`.
+                            regex: '(?<=/)\\.\\.(?:/|$)',
+                            message: 'The view must not climb out of its folder by a path that goes up again: only ../shared/ is allowed above it.'
+                        }
+                    ]
+                }
+            ]
+        }
+    },
+
     // ──── Specs ────
     //
     // Specs are ordinary code. An unused local or an unused parameter without
@@ -227,6 +371,64 @@ export default [
         }
     },
 
+    // ──── Project rules ────
+    //
+    // Rules from AGENTS.md that a machine can check. Test-only code (TEST_ONLY)
+    // is exempt throughout: its stubs use @Input() on purpose (signal inputs
+    // cannot render in the JIT test setup), and its helpers run in Node.
+    {
+        files: ['packages/*/src/**/*.ts'],
+        ignores: TEST_ONLY,
+        plugins: { prism },
+        rules: {
+            // Signal APIs only. prefer-inject already comes with tsRecommended.
+            '@angular-eslint/prefer-signals': 'warn',
+            '@angular-eslint/prefer-output-emitter-ref': 'warn',
+            'prism/deprecated-format': 'warn',
+
+            // The packages build with bare ngc, which inlines a stylesheet
+            // verbatim: SCSS would reach the browser unparsed.
+            'no-restricted-syntax': [
+                'error',
+                {
+                    selector: 'Property[key.name=/^styleUrls?$/] Literal[value=/\\.s[ac]ss$/]',
+                    message: 'Stylesheets under packages/ are plain .css: ngc inlines them verbatim, without a preprocessor.'
+                }
+            ]
+        }
+    },
+    {
+        // src/app/ is the styleguide in the browser; src/builder/ runs in Node
+        // at build time. The builder may reuse framework-free helpers from
+        // app/, never the other way round. basePath is absolute for the same
+        // reason as the resolver's `project` above: Nx lints with
+        // `cwd: <projectRoot>`.
+        files: ['packages/ng-prism/src/app/**/*.ts'],
+        ignores: TEST_ONLY,
+        rules: {
+            'import/no-restricted-paths': [
+                'error',
+                {
+                    basePath: import.meta.dirname,
+                    zones: [
+                        {
+                            target: './packages/ng-prism/src/app',
+                            from: './packages/ng-prism/src/builder',
+                            message: 'src/app/ runs in the browser and never imports from src/builder/ (AGENTS.md › Architecture).'
+                        }
+                    ]
+                }
+            ],
+            'import/no-nodejs-modules': 'error',
+            'no-restricted-imports': [
+                'error',
+                {
+                    paths: [{ name: 'typescript', message: 'The TypeScript compiler belongs to the builder, not to the styleguide app in the browser.' }]
+                }
+            ]
+        }
+    },
+
     // ──── Node scripts ────
     //
     // scripts/ is plain hand-written ESM with no Angular or browser code.
@@ -235,9 +437,11 @@ export default [
     // context override for builder/ is out of scope. scripts/ has no such
     // problem and gets a small real rule set instead of an ignore.
     // test-workspace/*.mjs are the two measurement scripts (measure-pipeline,
-    // measure-watch-rebuilds), same case. So are the helper scripts under
-    // .agents/: the ones agent skills ship next to their SKILL.md and the
-    // screenshot script of the Claude Code plugin (.agents/plugins/claude).
+    // measure-watch-rebuilds), same case. So are the build scripts of a package
+    // (packages/*/scripts: bundle-dist.mjs of the prototype server) and the
+    // helper scripts under .agents/: the ones agent skills ship next to their
+    // SKILL.md and the screenshot script of the Claude Code plugin
+    // (.agents/plugins/claude).
     //
     // globals.nodeBuiltin instead of a hand-kept list: the scripts only need
     // process and console today, but a list with just those would flag the
@@ -245,7 +449,7 @@ export default [
     // finding and isn't.
     {
         ...js.configs.recommended,
-        files: ['scripts/**/*.mjs', 'test-workspace/*.mjs', '.agents/**/*.mjs'],
+        files: ['scripts/**/*.mjs', 'packages/*/scripts/**/*.mjs', 'test-workspace/*.mjs', '.agents/**/*.mjs'],
         languageOptions: {
             sourceType: 'module',
             ecmaVersion: 'latest',

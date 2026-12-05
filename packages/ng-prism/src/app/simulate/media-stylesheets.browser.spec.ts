@@ -290,7 +290,7 @@ describe('MediaStyleSheets', () => {
 
     describe('forced colors', () => {
         const FORCED = { 'forced-colors': 'active' } as const;
-        const NO_RULES: ForcedColorRules = { exempt: [], reenabled: [], gradientVars: [], layerVars: [] };
+        const NO_RULES: ForcedColorRules = { exempt: [], exemptNone: [], reenabled: [], gradientVars: [], layerVars: [] };
         const forced = (palette: ForcedPaletteName = 'dark', rules: Partial<ForcedColorRules> = {}): ForcedOptions => ({ palette, rules: { ...NO_RULES, ...rules } });
         /** The condition of a twin that forces, without an exemption of the author's: an SVG is exempt all the same. */
         const NOT_EXEMPT = `:not(${exemptionSelector(NO_RULES)})`;
@@ -451,7 +451,7 @@ describe('MediaStyleSheets', () => {
             const twin = sheet.cssRules[1] as CSSStyleRule;
 
             expect(twin.selectorText).toBe(scopeIn('body', false, NOT_EXEMPT));
-            expect(Array.from(twin.style).sort()).toEqual(['--prism-sim-sys-tok', '--tok', 'color']);
+            expect(Array.from(twin.style).sort()).toEqual(['--prism-sim-author-fg', '--prism-sim-sys-tok', '--tok', 'color']);
             expect(twin.style.getPropertyValue('--tok')).toBe(FORCED_PALETTES.dark.highlight);
         });
 
@@ -540,7 +540,7 @@ describe('MediaStyleSheets', () => {
             expect(others.style.getPropertyValue('border-top-color')).toBe('currentcolor');
             // The scope roots only take what they may inherit.
             expect(root.selectorText).toBe(scopeIn(':root', false, NOT_EXEMPT));
-            expect(Array.from(root.style)).toEqual(['color']);
+            expect(Array.from(root.style)).toEqual(['color', '--prism-sim-author-fg']);
         });
 
         it('splits a copy of such a list, and its twin, in the same way', () => {
@@ -624,7 +624,7 @@ describe('MediaStyleSheets', () => {
 
             expect([others, root].map(selectorOf)).toEqual([`&${SCOPE_IN_SUFFIX}${NOT_EXEMPT}`, `& :where([data-prism-sim], .cdk-overlay-container)${NOT_EXEMPT}`]);
             expect(others.style.getPropertyValue('background-color')).toBe('rgb(from #111 var(--prism-sim-bg-rgb) / alpha)');
-            expect(Array.from(root.style)).toEqual(['color']);
+            expect(Array.from(root.style)).toEqual(['color', '--prism-sim-author-fg']);
         });
     });
 

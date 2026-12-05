@@ -1,0 +1,282 @@
+/* The chrome of the view (toolbar, stage area, panels), in its shadow root: nothing of the page reaches it, and it reaches
+   nothing of the stage, which is a document of its own. The host's style variables come first where it gives them
+   (applyTheme in theme.ts sets them on the shadow host), the view's own values for light and dark otherwise. */
+:host {
+    --view-bg: var(--color-background-primary, #fff);
+    --view-bar: var(--color-background-secondary, #f6f7f9);
+    --view-ground: var(--color-background-tertiary, #eef1f5);
+    --view-text: var(--color-text-primary, #1d2433);
+    --view-muted: var(--color-text-secondary, #5b6676);
+    --view-border: var(--color-border-primary, #d5dae1);
+    --view-accent: #1d4ed8;
+    --view-accent-text: #fff;
+    --view-warn-border: #f59e0b;
+    --view-warn-text: var(--color-text-warning, #9a5b00);
+    --view-warn-bg: var(--color-background-warning, #fff8eb);
+    --view-danger-text: var(--color-text-danger, #b42318);
+    --view-danger-bg: var(--color-background-danger, #fef3f2);
+    --view-mock: #d0219c;
+    --view-code: #0e7490;
+    --view-radius: var(--border-radius-sm, 6px);
+    --view-font: var(--font-sans, system-ui, -apple-system, 'Segoe UI', sans-serif);
+    --view-mono: var(--font-mono, ui-monospace, 'SF Mono', menlo, monospace);
+
+    display: block;
+}
+
+:host([data-theme='dark']) {
+    --view-bg: var(--color-background-primary, #1f1e1d);
+    --view-bar: var(--color-background-secondary, #262624);
+    --view-ground: var(--color-background-tertiary, #141413);
+    --view-text: var(--color-text-primary, #e8e6dc);
+    --view-muted: var(--color-text-secondary, #b7b5a9);
+    --view-border: var(--color-border-primary, #45443f);
+    --view-accent: #3b82f6;
+    --view-warn-text: var(--color-text-warning, #fbbf24);
+    --view-warn-bg: var(--color-background-warning, rgb(245 158 11 / 12%));
+    --view-danger-text: var(--color-text-danger, #fca5a5);
+    --view-danger-bg: var(--color-background-danger, rgb(239 68 68 / 12%));
+    --view-mock: #e879f9;
+    --view-code: #67e8f9;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.view {
+    overflow: hidden;
+    font:
+        12px/1.45 var(--view-font),
+        sans-serif;
+    color: var(--view-text);
+    background: var(--view-bg);
+}
+
+button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+button:focus-visible,
+.code:focus-visible {
+    outline: 2px solid var(--view-accent);
+    outline-offset: 1px;
+}
+
+/* ── Toolbar ── */
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 10px;
+    font-size: 11px;
+    background: var(--view-bar);
+    border-bottom: 1px solid var(--view-border);
+}
+
+.toolbar__brand {
+    font-weight: 700;
+    color: transparent;
+    background: linear-gradient(90deg, #00cfea, #078bfa 38%, #244bff 68%, #a20cf0);
+    background-clip: text;
+}
+
+.toolbar__title {
+    flex: 1 1 120px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--view-muted);
+    white-space: nowrap;
+}
+
+.toolbar__widths {
+    display: inline-flex;
+    overflow: hidden;
+    border: 1px solid var(--view-border);
+    border-radius: var(--view-radius);
+}
+
+.toolbar__widths button {
+    min-height: 24px;
+    padding: 2px 8px;
+    color: var(--view-muted);
+    background: transparent;
+    border: 0;
+}
+
+.toolbar__widths button[aria-pressed='true'] {
+    color: var(--view-accent-text);
+    background: var(--view-accent);
+}
+
+.chip {
+    min-height: 24px;
+    padding: 2px 8px;
+    color: var(--view-text);
+    background: var(--view-bg);
+    border: 1px solid var(--view-border);
+    border-radius: var(--view-radius);
+}
+
+.chip[aria-pressed='true'],
+.chip[aria-expanded='true'] {
+    color: var(--view-accent);
+    border-color: var(--view-accent);
+}
+
+.chip--warn {
+    color: var(--view-warn-text);
+    background: var(--view-warn-bg);
+    border-color: var(--view-warn-border);
+}
+
+.chip:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+/* Larger, Smaller and Fits, for a frame to pick an area of; the status says what Fits did, or that a frame was not loaded. */
+.toolbar__picker {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+}
+
+.toolbar__status {
+    color: var(--view-muted);
+}
+
+.toolbar__status[data-kind='error'] {
+    color: var(--view-danger-text);
+}
+
+/* ── Stage ── */
+
+.stage {
+    padding: 12px;
+    background: var(--view-ground);
+}
+
+.stage__fit {
+    width: 100%;
+}
+
+/* Shows the top of the stage, whose iframe keeps the height of its screen: clipped, not a scroll container, so that
+   nothing (a scrollIntoView in the stage) can scroll the stage up in it. */
+.stage__viewport {
+    position: relative;
+    height: var(--stage-height, 0);
+    margin: 0 auto;
+    overflow: clip;
+    border-radius: 4px;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+
+/* Until the prototype is mounted, its stage is laid out at its width, unseen. */
+.stage:not([data-state='shown']) .stage__viewport {
+    visibility: hidden;
+    height: 0;
+}
+
+.stage__viewport iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    color-scheme: light;
+    background: #fff;
+    border: 0;
+    transform-origin: 0 0;
+}
+
+.stage__message {
+    padding: 10px 12px;
+    color: var(--view-muted);
+    white-space: pre-wrap;
+}
+
+.stage__message[data-kind='error'] {
+    font:
+        12px/1.5 var(--view-mono),
+        monospace;
+    color: var(--view-danger-text);
+    background: var(--view-danger-bg);
+    border-left: 3px solid currentcolor;
+    border-radius: 4px;
+}
+
+/* ── Panels ── */
+
+.panel {
+    padding: 8px 12px 10px;
+    background: var(--view-bar);
+    border-top: 1px solid var(--view-border);
+}
+
+.hints {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+}
+
+.hint {
+    padding: 4px 8px;
+    margin-bottom: 4px;
+    background: var(--view-warn-bg);
+    border-left: 3px solid var(--view-warn-border);
+    border-radius: 3px;
+}
+
+.hint--mock {
+    background: transparent;
+    border-color: var(--view-mock);
+}
+
+.hint--none {
+    color: var(--view-muted);
+    background: transparent;
+    border-color: var(--view-border);
+}
+
+.hint__label {
+    font-weight: 600;
+    color: var(--view-muted);
+}
+
+code,
+.code {
+    font-family: var(--view-mono), monospace;
+}
+
+.hint code {
+    color: var(--view-code);
+}
+
+.panel__bar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.panel__status {
+    color: var(--view-muted);
+}
+
+.code {
+    max-height: 360px;
+    padding: 8px 10px;
+    margin: 0;
+    overflow: auto;
+    font-size: 11.5px;
+    line-height: 1.5;
+    tab-size: 4;
+    background: var(--view-bg);
+    border: 1px solid var(--view-border);
+    border-radius: 4px;
+}
